@@ -118,7 +118,7 @@ export function SpriteEditorToolbar({viewId, locale, section, onSectionChange, i
                 {labels[id]}
             </button>)}
         </div>
-        {search && <SearchBox {...{viewId, section, japanese, search}} />}
         {actions}
+        {search && <SearchBox {...{viewId, section, japanese, search}} />}
     </div>;
 }

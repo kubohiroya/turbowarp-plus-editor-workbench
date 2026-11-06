@@ -137,15 +137,15 @@ export interface SpriteVariablePaneProps extends PaneProps {
 export type SpriteAssetPaneProps = SpriteMediaPaneProps | SpriteVariablePaneProps;
 
 const english = {
-    costumes: 'Costumes', sounds: 'Sounds', variables: 'Variables', name: 'Name', value: 'Value',
-    local: 'Sprite', global: 'Project', emptyCostumes: 'No costumes', emptySounds: 'No sounds',
+    costumes: 'Costumes', sounds: 'Sounds', variables: 'Variables', name: 'Variable name', value: 'Value',
+    local: 'This sprite only', global: 'For all sprites', unspecified: 'Scope unspecified', emptyCostumes: 'No costumes', emptySounds: 'No sounds',
     emptyVariables: 'No variables', selectCostume: 'Select a costume', selectSound: 'Select a sound',
     imageUnavailable: 'Image unavailable', waveformUnavailable: 'Waveform unavailable', waveform: 'Waveform',
     seconds: 's'
 };
 const japanese: typeof english = {
-    costumes: 'コスチューム', sounds: '音', variables: '変数', name: '名前', value: '値',
-    local: 'スプライト', global: '作品', emptyCostumes: 'コスチュームがありません', emptySounds: '音がありません',
+    costumes: 'コスチューム', sounds: '音', variables: '変数', name: '変数名', value: '値',
+    local: 'このスプライトのみ', global: 'すべてのスプライト用', unspecified: '範囲未指定', emptyCostumes: 'コスチュームがありません', emptySounds: '音がありません',
     emptyVariables: '変数がありません', selectCostume: 'コスチュームを選択してください', selectSound: '音を選択してください',
     imageUnavailable: '画像を表示できません', waveformUnavailable: '波形を表示できません', waveform: '波形',
     seconds: '秒'
@@ -246,15 +246,24 @@ function VariableField({variable, editable, onWrite}: {
 
 function VariablePane({variables, editable, onWrite, locale}: SpriteVariablePaneProps) {
     const labels = labelsFor(locale);
+    const groups = {
+        global: [] as SpriteVariable[],
+        local: [] as SpriteVariable[],
+        unspecified: [] as SpriteVariable[]
+    };
+    for (const variable of variables) groups[variable.scope ?? 'unspecified'].push(variable);
     return <section className="tw-sprite-variables" aria-label={labels.variables}>
         {variables.length ? <table className="tw-sprite-variables__table">
+            <colgroup><col className="tw-sprite-variables__name-column" /><col /></colgroup>
             <thead><tr><th scope="col">{labels.name}</th><th scope="col">{labels.value}</th></tr></thead>
-            <tbody>{variables.map(variable => <tr key={variable.id}>
-                <th scope="row">{variable.name}
-                    {variable.scope && <span className="tw-sprite-variables__scope">{labels[variable.scope]}</span>}
-                </th>
-                <td><VariableField variable={variable} editable={editable} onWrite={onWrite} /></td>
-            </tr>)}</tbody>
+            {(Object.keys(groups) as (keyof typeof groups)[]).map(scope => groups[scope].length > 0 &&
+                <tbody key={scope}>
+                    <tr className="tw-sprite-variables__group"><th scope="rowgroup" colSpan={2}>{labels[scope]}</th></tr>
+                    {groups[scope].map(variable => <tr key={variable.id}>
+                        <th scope="row">{variable.name}</th>
+                        <td><VariableField variable={variable} editable={editable} onWrite={onWrite} /></td>
+                    </tr>)}
+                </tbody>)}
         </table> : <p>{labels.emptyVariables}</p>}
     </section>;
 }

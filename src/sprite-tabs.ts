@@ -362,7 +362,19 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             canClose: () => canCloseGroup(group),
             canSplit: () => views.has(group.activePanel?.id)
         });
-        return {...menu, init() {}};
+        const updateVisibility = () => {
+            menu.element.hidden = group.activePanel?.id === stagePanelId;
+            if (menu.element.hidden) menu.dispose();
+        };
+        const subscription = group.api.onDidActivePanelChange(updateVisibility);
+        return {
+            element: menu.element,
+            init: updateVisibility,
+            dispose() {
+                subscription.dispose();
+                menu.dispose();
+            }
+        };
     }
 
     function isOpen(target: Target) {

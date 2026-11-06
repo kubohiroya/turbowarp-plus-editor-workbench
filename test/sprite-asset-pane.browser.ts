@@ -31,7 +31,7 @@ window.selections = [];
 window.writes = [];
 function render(synchronous = true) {
     const props = kind === 'variables' ? {
-        variables:[{id:'speed', name:'Speed', value, scope:'local'}],
+        variables:[{id:'speed', name:'Speed', value, scope:'local'}, {id:'score', name:'Score', value:0, scope:'global'}],
         onWrite(id, next) { window.writes.push([id, next]); value = next; render(false); }
     } : {
         items:assets[kind], selectedId,
@@ -105,6 +105,11 @@ test('assets keep selection and dimensions while inactive; variables retain and 
     }
 
     await page.evaluate(() => window.section('variables'));
+    const names = page.getByRole('columnheader', {name: 'Variable name'});
+    const values = page.getByRole('columnheader', {name: 'Value'});
+    assert((await box(names)).width < (await box(values)).width);
+    assert.equal(await page.locator('th[scope=rowgroup]').allTextContents().then(text => text.join('|')), 'For all sprites|This sprite only');
+    assert.equal(await page.getByRole('rowheader', {name: 'Speed', exact: true}).count(), 1);
     const speed = page.getByRole('textbox', {name: 'Speed'});
     await speed.fill('7');
     const activeField = await box(speed);

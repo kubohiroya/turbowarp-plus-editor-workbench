@@ -112,6 +112,10 @@
     object-fit: contain;
 }
 
+.tw-sprite-media__surface:has(> .tw-sprite-media__preview) {
+    max-block-size: 22.5rem;
+}
+
 .tw-sprite-media__axis,
 .tw-sprite-media__peaks {
     fill: none;
@@ -134,22 +138,26 @@
 
 .tw-sprite-variables__table {
     inline-size: 100%;
+    max-inline-size: 42rem;
     table-layout: fixed;
     border-collapse: collapse;
-    text-align: start;
+}
+
+.tw-sprite-variables__name-column {
+    width: 30%;
 }
 
 .tw-sprite-variables__table th,
 .tw-sprite-variables__table td {
     padding: .35rem;
+    text-align: start;
     border-block-end: 1px solid var(--ui-black-transparent, #ccd5e2);
     overflow-wrap: anywhere;
 }
 
-.tw-sprite-variables__scope {
-    display: block;
-    font-size: .8em;
-    font-weight: normal;
+.tw-sprite-variables__group {
+    background: var(--ui-secondary, #edf0f7);
+    font-size: .85em;
 }
 
 .tw-sprite-variables__input {

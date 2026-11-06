@@ -3,6 +3,8 @@
     padding-inline: 4px;
 }
 
+.tw-plus-sprite-layout-menu[hidden] { display: none; }
+
 .tw-plus-sprite-layout-menu-trigger {
     display: grid;
     place-items: center;
