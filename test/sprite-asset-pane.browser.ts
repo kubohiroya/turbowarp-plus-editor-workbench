@@ -12,7 +12,7 @@ const html = `<!doctype html>
 <script src="/react.umd.js"></script>
 <script src="/react-dom.umd.js"></script>
 <script type="importmap">{"imports":{"react":"/react.js"}}</script>
-<main style="width: 350px; height: 340px"></main>
+<main style="width: 350px; height: 540px"></main>
 <script type="module">
 import {SpriteAssetPane} from '/sprite-asset-pane.js';
 const root = ReactDOM.createRoot(document.querySelector('main'));
@@ -57,7 +57,7 @@ render();
 test('assets keep selection and dimensions while inactive; variables retain and commit an edit once', async t => {
     const browser = await chromium.launch({executablePath: process.env.SPRITE_PROPERTIES_CHROME});
     t.after(() => browser.close());
-    const page = await browser.newPage({viewport: {width: 640, height: 480}});
+    const page = await browser.newPage({viewport: {width: 640, height: 640}});
     const routes = new Map([
         ['/sprite-asset-pane.js', new URL('../dist/sprite-asset-pane.js', import.meta.url)],
         ['/sprite-asset-pane.css', new URL('../src/sprite-asset-pane.css', import.meta.url)],
@@ -89,6 +89,8 @@ test('assets keep selection and dimensions while inactive; variables retain and 
         const preview = page.getByRole('img', {name: image, exact: true});
         await preview.waitFor();
         const activeBoxes = [await box(item), await box(preview)];
+        if (kind === 'costumes') assert(activeBoxes[1].height <= 360);
+        else assert(activeBoxes[1].height > 360);
         await page.evaluate(() => window.mode(false));
         assert.equal(await item.getAttribute('aria-current'), 'true');
         assert.deepEqual([await box(item), await box(preview)], activeBoxes);
