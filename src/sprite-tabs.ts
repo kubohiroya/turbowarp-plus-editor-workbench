@@ -1238,8 +1238,9 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         refreshSurfaces();
         scheduleSave();
     });
-    const disconnectDocuments = documentWorkspace && documentWorkspace.connect(openDocument, () =>
-        documents.get(dockview.activePanel?.id)?.session);
+    const disconnectDocuments = documentWorkspace && documentWorkspace.connect(openDocument,
+        () => documents.get(dockview.activePanel?.id)?.session,
+        function* () {for (const item of documents.values()) yield item.session;});
     const unsubscribeDocuments = persistence && documentWorkspace && documentWorkspace.subscribe(scheduleRestore);
     projectLoading = Boolean(persistence && persistence.isProjectLoading?.());
     const unsubscribeProject = persistence && persistence.subscribeProject?.(projectChanged);

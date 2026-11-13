@@ -2,6 +2,12 @@ interface DocumentPanelSession {
     requestClose(): void;
     dispose(): void;
     save?(): void | Promise<void>;
+    readonly fileEdit?: {
+        directory: FileSystemDirectoryHandle;
+        path: string;
+        isDirty(): boolean;
+        save(): Promise<void>;
+    };
 }
 
 export interface DocumentPanelRequest {
@@ -39,6 +45,7 @@ function createDocumentWorkspace() {
     const listeners = new Set<() => void>();
     let saveScope: 'project' | 'tab' = 'project';
     let activeSession: (() => DocumentPanelSession | undefined) | undefined;
+    let sessions: (() => Iterable<DocumentPanelSession | undefined>) | undefined;
     const saveListeners = new Set<() => void>();
     const notifySave = () => saveListeners.forEach(listener => listener());
     const notify = () => listeners.forEach(listener => listener());
@@ -48,14 +55,17 @@ function createDocumentWorkspace() {
             open(request);
             return true;
         },
-        connect(handler: NonNullable<typeof open>, getActiveSession?: NonNullable<typeof activeSession>) {
+        connect(handler: NonNullable<typeof open>, getActiveSession?: NonNullable<typeof activeSession>,
+            getSessions?: NonNullable<typeof sessions>) {
             open = handler;
             activeSession = getActiveSession;
+            sessions = getSessions;
             notifySave();
             return () => {
                 if (open !== handler) return;
                 open = undefined;
                 activeSession = undefined;
+                sessions = undefined;
                 notifySave();
             };
         },
@@ -67,6 +77,12 @@ function createDocumentWorkspace() {
         get saveScope() {return saveScope;},
         get canSaveActive() {return Boolean(activeSession?.()?.save);},
         saveActive() {return activeSession?.()?.save?.();},
+        fileEdits() {
+            return Array.from(sessions?.() ?? []).flatMap(session => {
+                const file = session?.fileEdit;
+                return file?.isDirty() ? [file] : [];
+            });
+        },
         notifySave,
         subscribeSave(listener: () => void) {
             saveListeners.add(listener);
