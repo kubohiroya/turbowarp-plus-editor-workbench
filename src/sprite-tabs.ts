@@ -254,7 +254,7 @@ class SpriteTab extends DefaultTab {
     update({params}: {params: {icon?: string; fixedProjectTab?: boolean}}) {
         this.element.toggleAttribute('data-fixed-project-tab', Boolean(params.fixedProjectTab));
         const close = this.element.querySelector<HTMLElement>('.dv-default-tab-action');
-        if (close) close.hidden = Boolean(params.fixedProjectTab);
+        if (close) close.style.display = params.fixedProjectTab ? 'none' : '';
         this.icon.hidden = !params.icon;
         if (params.icon) this.icon.src = params.icon;
         else this.icon.removeAttribute('src');
