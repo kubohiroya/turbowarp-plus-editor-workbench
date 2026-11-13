@@ -6,6 +6,7 @@ interface DocumentPanelSession {
         directory: FileSystemDirectoryHandle;
         path: string;
         isDirty(): boolean;
+        readUnsaved?(): Uint8Array | undefined;
         save(): Promise<void>;
     };
 }
