@@ -44,6 +44,8 @@ export interface DrawerMenu {
 export interface DrawerViews {
     views?: readonly DrawerView[];
     agents?: DrawerMenu;
+    /** Reports the drawer view presented by the standard layout. */
+    onSelectionChange?(view: DrawerViewId): void;
     /** Exposes the drawer's reveal action to other panels in the same Editor. */
     registerReveal?(reveal: (id: HostDrawerViewId) => void): () => void;
 }

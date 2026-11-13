@@ -59,6 +59,11 @@ export function createStandardLayout(React, {styles, targetStyles, context, Layo
         }, [props.storage, props.storageKey]);
         const body = useRef(null);
         const plusLayout = enabled && !props.fullscreen;
+        const reportDrawerSelection = drawerViews?.onSelectionChange;
+        useLayoutEffect(() => {
+            reportDrawerSelection?.(plusLayout ? drawerView : 'sprites');
+            return () => reportDrawerSelection?.('sprites');
+        }, [reportDrawerSelection, plusLayout, drawerView]);
         const stageHidden = plusLayout && !showStage;
         const stageDrawerPinned = updateStageDrawer ? stageDrawerLayout?.pinned !== false : localStageDrawerPinned;
         const setStageDrawerPinned = (pinned: boolean) => {

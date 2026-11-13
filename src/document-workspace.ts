@@ -1,3 +1,9 @@
+interface DocumentPanelSession {
+    requestClose(): void;
+    dispose(): void;
+    save?(): void | Promise<void>;
+}
+
 export interface DocumentPanelRequest {
     reference: {providerId: string; documentId: string};
     filename: string;
@@ -16,7 +22,7 @@ export interface DocumentPanelRequest {
     tabGroup?: {id: string; label: string; color?: string; collapsed?: boolean};
     /** Opens the tab behind the active one, as when many tabs are opened at once. */
     inactive?: boolean;
-    mount(element: HTMLElement, close: () => void): {requestClose(): void; dispose(): void};
+    mount(element: HTMLElement, close: () => void, onSaveAvailable?: () => void): DocumentPanelSession;
 }
 
 export const documentPanelTitle = ({title, filename, reference: {providerId, documentId}}: DocumentPanelRequest) =>
@@ -31,6 +37,10 @@ function createDocumentWorkspace() {
     let open: ((request: DocumentPanelRequest) => void) | undefined;
     let source: DocumentPanelSource | undefined;
     const listeners = new Set<() => void>();
+    let saveScope: 'project' | 'tab' = 'project';
+    let activeSession: (() => DocumentPanelSession | undefined) | undefined;
+    const saveListeners = new Set<() => void>();
+    const notifySave = () => saveListeners.forEach(listener => listener());
     const notify = () => listeners.forEach(listener => listener());
     return {
         open(request: DocumentPanelRequest) {
@@ -38,9 +48,29 @@ function createDocumentWorkspace() {
             open(request);
             return true;
         },
-        connect(handler: NonNullable<typeof open>) {
+        connect(handler: NonNullable<typeof open>, getActiveSession?: NonNullable<typeof activeSession>) {
             open = handler;
-            return () => { if (open === handler) open = undefined; };
+            activeSession = getActiveSession;
+            notifySave();
+            return () => {
+                if (open !== handler) return;
+                open = undefined;
+                activeSession = undefined;
+                notifySave();
+            };
+        },
+        setSaveScope(scope: typeof saveScope) {
+            if (scope === saveScope) return;
+            saveScope = scope;
+            notifySave();
+        },
+        get saveScope() {return saveScope;},
+        get canSaveActive() {return Boolean(activeSession?.()?.save);},
+        saveActive() {return activeSession?.()?.save?.();},
+        notifySave,
+        subscribeSave(listener: () => void) {
+            saveListeners.add(listener);
+            return () => {saveListeners.delete(listener);};
         },
         connectSource(next: DocumentPanelSource) {
             source = next;

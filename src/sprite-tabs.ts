@@ -352,7 +352,8 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
                     const item = documents.get(componentId);
                     element.dataset.providerId = item.request.reference.providerId;
                     element.dataset.documentId = item.request.reference.documentId;
-                    item.session = item.request.mount(element, () => api.close());
+                    item.session = item.request.mount(element, () => api.close(), documentWorkspace?.notifySave);
+                    documentWorkspace?.notifySave();
                 }};
             }
             if (name === stagePanelId) {
@@ -1205,6 +1206,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
     }
 
     const selection = dockview.onDidActivePanelChange(({panel}) => {
+        documentWorkspace?.notifySave();
         if (syncing) return;
         syncing = true;
         try {
@@ -1219,6 +1221,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         if (item) {
             documents.delete(panel.id);
             item.session?.dispose();
+            documentWorkspace?.notifySave();
             return;
         }
         if (panel.id === stagePanelId) {
@@ -1235,7 +1238,8 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         refreshSurfaces();
         scheduleSave();
     });
-    const disconnectDocuments = documentWorkspace && documentWorkspace.connect(openDocument);
+    const disconnectDocuments = documentWorkspace && documentWorkspace.connect(openDocument, () =>
+        documents.get(dockview.activePanel?.id)?.session);
     const unsubscribeDocuments = persistence && documentWorkspace && documentWorkspace.subscribe(scheduleRestore);
     projectLoading = Boolean(persistence && persistence.isProjectLoading?.());
     const unsubscribeProject = persistence && persistence.subscribeProject?.(projectChanged);
