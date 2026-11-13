@@ -285,7 +285,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
     let initialShape: string | undefined;
     let disposed = false;
     const window = document.defaultView;
-    const documentWorkspace = multiView && getDocumentWorkspace(vm);
+    const documentWorkspace = multiView ? getDocumentWorkspace(vm) : undefined;
     let pendingRestore = Boolean(persistence);
     let drawerEditedDuringRestore = false;
     let restoreFrame: number | undefined;
