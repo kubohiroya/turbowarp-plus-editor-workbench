@@ -1134,6 +1134,20 @@ details.layout-menu button {
     object-fit: contain;
 }
 
+:global(.tw-plus-folder-tab-icon) {
+    display: none;
+}
+
+:global([data-fixed-project-tab] .tw-plus-folder-tab-icon) {
+    display: block;
+    color: var(--looks-secondary, #855cd6);
+}
+
+:global([data-fixed-project-tab] .dv-default-tab-action),
+:global([data-fixed-project-tab] img.tw-plus-sprite-tab-icon[hidden]) {
+    display: none;
+}
+
 .sprite-tabs :global(.tw-plus-sprite-rename) {
     border: 1px solid var(--ui-black-transparent);
     border-radius: 0.5rem;

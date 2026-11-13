@@ -16,6 +16,8 @@ export interface DocumentPanelRequest {
     /** What the tab shows. Without it the tab names the file and where it comes from. */
     title?: string;
     transient?: boolean;
+    /** Keeps this utility tab first while the host enables the project folder drawer. */
+    pinWithProjectFolder?: boolean;
     /**
      * Opens the tab beside the other open tabs of the same area, in one split panel. The first tab of an area
      * opens in a new split to the right of the active panel, so the area does not mix with the sprite tabs.

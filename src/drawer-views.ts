@@ -112,6 +112,8 @@ export function writeDrawerView(storage: DrawerStorage | null | undefined, stora
     }
 }
 
+export const projectFolderIconPath = 'M1.5 4V13h13V5.5H8L6.5 3.5h-4A1 1 0 0 0 1.5 4.5Z';
+
 let nextMenuId = 0;
 
 export function createDrawerViewBar(React, styles) {
@@ -124,7 +126,7 @@ export function createDrawerViewBar(React, styles) {
         sprites: () => svg(element('rect', {x: 2, y: 2, width: 5, height: 5, rx: 1}),
             element('rect', {x: 9, y: 2, width: 5, height: 5, rx: 1}),
             element('rect', {x: 2, y: 9, width: 12, height: 5, rx: 1})),
-        project: () => svg(element('path', {d: 'M1.5 4V13h13V5.5H8L6.5 3.5h-4A1 1 0 0 0 1.5 4.5Z'})),
+        project: () => svg(element('path', {d: projectFolderIconPath})),
         'git-history': () => svg(element('circle', {cx: 5, cy: 3.5, r: 1.5}), element('circle', {cx: 5, cy: 12.5, r: 1.5}),
             element('circle', {cx: 11, cy: 6.5, r: 1.5}), element('path', {d: 'M5 5v6M11 8c0 2.5-6 1.5-6 3'})),
         agents: () => svg(element('path', {d: agentsIconPath}))
