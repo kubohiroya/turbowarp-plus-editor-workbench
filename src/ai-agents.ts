@@ -44,11 +44,13 @@ export function createAiAgents(React, {styles = {}, storage = browserStorage(), 
     };
     const settingsIcon = () => svg(element('path', {d: agentsIconPath}));
 
-    const openSettings = ({locale, returnFocus}: {locale: string; returnFocus?: HTMLElement | null}) =>
-        openAgentSettingsDialog({document, locale, styles, storage, storageKey, returnFocus});
+    const openSettings = ({locale, returnFocus, onSave}: {
+        locale: string; returnFocus?: HTMLElement | null; onSave?: () => void;
+    }) => openAgentSettingsDialog({document: returnFocus?.ownerDocument ?? document, locale, styles, storage,
+        storageKey, returnFocus, onSave});
 
-    function AgentMenu({locale, close}: DrawerMenuRenderProps) {
-        const [services] = useState(() => enabledAgentServices(readAgentSettings(storage, storageKey)));
+    function AgentList({locale, close}: Omit<DrawerMenuRenderProps, 'close'> & {close?: () => void}) {
+        const [services, setServices] = useState(() => enabledAgentServices(readAgentSettings(storage, storageKey)));
         const list = useRef(null);
         const hintId = useRef(null);
         if (!hintId.current) hintId.current = `plus-agent-menu-hint-${++nextId}`;
@@ -67,29 +69,33 @@ export function createAiAgents(React, {styles = {}, storage = browserStorage(), 
             items[next]?.focus();
         };
         const item = (key: string, icon, text: string, onClick: () => void, title?: string) => element('button', {
-            key, type: 'button', role: 'menuitem', tabIndex: -1, className: styles.aiAgentMenuItem, title, onClick
+            key, type: 'button', role: close ? 'menuitem' : undefined, tabIndex: close ? -1 : undefined, className: styles.aiAgentMenuItem, title, onClick
         }, icon, element('span', null, text));
         return element(React.Fragment, null,
             !services.length && element('p', {id: hintId.current, className: styles.aiAgentMenuHint}, agentText('empty', locale)),
             element('div', {
-                role: 'menu', 'aria-label': label, ref: list, className: styles.aiAgentMenu, onKeyDown: move,
+                role: close ? 'menu' : 'group', 'aria-label': label, ref: list, className: styles.aiAgentMenu,
+                onKeyDown: close ? move : undefined,
                 'aria-describedby': services.length ? undefined : hintId.current
             },
             services.map(service => item(service.id, serviceIcon(service), service.name, () => {
                 openAgentService(service, open);
-                close();
+                close?.();
             }, newTab)),
             services.length > 0 && element('div', {role: 'separator', className: styles.aiAgentMenuSeparator}),
             item('settings', settingsIcon(), agentText('settings', locale), () => {
-                close();
-                openSettings({locale, returnFocus: document.activeElement as HTMLElement});
+                const doc = list.current.ownerDocument;
+                close?.();
+                openSettings({locale, returnFocus: doc.activeElement as HTMLElement,
+                    onSave: close ? undefined : () => setServices(enabledAgentServices(readAgentSettings(storage, storageKey)))});
             })));
     }
 
     const drawerMenu: DrawerMenu = {
-        renderMenu: props => element(AgentMenu, props)
+        renderMenu: props => element(AgentList, props)
     };
-    return {drawerMenu, openSettings, settingsIcon, serviceIcon};
+    return {drawerMenu, renderPanel: ({locale}: {locale: string}) => element(AgentList, {locale}),
+        openSettings, settingsIcon, serviceIcon};
 }
 
 let nextId = 0;

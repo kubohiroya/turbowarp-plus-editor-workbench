@@ -717,8 +717,10 @@ details.layout-menu button {
 .target-list-tools {
     display: flex;
     align-items: center;
-    justify-content: space-evenly;
-    padding-block: 0.125rem;
+    justify-content: flex-end;
+    flex: none;
+    gap: 0.25rem;
+    padding: 0.125rem 0.25rem;
 }
 
 .target-list-tools button,
@@ -728,17 +730,20 @@ details.layout-menu button {
     min-width: 1.5rem;
     min-height: 1.5rem;
     padding: 0.125rem;
-    border: 1px solid transparent;
+    border: 0;
     border-radius: 0.25rem;
     background: transparent;
     color: var(--text-primary);
     cursor: pointer;
 }
 
-.target-list-tools button:hover,
-.target-list-tools button:focus-visible {
-    border-color: var(--ui-black-transparent);
+.target-list-tools button:hover {
     background: var(--ui-primary);
+}
+
+.target-list-tools button:focus-visible {
+    outline: 2px solid var(--looks-secondary);
+    outline-offset: -2px;
 }
 
 .target-list-tools svg {
@@ -1003,12 +1008,23 @@ details.layout-menu button {
     color: #fff;
 }
 
-.drawer-view-tools {
+.drawer-host-view {
     display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: space-evenly;
-    padding-block: 0.125rem;
+    flex: 1;
+    flex-direction: column;
+    min-block-size: 0;
+    min-inline-size: 0;
+}
+
+.drawer-host-view[hidden] {
+    display: none;
+}
+
+.drawer-host-view > .basic-panel {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-block-size: 0;
 }
 
 .drawer-sprites {
