@@ -99,7 +99,7 @@ test('first menu item asks before it switches both layouts live and restores bot
         assert.equal(await page.evaluate(() => localStorage.getItem('twPlusNewLayoutEnabled')), enabled ? '1' : '0');
         await trigger.click();
         await expect(item).toHaveAttribute('aria-checked', String(enabled));
-        await expect(item.locator('.tw-info-menu__check')).toHaveText(enabled ? '✅' : '');
+        await expect(item.locator('.tw-info-menu__check')).toHaveText(enabled ? '☑️' : '');
     }
     await page.reload();
     await expect(page.locator('#layout')).toHaveClass('standard-body');
