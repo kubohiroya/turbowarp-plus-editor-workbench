@@ -257,7 +257,7 @@ export function ProjectInfoMenu({
                     close();
                     setLayoutQuestion(!newLayoutEnabled);
                 }}>
-                <span className="tw-info-menu__check" aria-hidden="true">{newLayoutEnabled ? '✅' : ''}</span>
+                <span className="tw-info-menu__check" aria-hidden="true">{newLayoutEnabled ? '☑️' : ''}</span>
                 {japanese ? '新レイアウトを有効化' : 'Enable new layout'}
             </button>}
             {openPrivacy && <button className={`tw-info-menu__entry tw-info-menu__indented`} type="button" onClick={() => {
