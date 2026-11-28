@@ -105,7 +105,11 @@ test('embedding passes the open project rows to its payload host and releases on
     assert.match(root.querySelector('[data-cache-embed-others]')!.textContent!, /1 selected belong to other projects/);
     (root.querySelector('[data-cache-embed-release]') as HTMLElement).click();
     await settle(() => /Embedded 1 of 1/.test(root.textContent!));
-    assert.deepEqual(applied, [[[key], {format: 'embedded-file'}]]);
+    assert.equal(applied.length, 1);
+    const [keys, options] = applied[0] as [string[], {format: string; signal: AbortSignal}];
+    assert.deepEqual(keys, [key]);
+    assert.equal(options.format, 'embedded-file');
+    assert.ok(options.signal instanceof AbortSignal);
     assert.deepEqual(released, []);
 
     markSaved(true);

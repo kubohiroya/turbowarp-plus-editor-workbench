@@ -26,7 +26,7 @@ export type CacheManagerColorScheme = 'light' | 'dark' | 'auto';
 /** What the payload host of `turbowarp-sb3-save-format` offers for embedding cached data. */
 export interface CacheManagerPayloads {
     cacheEmbedding?(): {
-        apply(digests: readonly string[], options: {format: 'embedded-data' | 'embedded-file'}): Promise<{
+        apply(digests: readonly string[], options: {format: 'embedded-data' | 'embedded-file'; signal?: AbortSignal}): Promise<{
             embedded: readonly unknown[];
             skipped: readonly {sha256: string; reason: CacheEmbedSkipReason}[];
             releasable: readonly string[];
@@ -81,11 +81,11 @@ const locale = (value: string | undefined) => /^ja(?:-|$)/i.test(value ?? '') ? 
 function embeddingFor(project: () => CacheManagerProject | undefined): CacheEmbeddingHost {
     return {
         currentBucket: () => project()?.payloads?.cacheEmbedding ? project()!.bucket() : undefined,
-        async embed(keys, {format, release}): Promise<CacheEmbedOutcome> {
+        async embed(keys, {format, release, signal}): Promise<CacheEmbedOutcome> {
             const current = project();
             const payloads = current?.payloads;
             if (!current || !payloads?.cacheEmbedding) return {embedded: 0, skipped: keys.map(key => ({key, reason: 'unsupported'}))};
-            const result = await payloads.cacheEmbedding().apply(keys, {format});
+            const result = await payloads.cacheEmbedding().apply(keys, {format, ...(signal ? {signal} : {})});
             const outcome = {embedded: result.embedded.length,
                 skipped: result.skipped.map(({sha256, reason}) => ({key: sha256, reason}))};
             const releaseAfterSave = payloads.releaseAfterSave?.bind(payloads);
