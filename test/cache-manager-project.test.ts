@@ -80,4 +80,9 @@ test('the cache manager project follows the open project URI and the Editor save
     setDirty(false);
     await Promise.resolve();
     assert.equal(replaced, false);
+    assert.equal(project.bucket(), undefined, 'the manager opened for the previous project must stop offering embedding');
+    const next = tools.cacheManagerProject(vm, document)!;
+    reportURI('https://workbench.test/projects/next');
+    assert.equal(next.bucket(), 'https://workbench.test/projects/next');
+    assert.equal(project.bucket(), undefined, 'a changed URI must not retarget an already open manager');
 });

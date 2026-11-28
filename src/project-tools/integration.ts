@@ -515,17 +515,19 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         const tools = projects.get(vm);
         if (!tools) return undefined;
         const environment = document ? catalogEnvironment?.(document) : undefined;
+        const sequence = tools.properties.loadState().sequence;
+        const current = () => projects.get(vm) === tools && tools.properties.loadState().sequence === sequence;
         return {
-            bucket: (): string | undefined => tools.projectURI(),
-            title: (): string | undefined => tools.projectState?.getTitle?.() ?? tools.properties.loadedTitle?.(),
+            bucket: (): string | undefined => current() ? tools.projectURI() : undefined,
+            title: (): string | undefined => current() ? tools.projectState?.getTitle?.() ?? tools.properties.loadedTitle?.() : undefined,
             payloads: tools.payloads,
             whenSaved: () => new Promise<boolean>(resolve => {
+                if (!current()) { resolve(false); return; }
                 if (!environment) return;
-                const sequence = tools.properties.loadState().sequence;
                 let dirty = environment.isDirty();
                 let unsubscribe: (() => void) | undefined;
                 const check = () => {
-                    if (projects.get(vm) !== tools || tools.properties.loadState().sequence !== sequence) {
+                    if (!current()) {
                         unsubscribe?.();
                         resolve(false);
                     } else if (environment.isDirty()) dirty = true;
