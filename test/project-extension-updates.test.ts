@@ -194,6 +194,74 @@ test('the screen applies only the plan its last check showed', async t => {
     view.dispose();
 });
 
+test('the screen shows execution conditions for an update with unchanged code', async t => {
+    const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
+    t.after(() => dom.window.close());
+    const {document} = dom.window;
+    const base = host(await legacySb3()).updates();
+    const [extension] = await base.list();
+    const updates = {
+        ...base,
+        async plan(requests) {
+            const narrower = requests[id].version === '1.0.0';
+            const blocked = !narrower && !requests[id].allowExecutionChange;
+            return {input: 'test', blocked, steps: [{
+                id, change: 'source', blocked,
+                from: {...extension, execution: narrower ? 'unsandboxed' : 'sandboxed',
+                    capabilities: narrower ? ['camera'] : [], dependencies: ['priorExtension']},
+                to: {...extension, execution: 'sandboxed',
+                    capabilities: narrower ? [] : ['camera'], dependencies: ['newExtension']},
+                apiChanges: [],
+                diagnostics: [{
+                    severity: narrower ? 'info' : blocked ? 'error' : 'warning',
+                    code: 'CAPABILITIES_CHANGED',
+                    message: 'Capabilities change.'
+                }]
+            }]};
+        }
+    };
+    const view = renderExtensionUpdateForm(document as any, 'en', () => {}, updates as any);
+    t.after(() => view.dispose());
+    document.body.append(view.element);
+    const until = async (condition: () => boolean) => {
+        for (let attempt = 0; attempt < 200 && !condition(); attempt++) await new Promise(resolve => setTimeout(resolve, 5));
+        assert.ok(condition());
+    };
+    const button = (text: string) => [...document.querySelectorAll('button')].find(item => item.textContent === text)!;
+    const check = button('Check Changes');
+    const apply = button('Apply');
+    await until(() => !check.disabled);
+    const version = document.getElementById(`extension-version-${id}`) as HTMLSelectElement;
+    version.value = 'latest';
+    version.dispatchEvent(new dom.window.Event('change'));
+    check.click();
+
+    const allowance = () => document.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    await until(() => allowance() !== null);
+    const summary = document.querySelector('[data-extension-plan]')?.textContent;
+    assert.match(summary, /Extension dependencies · priorExtension → newExtension/);
+    assert.match(summary, /Execution capabilities · None → camera/);
+    assert.match(summary, /Execution permission for the updated extension is checked/);
+    assert.match(allowance()!.parentElement!.textContent, /Request broader execution conditions/);
+    assert.equal(apply.disabled, true);
+    allowance()!.click();
+    check.click();
+    await until(() => !apply.disabled);
+    assert.match(document.querySelector('[role="status"]')!.textContent, /Applying reloads the project/);
+
+    version.value = 'exact';
+    version.dispatchEvent(new dom.window.Event('change'));
+    const exact = document.getElementById(`extension-exact-${id}`) as HTMLInputElement;
+    exact.value = '1.0.0';
+    exact.dispatchEvent(new dom.window.Event('input'));
+    check.click();
+    await until(() => !apply.disabled);
+    const narrowed = document.querySelector('[data-extension-plan]')?.textContent;
+    assert.match(narrowed, /Execution mode · Unsandboxed → Sandboxed/);
+    assert.match(narrowed, /Execution capabilities · camera → None/);
+    assert.equal(allowance(), null);
+});
+
 test('the reload that applying starts closes the screen without cancelling the change', async t => {
     const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
     t.after(() => dom.window.close());
