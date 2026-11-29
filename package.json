@@ -247,7 +247,7 @@
     "test:browser": "npm run build && node --test test/*.browser.ts"
   },
   "devDependencies": {
-    "@kubohiroya/turbowarp-plus-editor-git": "0.35.0",
+    "@kubohiroya/turbowarp-plus-editor-git": "0.35.4",
     "@kubohiroya/turbowarp-plus-editor-windows": "0.2.3",
     "@playwright/test": "1.65.1",
     "@types/react": "18.3.32",
@@ -281,7 +281,7 @@
     "dockview": "8.10.0"
   },
   "peerDependencies": {
-    "@kubohiroya/turbowarp-plus-editor-git": ">=0.35.0 <0.36.0",
+    "@kubohiroya/turbowarp-plus-editor-git": ">=0.35.4 <0.36.0",
     "@kubohiroya/turbowarp-plus-editor-windows": ">=0.2.1 <0.3.0",
     "react": ">=16.14",
     "react-dom": ">=16.14",
