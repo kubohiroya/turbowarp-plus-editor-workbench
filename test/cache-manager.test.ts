@@ -87,7 +87,8 @@ test('embedding passes the open project rows to its payload host and releases on
         payloads: {
             cacheEmbedding: () => ({async apply(digests: readonly string[], options: unknown) {
                 applied.push([digests, options]);
-                return {embedded: [{}], skipped: [], releasable: [...digests]};
+                return {embedded: [{}], skipped: [], releasable: [...digests],
+                    diagnostics: [{sha256: digests[0]!, reason: 'corrupt' as const, source: 'project' as const}]};
             }}),
             async releaseAfterSave(digests: readonly string[]) {
                 released.push(digests);
@@ -105,6 +106,8 @@ test('embedding passes the open project rows to its payload host and releases on
     assert.match(root.querySelector('[data-cache-embed-others]')!.textContent!, /1 selected belong to other projects/);
     (root.querySelector('[data-cache-embed-release]') as HTMLElement).click();
     await settle(() => /Embedded 1 of 1/.test(root.textContent!));
+    assert.match(root.textContent!, /cached copy corrupt/);
+    assert.match(root.textContent!, /project copy after verifying its SHA-256/);
     assert.equal(applied.length, 1);
     const [keys, options] = applied[0] as [string[], {format: string; signal: AbortSignal}];
     assert.deepEqual(keys, [key]);
