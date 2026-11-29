@@ -462,6 +462,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                 !environment.desktop && openProjectInNewTab(vm, {kind: 'folder', directory}) ? 'cancelled' :
                     await folder.openDirectory(directory, confirmReplace) === 'opened' ? 'opened' : 'cancelled',
             projectDirectory: () => folder.directory,
+            repositoryName: async root => (await folder.browserProjects?.find(root))?.title,
             ...hasProjectVersionValidator() && {
                 restoreProjectVersions: gitRestoreVersion,
                 shareMergePlans: environment.desktop?.mergePlanShare,
@@ -541,6 +542,9 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
             boundDirectory = directory;
             const candidate = root ?? directory;
             void (async () => {
+                const savedProject = candidate && await folder.browserProjects?.find(candidate).catch(() => null);
+                if (!environment.isCurrent() || boundDirectory !== directory) return;
+                if (savedProject) environment.setTitle(savedProject.title);
                 const repository = candidate && await hasGitDirectory(candidate) ? candidate : null;
                 if (boundDirectory !== directory) return;
                 if (repository && directory) await gitPanel?.selectRepository?.(repository, directory);

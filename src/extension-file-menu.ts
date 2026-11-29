@@ -50,8 +50,8 @@ const glyphs = {
     projects: 'M4 4h16v16H4z M4 9h16 M9 9v11 M12 13h5 M12 17h5',
     'project-folder-open': 'M3 6h7l2 2h9l-2 11H3z M3 11h16',
     'project-folder-open-browser': 'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M3 9h18 M6 6.5h.01 M8.5 6.5h.01 M11 6.5h.01',
-    // A remote Git repository: a cloud with an arrow down, fetched onto the device.
-    'git-open-remote': 'M7 18H6.5a4.5 4.5 0 0 1-.5-8.97A6 6 0 0 1 17.5 9a4.5 4.5 0 0 1 0 9H17 M12 12v9 M8.5 17.5 12 21l3.5-3.5',
+    // GitHub is the supported remote provider.
+    'git-open-remote': 'M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.86c-2.78.6-3.37-1.18-3.37-1.18-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.03A9.58 9.58 0 0 1 12 6.82c.85 0 1.71.11 2.51.34 1.91-1.3 2.75-1.03 2.75-1.03.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.84-2.34 4.69-4.57 4.94.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z',
     'save-as': 'M4 3h13l3 3v15H4z M8 3v6h8V3 M9 17h6 M12 14v6',
     download: 'M12 3v12 M7 10l5 5 5-5 M4 17v4h16v-4',
     package: 'm12 3 8 4v10l-8 4-8-4V7z M4 7l8 4 8-4 M12 11v10 M8 5l8 4',
@@ -79,7 +79,9 @@ export function createFileMenuItem(MenuItem: React.ElementType, extensionIcon: s
             }});
         } else if (command && glyphs[command]) {
             icon = React.createElement('svg', {'aria-hidden': true, 'data-file-menu-icon': command,
-                viewBox: '0 0 24 24', style: iconStyle, fill: 'none', stroke: 'currentColor', strokeWidth: 1.7,
+                viewBox: '0 0 24 24', style: iconStyle,
+                fill: command === 'git-open-remote' ? 'currentColor' : 'none',
+                stroke: command === 'git-open-remote' ? 'none' : 'currentColor', strokeWidth: 1.7,
                 strokeLinecap: 'round', strokeLinejoin: 'round'}, React.createElement('path', {d: glyphs[command]}));
         }
         return React.createElement(MenuItem, props, icon ?
