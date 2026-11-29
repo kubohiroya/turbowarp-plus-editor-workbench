@@ -12,7 +12,8 @@ import {createFolderSnapshotWorkflows} from '@kubohiroya/turbowarp-plus-editor-p
 import type {FolderHost, FolderVM, ReloadTarget} from '@kubohiroya/turbowarp-plus-editor-project-folder';
 import type {EditorHost, EditorTarget} from '@kubohiroya/turbowarp-plus-editor-host';
 import {refreshExternalBlockViews} from '@kubohiroya/turbowarp-plus-editor-code-views';
-import {createScratchBlocksDiffRenderer, mountGitPanel, openProjectComparison, openRemoteRepositoryDialog, readProjectRemote}
+import {createScratchBlocksDiffRenderer, mountGitPanel, openProjectComparison, openRemoteRepositoryDialog, readProjectRemote,
+    readBrowserRepositoryInfo}
     from '@kubohiroya/turbowarp-plus-editor-git';
 import {createGitConnectionSettings, createGitAccountConnections} from '@kubohiroya/turbowarp-plus-editor-auth';
 import type {DesktopGitPreload, DesktopGitAccounts} from '@kubohiroya/turbowarp-plus-editor-auth';
@@ -169,6 +170,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
             attachNavigation
         });
         const folderHost: FolderHost & {saveWithLock?: typeof saveWithLock} = {
+            describeBrowserRepository: readBrowserRepositoryInfo,
             blockReload: {
                 isRunning: host.isRunning,
                 subscribe: host.subscribe,
@@ -215,7 +217,8 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
         const browserFolders: BrowserRepositoryFolders | undefined = browserProjects && createBrowserFolder ? {
             create: createBrowserFolder,
             async choose() {
-                const choice = await chooseBrowserProject({document, projects: browserProjects, locale, purpose: 'open'});
+                const choice = await chooseBrowserProject({document, projects: browserProjects, locale, purpose: 'open',
+                    describeRepository: readBrowserRepositoryInfo});
                 return choice && browserProjects.root(choice.project.id);
             }
         } : undefined;
