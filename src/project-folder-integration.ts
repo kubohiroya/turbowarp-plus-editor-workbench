@@ -9,7 +9,7 @@ import {isObservedProjectVersion, isProjectVersionEditor, type MergePlanSharePor
 import {chooseBrowserProject, folderNotEmptyMessage, followProjectFolder, mountProjectFolder, openRepositoryProjectQuestion,
     openSavedFolderQuestion, projectFolderActions} from '@kubohiroya/turbowarp-plus-editor-project-folder';
 import {createFolderSnapshotWorkflows} from '@kubohiroya/turbowarp-plus-editor-project-folder/snapshot-workflows';
-import type {FolderHost, FolderVM, ReloadTarget} from '@kubohiroya/turbowarp-plus-editor-project-folder';
+import type {AssetReloadLoaders, FolderHost, FolderVM, ReloadTarget} from '@kubohiroya/turbowarp-plus-editor-project-folder';
 import type {EditorHost, EditorTarget} from '@kubohiroya/turbowarp-plus-editor-host';
 import {refreshExternalBlockViews} from '@kubohiroya/turbowarp-plus-editor-code-views';
 import {createScratchBlocksDiffRenderer, mountGitPanel, openProjectComparison, openRemoteRepositoryDialog, readProjectRemote,
@@ -60,6 +60,7 @@ export interface ProjectFolderEnvironment {
     clearFileHandle(): void;
     setTitle(title: string): void;
     getTitle(): string;
+    assetLoaders?: AssetReloadLoaders;
     desktop?: {auth?: DesktopGitPreload | null; accounts?: DesktopGitAccounts | null; creation?: DesktopRepositoryCreation | null;
         publication?: PublicationBridge | null; author?(): Promise<GitAuthor | null>; mergePlanShare?: MergePlanSharePort;
         /** Desktop's rename of the open device folder (#681); the person picks the folder in an OS dialog. */
@@ -179,6 +180,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                     host.markSaved();
                 },
                 deserializeBlocks: host.deserializeBlocks,
+                assetLoaders: environment.assetLoaders,
                 compareChanges: request => openProjectComparison(document, {...request, renderBlock: renderReviewBlock, locale: host.locale})
             },
             isProjectDirty: host.isProjectDirty,

@@ -115,6 +115,19 @@ test('the menu omits submenus without commands', async t => {
     assert.deepEqual(menu.all.map(([command]) => command), ['new', 'open', 'save', 'save-as', 'restore']);
 });
 
+test('the current folder action uses the owner label and can run without opening a submenu', async t => {
+    const calls: string[] = [];
+    const check = 'project-folder-check-for-changes';
+    const menu = await mountMenu(t, 'ja', {open() {}, detach() {}, checkForExternalChanges: {
+        label: '外部変更を確認', run: () => calls.push('check')
+    }});
+    assert.ok(menu.all.some(([command, label]) => command === check && label === '外部変更を確認'));
+    const button = menu.commandItem(check)!.querySelector<HTMLElement>('[role="button"]')!;
+    menu.press(button, 'Enter');
+    assert.deepEqual(menu.calls, ['close']);
+    assert.deepEqual(calls, ['check']);
+});
+
 test('the host YAML action is keyboard-activatable from the opening submenu', async t => {
     const menu = await mountMenu(t, 'en', undefined, undefined, {externalYamlAction: {
         label: 'Open external YAML file…', open: () => menu.calls.push('open-yaml')
