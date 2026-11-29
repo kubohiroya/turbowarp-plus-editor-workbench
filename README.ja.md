@@ -110,6 +110,8 @@ aiAgents.openSettings({locale, returnFocus: trigger});
 
 パネルと編集欄は作り直さず、未保存の内容と分割の比率を保つ。検証は `npm run build` と `node --test test/sprite-tabs.test.ts test/panel-fullscreen.browser.ts`。ブラウザー試験はヘッドレスで行い、OS の実入力を使わない。切り戻しは復帰メニューを選び、Editor の接続と Workbench の固定版を導入前に戻す。作品と保存済み配置は削除しない。関連 Issue: [Editor #940](https://github.com/kubohiroya/turbowarp-plus-editor/issues/940)。
 
+回帰テストは製品と同じ `useSpriteTabs` を描画し、スタイルを持つ外側の要素と、表示状態を持つ内側の Dockview マウントを使う。最大化時は内側の要素を先に画面の寸法へ広げてから分割を最大化し、全画面からの復帰で分割比率がずれないようにする。横分割と上下を含む分割で、メニュー・ダブルクリック・ブラウザー側の終了を使う5回の往復後も、各分割の位置・幅・高さと未保存内容を保つことを検証する。
+
 ## Dockview のレイアウトの保存
 
 ホストが `workspaceLayout` を渡すと、`useSpriteTabs` と `mountSpriteTabs` は作品ごとの Dockview のレイアウトを IndexedDB に保存する。分割、各タブのスプライトと区分、ステージとドキュメントのタブ、編集中のタブ、別ウィンドウにあったタブを、次にその作品を開いたときに再現する。
