@@ -10,10 +10,12 @@ const canvas = (page: Page) => frame(page).locator('[data-gui-stage] canvas').fi
 
 test('the stage drawer stays open during source selection and releases when the chooser closes',
     {skip: !preview, timeout: 20_000}, async t => {
-        const browser = await chromium.launch({args: ['--enable-unsafe-swiftshader']});
+        const browser = await chromium.launch({headless: true, args: ['--enable-unsafe-swiftshader']});
         t.after(() => browser.close());
         const page = await browser.newPage({viewport: {width: 1360, height: 900}});
         const url = new URL(preview);
+        // Exercise the edge drawer rather than the default menu-bar launcher.
+        url.searchParams.set('twPlusStageLauncher', '0');
         url.searchParams.set('lang', 'en');
         await page.goto(url.href);
 
@@ -21,7 +23,7 @@ test('the stage drawer stays open during source selection and releases when the 
         const title = page.getByRole('textbox', {name: 'Project title here'});
         const chooser = page.locator('[data-turbowarp-app-shell-source-chooser]');
         for (const close of ['hide', 'remove']) {
-            await drawer.click();
+            await drawer.hover();
             await expect(canvas(page)).toBeVisible();
             await canvas(page).evaluate(element => {
                 const dialog = document.createElement('section');
@@ -49,12 +51,14 @@ test('the stage drawer stays open during source selection and releases when the 
         await expect(canvas(page)).toBeHidden();
     });
 
-test('the default stage opens from the right edge and docks back from a real Dockview popup',
+test('the edge stage drawer opens from the right and docks back from a headless Dockview popup',
     {skip: !preview, timeout: 45_000}, async t => {
-        const browser = await chromium.launch({args: ['--enable-unsafe-swiftshader']});
+        const browser = await chromium.launch({headless: true, args: ['--enable-unsafe-swiftshader']});
         t.after(() => browser.close());
         const page = await browser.newPage({viewport: {width: 1360, height: 900}});
         const url = new URL(preview);
+        // Exercise the edge drawer rather than the default menu-bar launcher.
+        url.searchParams.set('twPlusStageLauncher', '0');
         url.searchParams.set('lang', 'ja');
         await page.goto(url.href);
 
@@ -92,7 +96,7 @@ test('the default stage opens from the right edge and docks back from a real Doc
             };
         });
         await displayMenu(page).click();
-        await expect(page.getByRole('menuitem', {name: '実行画面を全画面表示にする', exact: true})).toBeVisible();
+        await expect(page.getByRole('menuitem', {name: '全画面表示にする', exact: true})).toBeVisible();
         await openItem.click();
         await expect(canvas(page)).toBeVisible();
         await expect(page.getByRole('region', {name: '実行画面（ステージ）', exact: true})).toHaveCount(0);
@@ -101,7 +105,8 @@ test('the default stage opens from the right edge and docks back from a real Doc
             await displayMenu(page).click();
             const [popup] = await Promise.all([page.waitForEvent('popup'), openItem.click()]);
             await expect(popup).toHaveURL(/stage-popout\.html#/);
-            await expect(popup.getByRole('tab', {name: '実行画面（ステージ）', exact: true})).toBeVisible();
+            await expect(popup.getByRole('tabpanel', {name: '実行画面（ステージ）', exact: true})).toBeVisible();
+            await expect(popup.getByRole('tab')).toHaveCount(0);
             await expect(canvas(popup)).toBeVisible();
             await expect(page.getByRole('region', {name: '実行画面（ステージ）', exact: true})).toHaveCount(0);
             assert.ok(await page.evaluate(() => window.initialStageCanvas.ownerDocument !== document));
@@ -121,28 +126,23 @@ test('the default stage opens from the right edge and docks back from a real Doc
         await displayMenu(popup).click();
         await Promise.all([
             popup.waitForEvent('close'),
-            popup.getByRole('menuitem', {name: '実行画面をエディターに戻す', exact: true}).click()
+            popup.getByRole('menuitem', {name: 'エディターに戻る', exact: true}).click()
         ]);
         await expectDocked();
 
         const reopened = await openStage();
-        await Promise.all([
-            reopened.waitForEvent('close'),
-            reopened.getByRole('button', {name: 'Close ステージ', exact: true}).click()
-        ]);
-        await expectDocked();
-
-        const last = await openStage();
-        await last.close();
+        await reopened.close();
         await expectDocked();
     });
 
 test('the drawer trigger stays on the physical right edge in a right-to-left locale',
     {skip: !preview, timeout: 20_000}, async t => {
-        const browser = await chromium.launch({args: ['--enable-unsafe-swiftshader']});
+        const browser = await chromium.launch({headless: true, args: ['--enable-unsafe-swiftshader']});
         t.after(() => browser.close());
         const page = await browser.newPage({viewport: {width: 1360, height: 900}});
         const url = new URL(preview);
+        // Exercise the edge drawer rather than the default menu-bar launcher.
+        url.searchParams.set('twPlusStageLauncher', '0');
         url.searchParams.set('lang', 'ar');
         await page.goto(url.href);
 
@@ -159,10 +159,12 @@ test('the drawer trigger stays on the physical right edge in a right-to-left loc
 
 test('the startup option restores the previous stage layout',
     {skip: !preview, timeout: 20_000}, async t => {
-        const browser = await chromium.launch({args: ['--enable-unsafe-swiftshader']});
+        const browser = await chromium.launch({headless: true, args: ['--enable-unsafe-swiftshader']});
         t.after(() => browser.close());
         const page = await browser.newPage({viewport: {width: 1360, height: 900}});
         const url = new URL(preview);
+        // Exercise the edge drawer rather than the default menu-bar launcher.
+        url.searchParams.set('twPlusStageLauncher', '0');
         url.searchParams.set('lang', 'ja');
         url.searchParams.set('twPlusStageDrawer', '0');
         await page.goto(url.href);

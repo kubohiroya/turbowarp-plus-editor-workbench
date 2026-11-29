@@ -1,5 +1,7 @@
 # TurboWarp Plus Editor Workbench
 
+For the 11 Editor integration cases that require explicit URLs, see the [headless preview instructions](https://github.com/kubohiroya/turbowarp-plus-editor-workbench/blob/main/test/fixtures/README.ja.md). The publication fixture exposes the Editor's own public binding without editing its source or the GUI. These fixtures are excluded from the npm archive.
+
 [日本語](README.ja.md)
 
 The workbench of TurboWarp Plus Editor: the resizable layout, the Plus standard layout, the Dockview sprite tabs and workspace, the stage surface, the debugger tab and the file menu. The panes inside a sprite tab come from `@kubohiroya/turbowarp-plus-editor-sprite-panes`, the in-page windows from `@kubohiroya/turbowarp-plus-editor-windows`, and project data from `@kubohiroya/turbowarp-plus-editor-project-model`.
