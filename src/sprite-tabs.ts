@@ -4,6 +4,7 @@ import {createDockview, DefaultTab, themeLight} from 'dockview';
 import type {DockviewGroupPanel, GroupPanelPartInitParameters, IDockviewPanel, SerializedDockview} from 'dockview';
 import {connectOpenerDocument} from '@kubohiroya/turbowarp-plus-editor-windows/opener-document';
 import {createSpriteLayoutMenu} from './sprite-layout-menu.ts';
+import {createPanelDisplay} from './panel-display.ts';
 import {NativeAssetPanel, SpriteAssetPane} from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-asset-pane';
 import type {NativeAssetPanelRenderer, NativeAssetSelector, SpriteAssetKind, SpriteAssetLayout, SpriteAssetPreviewItem,
     SpriteVariable, SpriteVariablePaneProps} from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-asset-pane';
@@ -254,7 +255,7 @@ class SpriteTab extends DefaultTab {
     private readonly icon: HTMLImageElement;
     private readonly folderIcon: SVGSVGElement;
 
-    constructor(document: Document) {
+    constructor(document: Document, private readonly toggleFullscreen?: (id: string) => void) {
         super();
         this.icon = document.createElement('img');
         this.icon.className = 'tw-plus-sprite-tab-icon';
@@ -280,6 +281,12 @@ class SpriteTab extends DefaultTab {
     init(options: GroupPanelPartInitParameters) {
         super.init(options);
         this.update(options);
+        const doubleClick = (event: MouseEvent) => {
+            if (event.button !== 0 || (event.target as Element).closest('.dv-default-tab-action')) return;
+            this.toggleFullscreen?.(options.api.id);
+        };
+        this.element.addEventListener('dblclick', doubleClick);
+        this.addDisposables({dispose: () => this.element.removeEventListener('dblclick', doubleClick)});
     }
 
     update({params}: {params: {icon?: string; fixedProjectTab?: boolean}}) {
@@ -372,7 +379,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         defaultHeaderPosition: verticalTabs ? 'left' : 'top',
         ...(multiView && {createRightHeaderActionComponent: createLayoutMenu}),
         defaultTabComponent: 'sprite',
-        createTabComponent: () => new SpriteTab(document),
+        createTabComponent: () => new SpriteTab(document, multiView ? id => panelDisplay.toggleFullscreen(id) : undefined),
         // A chip stands for several tabs, such as the changed scripts of one sprite, so it closes them together.
         getTabGroupChipContextMenuItems: ({tabGroup, group}) => [
             {label: tabGroup.collapsed ? chipText.expand : chipText.collapse, action: () => tabGroup.toggle()},
@@ -502,6 +509,8 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         if (fixedProjectTab(panel.id)) nativeEvent.preventDefault();
     });
 
+    const panelDisplay = createPanelDisplay(root, dockview, options.resize);
+
     function createLayoutMenu(group: DockviewGroupPanel) {
         const popouts = options.popouts;
         const canOpenPanel = () => group.api.location.type === 'grid' &&
@@ -516,6 +525,12 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             close: () => { if (group.activePanel) closeSplit(group.activePanel.id); },
             canClose: () => canCloseGroup(group),
             canSplit: () => views.has(group.activePanel?.id),
+            maximized: () => panelDisplay.maximized(group),
+            canMaximize: () => panelDisplay.canMaximize(group),
+            toggleMaximize: () => { if (group.activePanel) panelDisplay.toggleMaximize(group.activePanel.id); },
+            fullscreen: panelDisplay.fullscreen,
+            canFullscreen: () => panelDisplay.canFullscreen(group),
+            toggleFullscreen: () => { if (group.activePanel) panelDisplay.toggleFullscreen(group.activePanel.id); },
             verticalTabs: () => verticalTabs,
             setVerticalTabs,
             ...(options.onToolbarSlots && {sectionsHidden: () => sectionsHidden, setSectionsHidden}),
@@ -1514,6 +1529,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             if (overlay) overlay.dispose();
             drop.dispose();
             dragFixedTab.dispose();
+            panelDisplay.dispose();
             if (layout) layout.dispose();
             for (const view of views.values()) disposeView(view);
             content.remove();

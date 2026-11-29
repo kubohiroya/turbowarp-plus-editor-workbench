@@ -4,6 +4,12 @@ interface SpriteLayoutCommands {
     close(): void;
     canClose(): boolean;
     canSplit?(): boolean;
+    toggleMaximize?(): void;
+    maximized?(): boolean;
+    canMaximize?(): boolean;
+    toggleFullscreen?(): void;
+    fullscreen?(): boolean;
+    canFullscreen?(): boolean;
     openPanel?(): void;
     canOpenPanel?(): boolean;
     openPalette?(): void;
@@ -25,10 +31,10 @@ const checkIconPath = 'm3.5 8.5 3 3 6-7';
 const labels = {
     ja: ['編集パネルのレイアウト', 'パネルを横に分割', 'パネルを縦に分割', 'この分割パネルを閉じる',
         'パネルを別画面で開く', 'ブロックパレットを別画面で開く', 'タブを垂直に並べて表示', 'タブを水平に並べて表示',
-        'パネル切り替えボタンを表示', 'サムネイルを表示'],
+        'パネル切り替えボタンを表示', 'サムネイルを表示', 'パネルを全画面で開く', 'パネルをタブ列に戻す', 'パネルを最大化して開く'],
     en: ['Editor panel layout', 'Split right', 'Split below', 'Close this split',
         'Open panel in another window', 'Open block palette in another window', 'Show tabs vertically', 'Show tabs horizontally',
-        'Show panel switch buttons', 'Show thumbnail']
+        'Show panel switch buttons', 'Show thumbnail', 'Open panel fullscreen', 'Return panel to tab strip', 'Maximize panel']
 };
 
 function createIcon(document: Document, path: string) {
@@ -49,7 +55,7 @@ function createIcon(document: Document, path: string) {
 
 export function createSpriteLayoutMenu(document: Document, locale: string, commands: SpriteLayoutCommands) {
     const [title, right, below, closeLabel, panelLabel, paletteLabel, verticalLabel, horizontalLabel,
-        sectionsLabel, thumbnailLabel] = /^ja(?:-|$)/i.test(locale) ? labels.ja : labels.en;
+        sectionsLabel, thumbnailLabel, fullscreenLabel, restoreLabel, maximizeLabel] = /^ja(?:-|$)/i.test(locale) ? labels.ja : labels.en;
     const element = document.createElement('div');
     element.className = 'tw-plus-sprite-layout-menu';
     const trigger = document.createElement('button');
@@ -70,6 +76,12 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
         {label: right, run: commands.splitRight, enabled: commands.canSplit, path: 'M2.5 3.5h11v9h-11zM8 3.5v9'},
         {label: below, run: commands.splitBelow, enabled: commands.canSplit, path: 'M2.5 3.5h11v9h-11zM2.5 8h11'},
         {label: closeLabel, run: commands.close, enabled: commands.canClose, path: 'm4.5 4.5 7 7m0-7-7 7'},
+        {label: maximizeLabel, run: commands.toggleMaximize, enabled: commands.canMaximize,
+            path: 'M2.5 3.5h11v9h-11z', visible: () => !commands.fullscreen?.(),
+            current: () => commands.maximized?.() ? {label: restoreLabel, path: panelLayoutIconPath} : undefined},
+        {label: fullscreenLabel, run: commands.toggleFullscreen, enabled: commands.canFullscreen,
+            path: 'M6 2.5H2.5V6m7-3.5H13V6m0 4v3.5H9.5m-3.5 0H2.5V10',
+            current: () => commands.fullscreen?.() ? {label: restoreLabel, path: panelLayoutIconPath} : undefined},
         {label: panelLabel, run: commands.openPanel, enabled: commands.canOpenPanel, path: 'M7 3H3v10h10V9m-5-1 5-5m-4 0h4v4'},
         {label: paletteLabel, group: 'palette', run: commands.openPalette, enabled: commands.canOpenPalette,
             path: 'M7 4H3v3h2v2H3v3h7v-2h2V9m-3-2 4-4m-3 0h3v3'},
@@ -90,8 +102,9 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
             path: '', checked: () => !commands.thumbnailHidden!()
         }] : [])
     ];
-    const entries = items.flatMap(({label, group, run, enabled, path, current, checked}: typeof items[number] & {
+    const entries = items.flatMap(({label, group, run, enabled, path, current, checked, visible}: typeof items[number] & {
         group?: string;
+        visible?(): boolean;
         current?(): {label: string; path: string} | undefined;
         checked?(): boolean;
     }) => {
@@ -115,7 +128,7 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
             close(true);
             run();
         });
-        return [{item, group, enabled, render: (current || checked) && render}];
+        return [{item, group, enabled, visible, render: (current || checked) && render}];
     });
     const buttons = entries.map(({item}) => item);
     // A divider stands between groups of items, so it never leads the menu or doubles up when a group is missing.
@@ -149,8 +162,10 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
     function open(last = false) {
         if (openedIn) return;
         openedIn = trigger.ownerDocument;
-        for (const {item, enabled, render} of entries) {
+        for (const {item, enabled, render, visible} of entries) {
             item.disabled = enabled?.() === false;
+            item.hidden = visible?.() === false;
+            item.style.display = item.hidden ? 'none' : '';
             render?.();
         }
         topLayer = typeof popup.showPopover === 'function';
@@ -169,7 +184,7 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
             Math.max(4, anchor.top - height - 4)) + 'px';
         trigger.setAttribute('aria-expanded', 'true');
         openedIn.addEventListener('pointerdown', dismiss, true);
-        const enabled = buttons.filter(button => !button.disabled);
+        const enabled = buttons.filter(button => !button.disabled && !button.hidden);
         enabled[last ? enabled.length - 1 : 0]?.focus({preventScroll: true});
     }
 
@@ -188,7 +203,7 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
             close(true);
             return;
         }
-        const enabled = buttons.filter(button => !button.disabled);
+        const enabled = buttons.filter(button => !button.disabled && !button.hidden);
         const index = enabled.indexOf(event.target as HTMLButtonElement);
         const next = {ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: enabled.length - 1}[event.key];
         if (next === undefined) return;

@@ -803,9 +803,14 @@ test('the layout menu leaves out the section buttons item when the tabs have no 
         const labels = [...document.querySelectorAll('.tw-plus-sprite-layout-menu-popup button')].map(button => button.textContent);
         assert.ok(labels.includes('Show tabs vertically'));
         assert.ok(!labels.includes('Show panel switch buttons'));
+        const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.tw-plus-sprite-layout-menu-popup button')]
+            .find(item => item.textContent === label)!;
+        assert.equal(button('Open panel fullscreen').disabled, true, 'fullscreen is unavailable without the browser API');
+        assert.equal(button('Maximize panel').disabled, false, 'maximizing remains available');
         const order = [...document.querySelector('.tw-plus-sprite-layout-menu-popup').children]
             .map(child => child.getAttribute('role') === 'separator' ? '-' : child.textContent);
-        assert.deepEqual(order, ['Split right', 'Split below', 'Close this split', '-', 'Show tabs vertically', '-', 'Show thumbnail'],
+        assert.deepEqual(order, ['Split right', 'Split below', 'Close this split', 'Maximize panel', 'Open panel fullscreen', '-',
+            'Show tabs vertically', '-', 'Show thumbnail'],
             'groups are divided, and a missing group leaves no extra divider');
     } finally {
         controller.dispose();
