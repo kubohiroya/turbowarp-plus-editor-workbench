@@ -124,7 +124,9 @@ function createService(host: object, ports: TabPorts) {
             } else {
                 const command = actions.commands[request.command];
                 if (!command) throw new Error('The requested opening command is unavailable');
-                if (request.command === 'catalog' || request.command === 'remote' || request.command === 'url') {
+                // Browser storage uses an in-page picker and needs no renewed user activation.
+                if (request.command === 'browser-folder' || request.command === 'catalog' ||
+                    request.command === 'remote' || request.command === 'url') {
                     await command();
                     return;
                 }
