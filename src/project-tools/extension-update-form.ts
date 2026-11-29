@@ -8,6 +8,7 @@
  */
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {changesCode} from './extension-updates.js';
+import {showProjectLoadFailure} from '../project-load-failure.js';
 import type {ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanStep, ProjectExtensionRequest,
     createExtensionUpdates} from './extension-updates.js';
 
@@ -273,16 +274,26 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             await updates.apply(current);
             if (form.isConnected) close();
         } catch (error) {
-            // A failure after the dialog closed is reported by the project load's own outcome.
+            const {code, originalProject, isRecoveryCurrent} = (error ?? {}) as {
+                code?: string; originalProject?: unknown; isRecoveryCurrent?: () => boolean;
+            };
+            // A reload closes this form. Recovery must still offer the snapshot taken before Apply.
+            if (code === 'PROJECT_RECOVERY_REQUIRED' && isRecoveryCurrent?.() === false) return;
+            if (code === 'PROJECT_RECOVERY_REQUIRED' &&
+                (originalProject instanceof ArrayBuffer || originalProject instanceof Uint8Array)) {
+                showProjectLoadFailure(document, {locale, cancelled: false, recoveryProject: originalProject});
+                if (form.isConnected) close();
+                return;
+            }
             if (controller.signal.aborted || !form.isConnected) return;
             invalidate();
-            status.textContent = (error as {code?: string}).code === 'PLAN_CHANGED' ? label(
+            status.textContent = code === 'PLAN_CHANGED' ? label(
                 '作品か公開版が確認後に変わりました。もう一度確認してください。',
                 'The project or a published version changed after the check. Check again.') :
-                (error as {code?: string}).code === 'PROJECT_RECOVERY_REQUIRED' ? label(
+                code === 'PROJECT_RECOVERY_REQUIRED' ? label(
                     '適用に失敗し、元の作品へも戻せませんでした。保存せずに、元のファイルを開き直してください。',
                     'Applying failed and the original project could not be restored. Do not save; reopen the original file.') :
-                (error as {code?: string}).code === 'PROJECT_REPLACED' ? label(
+                code === 'PROJECT_REPLACED' ? label(
                     '別の作品が開かれました。この画面を開き直してください。',
                     'Another project was opened. Open this screen again.') :
                     `${label('適用できませんでした。作品は元のままです。', 'Could not apply the changes; the project is unchanged.')} ${error.message}`;

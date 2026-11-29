@@ -278,6 +278,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         return createExtensionUpdates({
             authoring,
             snapshot: () => withProjectSerialization(vm, {preview: true}, () => vm.saveProjectSb3('arraybuffer')),
+            collectPendingEdits: flushPendingSurfaceEdits,
             zip: JSZip,
             projectKey: () => tools.properties.loadState().sequence,
             ...(tools.fetchImpl ? {fetch: tools.fetchImpl} : {})
