@@ -85,10 +85,19 @@ async function writeSb3(Zip: ZipConstructor, archive: ProjectArchive, project: R
 }
 
 const sourceKey = (source: ProjectExtensionPlanStep['to']['source']) => JSON.stringify(source);
-/** What a step promises: the code, its record and its form before and after. */
+type RuntimeEndpoint = ProjectExtensionPlanStep['from'] & {
+    readonly execution?: ProjectExtensionPlanStep['to']['execution'];
+    readonly capabilities?: readonly string[];
+    readonly dependencies?: readonly string[];
+};
+
+/** Older Toolchains omit runtime fields from parts of the plan. */
+export const stepRuntime = ({execution, capabilities, dependencies}: RuntimeEndpoint) => ({execution, capabilities, dependencies});
+
+/** What a step promises: the code, its record, stored form and execution conditions before and after. */
 const stepKey = (step: ProjectExtensionPlanStep) => JSON.stringify([step.id, step.change,
-    step.from.sha256, step.from.format, step.to.sha256, step.to.format, step.to.version ?? null,
-    step.to.url ?? null, sourceKey(step.to.source), step.to.execution]);
+    step.from.sha256, step.from.format, step.from.version ?? null, sourceKey(step.from.source), stepRuntime(step.from),
+    step.to.sha256, step.to.format, step.to.version ?? null, step.to.url ?? null, sourceKey(step.to.source), stepRuntime(step.to)]);
 
 /** Whether applying a step loads code the project did not run before, so the Loader asks again. */
 export const changesCode = (step: ProjectExtensionPlanStep) => step.to.sha256 !== step.from.sha256;

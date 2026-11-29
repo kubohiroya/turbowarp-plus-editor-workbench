@@ -7,7 +7,7 @@
  * and only with the plan the last check showed; editing any choice afterwards asks for a new check.
  */
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
-import {changesCode} from './extension-updates.js';
+import {changesCode, stepRuntime} from './extension-updates.js';
 import type {ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanStep, ProjectExtensionRequest,
     createExtensionUpdates} from './extension-updates.js';
 
@@ -21,6 +21,7 @@ const acceptable = {
     API_BREAKING: 'allowBreakingApi',
     BLOCK_IN_USE_REMOVED: 'allowBreakingApi',
     EXECUTION_WIDENED: 'allowExecutionChange',
+    CAPABILITIES_CHANGED: 'allowExecutionChange',
     PRERELEASE_NOT_REQUESTED: 'allowPrerelease'
 } as const;
 type Allowance = typeof acceptable[keyof typeof acceptable];
@@ -51,14 +52,18 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
     const severities = {error: label('エラー', 'Error'), warning: label('警告', 'Warning'), info: label('情報', 'Info')};
     const allowanceLabels: Record<Allowance, string> = {
         allowBreakingApi: label('互換性のない変更を承知で進める', 'Proceed despite the incompatible changes'),
-        allowExecutionChange: label('より広い実行モードを要求する（実行時に改めて許可を求めます）',
-            'Request the wider execution mode (permission is still asked when it runs)'),
+        allowExecutionChange: label('より広い実行条件を要求する（実行の許可は作品の再読み込み時に確認します）',
+            'Request broader execution conditions (execution permission is checked when the project reloads)'),
         allowPrerelease: label('プレリリース版を使う', 'Use the prerelease')
     };
     const sourceText = (source: ProjectExtension['source']) =>
         source.kind === 'npm' ? `npm ${source.package}@${source.version}` :
             source.kind === 'github' ? `GitHub ${source.repository} ${source.tag}` :
                 source.kind === 'build' ? label('ビルド', 'Build') : label('取得元不明', 'Unknown source');
+    const executionText = (execution: ProjectExtensionPlanStep['to']['execution']) =>
+        execution === 'sandboxed' ? label('サンドボックス内', 'Sandboxed') : label('サンドボックス外', 'Unsandboxed');
+    const runtimeListText = (values: readonly string[] | undefined) => values === undefined ? label('不明', 'Unknown') :
+        values.length ? values.join(', ') : label('なし', 'None');
 
     const controller = new AbortController();
     const form = make('form', undefined, {'data-testid': 'project-extension-updates'});
@@ -141,9 +146,26 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         const result = row.result;
         result.replaceChildren(make('p', summary));
         result.append(make('p', `SHA-256 ${to.sha256}` + (to.url ? ` · ${to.url}` : '') + ` · ${sourceText(to.source)}`));
-        if (changesCode(step)) result.append(make('p', label(
-            'コードが変わります。新しいコードは、作品を読み込み直すときに改めて実行の許可を求めます。',
-            'The code changes. The new code asks for permission again when the project is reloaded.')));
+        const fromRuntime = stepRuntime(from);
+        const toRuntime = stepRuntime(to);
+        const executionChanged = fromRuntime.execution !== undefined && toRuntime.execution !== undefined &&
+            fromRuntime.execution !== toRuntime.execution;
+        if (executionChanged) result.append(make('p',
+            `${label('実行モード', 'Execution mode')} · ${executionText(fromRuntime.execution)} → ${executionText(toRuntime.execution)}`));
+        let runtimeChanged = executionChanged;
+        for (const [field, title] of [
+            ['dependencies', label('依存拡張', 'Extension dependencies')],
+            ['capabilities', label('実行能力', 'Execution capabilities')]
+        ] as const) {
+            const before = fromRuntime[field];
+            const after = toRuntime[field];
+            if (after === undefined || JSON.stringify(before) === JSON.stringify(after)) continue;
+            runtimeChanged = true;
+            result.append(make('p', `${title} · ${runtimeListText(before)} → ${runtimeListText(after)}`));
+        }
+        if (changesCode(step) || runtimeChanged) result.append(make('p', label(
+            '更新後の拡張を実行できるか、作品を読み込み直すときに確認します。',
+            'Execution permission for the updated extension is checked when the project reloads.')));
         const diagnostics = make('ul');
         for (const item of step.diagnostics) {
             diagnostics.append(make('li', `${severities[item.severity]}: ${item.message}`, {'data-severity': item.severity,
@@ -152,7 +174,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         if (step.diagnostics.length) result.append(diagnostics);
         for (const item of step.diagnostics) {
             const name = acceptable[item.code as keyof typeof acceptable];
-            if (!name || row.allowances.has(name)) continue;
+            if (!name || item.severity !== 'error' || row.allowances.has(name)) continue;
             const input = make('input', undefined, {type: 'checkbox'});
             input.onchange = invalidateKeepingAllowances;
             row.allowances.set(name, input);
@@ -214,9 +236,15 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
                 referenceRow.hidden = version.value === 'keep' && !reference.value;
                 urlRow.hidden = !isRemote(format.value);
             };
+            const edit = () => {
+                for (const allowance of row.allowances.values()) allowance.parentElement?.remove();
+                row.allowances.clear();
+                sync();
+                invalidate();
+            };
             for (const input of [version, exact, reference, format, url]) {
-                input.addEventListener('input', () => { sync(); invalidate(); });
-                input.addEventListener('change', () => { sync(); invalidate(); });
+                input.addEventListener('input', edit);
+                input.addEventListener('change', edit);
             }
             sync();
             rows.push(row);
@@ -243,7 +271,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
                 if (row) renderStep(row, step);
             }
             plan = result;
-            const reload = result.steps.some(changesCode);
+            const reload = result.steps.some(step => step.change !== 'none');
             status.textContent = result.blocked ?
                 label('適用できない変更があります。内容を確かめてください。', 'Some changes cannot be applied. Review them.') :
                 [reload ? label('適用すると作品を読み込み直します。元に戻す操作の履歴は消えます。',
