@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {build} from 'esbuild';
 import {chromium, expect} from '@playwright/test';
 
 const bundled = await build({stdin: {resolveDir: process.cwd(), contents: `
-    import {mountSpriteTabs, getDocumentWorkspace} from './dist/sprite-tabs.js';
+    import React from 'react';
+    import {createRoot} from 'react-dom/client';
+    import {flushSync} from 'react-dom';
+    import {useSpriteTabs, getDocumentWorkspace} from './dist/sprite-tabs.js';
     import styles from './src/editor.css';
     import './src/sprite-layout-menu.css';
     import 'dockview/dist/styles/dockview.css';
@@ -17,17 +20,23 @@ const bundled = await build({stdin: {resolveDir: process.cwd(), contents: `
             removeListener: (_, listener) => listeners.delete(listener),
             setEditingTarget(id) {this.editingTarget = targets.find(target => target.id === id);
                 for (const listener of listeners) listener();}};
-        const root = document.querySelector('main');
-        root.className = styles['sprite-tabs'];
-        const editor = document.createElement('textarea');
-        editor.value = 'Unsaved sprite edits';
-        editor.id = 'native-editor';
-        window.editor = editor;
-        window.controller = mountSpriteTabs(root, editor, {
-            vm, multiView, locale, getSection: () => 0, activateSection() {}, selectTarget() {}, resize() {},
+        const props = {
+            vm, multiView, locale, available: true, enabled: true, activeSection: 0,
+            className: styles['sprite-tabs'], resize() {},
             popouts: {url: 'about:blank'},
-            viewAdapter: {capture: () => editor.value, restore: () => {}, renderInactive: () => {}}
-        });
+            viewAdapter: {capture: () => window.editor.value, restore: () => {}, renderInactive: () => {}}
+        };
+        function Host() {
+            const tabs = useSpriteTabs(props);
+            React.useLayoutEffect(() => {window.controller = tabs.controller.current;});
+            return tabs.renderEditorTabRow(React.createElement('textarea', {
+                id: 'native-editor', defaultValue: 'Unsaved sprite edits',
+                ref: element => {if (element) window.editor = element;}
+            }));
+        }
+        const host = createRoot(document.querySelector('main'));
+        flushSync(() => host.render(React.createElement(Host)));
+        window.dispose = () => flushSync(() => host.unmount());
         window.openDocument = () => getDocumentWorkspace(vm).open({
             reference: {providerId: 'test', documentId: 'document'}, filename: 'notes.yml', title: 'Notes',
             mount(element, close) {
@@ -45,24 +54,36 @@ plugins: [{name: 'editor-css-modules', setup(build) {
     }));
 }}]});
 
+async function openPanelHost(t: TestContext, locale: string, viewport = {width: 1000, height: 700}) {
+    const browser = await chromium.launch({headless: true});
+    t.after(() => browser.close());
+    const page = await browser.newPage({viewport});
+    await page.setContent('<!doctype html><style>html,body {margin:0;height:100%;} main {position:absolute;inset:48px 0 0 116px;display:flex;} textarea {box-sizing:border-box;width:100%;height:100%;}</style><main></main>');
+    await page.addStyleTag({content: bundled.outputFiles.find(file => file.path.endsWith('.css'))!.text});
+    await page.addScriptTag({content: bundled.outputFiles.find(file => file.path.endsWith('.js'))!.text});
+    await page.evaluate(locale => window.mount(locale), locale);
+    // This is the production React component: the styled wrapper owns a classless Dockview mount and parking slot.
+    const mount = page.locator('main > div > div').first();
+    await expect(mount).toHaveJSProperty('className', '');
+    await expect(page.locator('main > div')).toHaveAttribute('class', /sprite-tabs/);
+    await expect(page.locator('main > div > div[hidden]')).toHaveCount(1);
+    await expect(page.locator('.dv-tab').first()).toBeVisible();
+    return page;
+}
+
 for (const locale of ['ja', 'en']) {
     test(`panel fullscreen restores splits and preserves live editors (${locale})`, {timeout: 30000}, async t => {
-        const browser = await chromium.launch({headless: true});
-        t.after(() => browser.close());
-        const page = await browser.newPage({viewport: {width: 1000, height: 700}});
+        const page = await openPanelHost(t, locale);
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));
-        await page.setContent('<!doctype html><style>html,body {margin:0;height:100%;} main {position:absolute;inset:70px 100px;} textarea {width:100%;height:100%;}</style><main></main>');
-        await page.addStyleTag({content: bundled.outputFiles.find(file => file.path.endsWith('.css'))!.text});
-        await page.addScriptTag({content: bundled.outputFiles.find(file => file.path.endsWith('.js'))!.text});
-        await page.evaluate(locale => window.mount(locale), locale);
         const ja = locale === 'ja';
         const enter = ja ? 'パネルを全画面で開く' : 'Open panel fullscreen';
         const maximize = ja ? 'パネルを最大化して開く' : 'Maximize panel';
         const restore = ja ? 'パネルをタブ列に戻す' : 'Return panel to tab strip';
         const menu = page.getByRole('button', {name: ja ? '編集パネルのレイアウト' : 'Editor panel layout'});
-        const expanded = page.locator('main[data-panel-maximized]');
-        const isFullscreen = () => page.evaluate(() => document.fullscreenElement === document.querySelector('main'));
+        const expanded = page.locator('main > div > div[data-panel-maximized]');
+        const isFullscreen = () => page.evaluate(() => Boolean(document.fullscreenElement) &&
+            document.fullscreenElement === document.querySelector('main > div > div'));
         const first = page.locator('.dv-tab').filter({hasText: 'First'}).first();
         const editor = page.locator('#native-editor');
         await expect(first).toBeVisible();
@@ -80,8 +101,8 @@ for (const locale of ['ja', 'en']) {
         await page.getByRole('menuitem', {name: maximize, exact: true}).click();
         await expect(expanded).toHaveCount(1);
         assert.equal(await isFullscreen(), false);
-        await expect.poll(async () => (await expanded.boundingBox())?.width).toBe(1000);
-        await expect.poll(async () => (await expanded.boundingBox())?.height).toBe(700);
+        await expect(expanded).toHaveCSS('position', 'fixed');
+        await expect.poll(() => expanded.boundingBox()).toEqual({x: 0, y: 0, width: 1000, height: 700});
         await expect.poll(async () => (await groups.last().boundingBox())?.width).toBe(1000);
         if (process.env.PANEL_FULLSCREEN_SCREENSHOT && ja) await page.screenshot({path: process.env.PANEL_FULLSCREEN_SCREENSHOT});
         await expect(editor).toHaveValue('Unsaved sprite edits');
@@ -141,13 +162,13 @@ for (const locale of ['ja', 'en']) {
 
         // A denied request restores the editor instead of leaving it unexpectedly maximized.
         await page.evaluate(() => {
-            const root = document.querySelector('main');
+            const root = document.querySelector('main > div > div');
             window.originalRequest = root.requestFullscreen;
             root.requestFullscreen = () => Promise.reject(new Error('Fullscreen denied'));
         });
         await notes.locator('.dv-default-tab-content').dblclick();
         await expect(expanded).toHaveCount(0);
-        await page.evaluate(() => {document.querySelector('main').requestFullscreen = window.originalRequest;});
+        await page.evaluate(() => {document.querySelector('main > div > div').requestFullscreen = window.originalRequest;});
 
         // Closing the last tab of an expanded split releases OS fullscreen as well.
         const splitTab = page.getByRole('tab', {name: 'First(2)', exact: true});
@@ -158,9 +179,44 @@ for (const locale of ['ja', 'en']) {
         await expect(expanded).toHaveCount(0);
         await notes.locator('.dv-default-tab-content').dblclick();
         await expect.poll(isFullscreen).toBe(true);
-        await page.evaluate(() => window.controller.dispose());
+        await page.evaluate(() => window.dispose());
         await expect.poll(isFullscreen).toBe(false);
         await expect(expanded).toHaveCount(0);
         assert.deepEqual(errors, []);
+    });
+}
+
+for (const layout of ['columns', 'nested']) {
+    test(`fullscreen round trips preserve production split geometry (${layout})`, {timeout: 30000}, async t => {
+        const page = await openPanelHost(t, 'en', {width: 1440, height: 1000});
+        await page.evaluate(layout => {
+            window.controller.split('right');
+            if (layout === 'nested') window.controller.split('below');
+        }, layout);
+        const groups = page.locator('.dv-groupview');
+        await expect(groups).toHaveCount(layout === 'nested' ? 3 : 2);
+        const bounds = () => groups.evaluateAll(groups => groups.map(group => {
+            const {x, y, width, height} = group.getBoundingClientRect();
+            return {x, y, width, height};
+        }));
+        const before = await bounds();
+        assert.equal(before[0].width, 662, 'the deployed editor has a 116px drawer beside its workspace');
+        const active = page.locator('.dv-active-group');
+        const menu = active.locator('.tw-plus-sprite-layout-menu-trigger');
+        const fullscreen = () => page.evaluate(() => Boolean(document.fullscreenElement));
+        for (const exit of ['menu', 'double-click', 'browser', 'menu', 'double-click']) {
+            await menu.click();
+            await page.getByRole('menuitem', {name: 'Open panel fullscreen', exact: true}).click();
+            await expect.poll(fullscreen).toBe(true);
+            if (exit === 'menu') {
+                await menu.click();
+                await page.getByRole('menuitem', {name: 'Return panel to tab strip', exact: true}).click();
+            } else if (exit === 'double-click') {
+                await active.locator('.dv-active-tab .dv-default-tab-content').dblclick();
+            } else await page.evaluate(() => document.exitFullscreen());
+            await expect.poll(fullscreen).toBe(false);
+            await expect.poll(bounds, {message: exit + ' restores every split without accumulated drift'}).toEqual(before);
+            await expect(page.locator('#native-editor')).toHaveValue('Unsaved sprite edits');
+        }
     });
 }
