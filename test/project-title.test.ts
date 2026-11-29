@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {JSDOM} from 'jsdom';
 import {projectTitleFieldClassName} from '../dist/info-menu.js';
-import {followProjectTitleCommits, reflectProjectTitle, type ReflectProjectTitleOptions} from '../dist/project-title.js';
+import {followProjectTitleCommits, reflectProjectTitle, type ProjectTitleNoticeAction, type ProjectTitleRepository,
+    type ReflectProjectTitleOptions, type RepositoryRenameOutcome} from '../dist/project-title.js';
 
 function dom(t: TestContext) {
     const window = new JSDOM(`<body><input class="${projectTitleFieldClassName}"><input id="other"></body>`).window;
@@ -86,7 +87,11 @@ function reflect(t: TestContext, options: Partial<ReflectProjectTitleOptions>) {
         document: window.document, locale: 'ja', title: 'cat', saveName: '', location: 'browser', gitBound: false,
         async renameBrowserFolder(title) {calls.renamed.push(title);},
         setSaveName: name => calls.saveNames.push(name),
-        notify: (text, action) => {calls.notices.push(text); if (action) calls.actions.push(action.label);},
+        notify: (text, action) => {
+            calls.notices.push(text);
+            for (const item of action === undefined ? [] : Array.isArray(action) ? action : [action])
+                calls.actions.push((item as ProjectTitleNoticeAction).label);
+        },
         ...options
     });
     return {window, calls, done};
@@ -168,48 +173,116 @@ test('the save name question is skipped with a save name, and a cancel or a clos
     assert.deepEqual(closed.calls.saveNames, []);
 });
 
-test('a Git repository is renamed to the title when it is a save name, and the outcome is noted', async t => {
-    const names: string[] = [];
-    const renamed = reflect(t, {gitBound: true, title: 'my-urashima', async renameRepository(name) {names.push(name); return 'renamed';}});
-    await renamed.done;
-    assert.deepEqual(names, ['my-urashima']);
-    assert.deepEqual(renamed.calls.notices, ['GitHub のリポジトリ名を「my-urashima」に変えました。']);
-    const unchanged = reflect(t, {gitBound: true, renameRepository: async () => 'unchanged'});
-    await unchanged.done;
-    assert.deepEqual(unchanged.calls.notices, []);
-    for (const [outcome, text] of [
-        ['name-unavailable', /既にあるので/u], ['permission-required', /Administration/u], ['forbidden', /管理者ではない/u],
-        ['not-connected', /書き込みできる接続/u], ['unknown', /確かめられませんでした/u]
-    ] as const) {
-        const result = reflect(t, {gitBound: true, renameRepository: async () => outcome});
-        await result.done;
-        assert.match(result.calls.notices[0], text, outcome);
-    }
-    const failed = reflect(t, {gitBound: true, renameRepository: () => Promise.reject(new Error('no')), locale: 'en'});
-    await failed.done;
-    assert.deepEqual(failed.calls.notices, ['Could not rename the repository.']);
+/**
+ * A repository named `work` whose `follow` answers the queued outcomes, and a notice that keeps its buttons and
+ * dismissal so a test can press them.
+ */
+function github(outcomes: RepositoryRenameOutcome[], name = 'work') {
+    const followed: string[] = [];
+    const opened: string[] = [];
+    const notices: string[] = [];
+    let buttons: ProjectTitleNoticeAction[] = [];
+    let dismiss: (() => void) | undefined;
+    const shown = () => new Promise<void>(resolve => setTimeout(resolve, 5));
+    const repository: ProjectTitleRepository = {name, settingsUrl: 'https://github.com/fixture/work/settings',
+        async follow(next) {followed.push(next); return outcomes.shift() ?? 'failed';}};
+    const options: Partial<ReflectProjectTitleOptions> = {
+        gitBound: true, title: 'my-urashima',
+        repository: async () => repository,
+        openUrl: url => opened.push(url),
+        notify(text, action, onDismiss) {
+            notices.push(text);
+            buttons = action === undefined ? [] : Array.isArray(action) ? [...action] : [action as ProjectTitleNoticeAction];
+            dismiss = onDismiss;
+        }
+    };
+    const press = async (label: string) => {
+        await shown();
+        buttons.find(button => button.label === label)!.run();
+    };
+    return {options, followed, opened, notices, press, shown, dismiss: async () => {await shown(); dismiss?.();},
+        labels: () => buttons.map(button => button.label)};
+}
+
+test('a Git repository is renamed on GitHub’s settings page, then the editor follows the new name', async t => {
+    const gh = github(['renamed']);
+    const {done} = reflect(t, gh.options);
+    await gh.press('GitHub の設定を開く');
+    assert.deepEqual(gh.opened, ['https://github.com/fixture/work/settings']);
+    assert.deepEqual(gh.labels(), ['GitHub の設定を開く', '変えました']);
+    assert.match(gh.notices[0], /「my-urashima」にするには、GitHub の設定画面の Repository name/u);
+    await gh.press('変えました');
+    await done;
+    assert.deepEqual(gh.followed, ['my-urashima']);
+    assert.equal(gh.notices.at(-1), 'GitHub のリポジトリ名「my-urashima」に合わせて、手元のリポジトリの接続先を変えました。');
 });
 
-test('a title that cannot be a save name renames the repository to the save name', async t => {
-    const names: string[] = [];
-    const {calls, done} = reflect(t, {gitBound: true, location: 'none', title: '浦島太郎', saveName: 'urashima',
-        async renameRepository(name) {names.push(name); return 'renamed';}});
+test('the request is shown again while GitHub does not have the name, and dismissing it ends quietly', async t => {
+    const gh = github(['not-renamed', 'renamed']);
+    const {done} = reflect(t, {...gh.options, locale: 'en'});
+    await gh.press('Done');
+    await gh.shown();
+    assert.match(gh.notices[1], /^The GitHub repository is not named “my-urashima” yet\. To rename/u);
+    await gh.press('Done');
     await done;
-    assert.deepEqual(names, ['urashima']);
+    assert.deepEqual(gh.followed, ['my-urashima', 'my-urashima']);
+    assert.equal(gh.notices.length, 3);
+
+    const skipped = github([]);
+    const result = reflect(t, skipped.options);
+    await skipped.dismiss();
+    await result.done;
+    assert.deepEqual(skipped.followed, []);
+    assert.equal(skipped.notices.length, 1);
+});
+
+test('a repository that already has the name, or none, is not asked about', async t => {
+    const same = github([], 'my-urashima');
+    await reflect(t, same.options).done;
+    assert.deepEqual(same.notices, []);
+    const none = reflect(t, {gitBound: true, title: 'my-urashima', repository: async () => null, openUrl: () => {}});
+    await none.done;
+    assert.match(none.calls.notices[0], /反映できないので/u);
+});
+
+test('the outcome of following the rename is noted', async t => {
+    for (const [outcome, text] of [['forbidden', /管理者ではない/u], ['not-connected', /書き込みできる接続/u],
+        ['origin-failed', /origin を書き換えられませんでした/u], ['failed', /反映できませんでした/u]] as const) {
+        const gh = github([outcome]);
+        const {done} = reflect(t, gh.options);
+        await gh.press('変えました');
+        await done;
+        assert.match(gh.notices.at(-1)!, text, outcome);
+    }
+});
+
+test('a title that cannot be a save name asks for the save name on GitHub', async t => {
+    const gh = github(['renamed']);
+    const {calls, done} = reflect(t, {...gh.options, location: 'none', title: '浦島太郎', saveName: 'urashima'});
+    await gh.press('変えました');
+    await done;
+    assert.deepEqual(gh.followed, ['urashima']);
     assert.deepEqual(calls.saveNames, []);
 });
 
 test('Desktop renames the device folder after the repository and offers to open it again', async t => {
     const order: string[] = [];
     let reopened = 0;
-    const {calls, done} = reflect(t, {location: 'device', gitBound: true, title: 'my-urashima', locale: 'en',
-        async renameRepository(name) {order.push('repository ' + name); return 'renamed';},
+    const notices: string[] = [];
+    const {done} = reflect(t, {location: 'device', gitBound: true, title: 'my-urashima', locale: 'en',
+        repository: async () => ({name: 'work', settingsUrl: 'https://github.com/fixture/work/settings',
+            async follow(name) {order.push('repository ' + name); return 'renamed';}}),
+        openUrl: () => {},
         async renameDeviceFolder(name) {order.push('folder ' + name); return 'renamed';},
         reopenDeviceFolder: () => {reopened++;},
-        notify: (text, action) => {calls.notices.push(text); action?.run();}});
+        notify: (text, action) => {
+            notices.push(text);
+            // Press the last button: “Done” on the GitHub request, “Open the folder again” at the end.
+            (Array.isArray(action) ? action.at(-1) : action as ProjectTitleNoticeAction | undefined)?.run();
+        }});
     await done;
     assert.deepEqual(order, ['repository my-urashima', 'folder my-urashima']);
-    assert.deepEqual(calls.notices, ['Renamed the GitHub repository to “my-urashima”. ' +
+    assert.deepEqual(notices.slice(1), ['The local repository now uses the GitHub repository’s new name “my-urashima”. ' +
         'Renamed the project folder to “my-urashima”. Open the folder again to keep working.']);
     assert.equal(reopened, 1);
     for (const [outcome, text] of [['unsaved', /保存していない変更/u], ['exists', /「cat」があるので/u],

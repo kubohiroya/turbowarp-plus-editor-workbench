@@ -27,7 +27,8 @@ import {createCloudflarePublicationBridge} from '@kubohiroya/turbowarp-plus-edit
 import {readOriginUrl, remoteRepository, renameRemoteRepository, RepositoryRenameError, writeOriginUrl}
     from '@kubohiroya/turbowarp-plus-editor-git/repository-rename';
 import type {createProjectTools} from './project-tools/integration.ts';
-import {followProjectTitleCommits, reflectProjectTitle, type DeviceFolderRenameOutcome, type RepositoryRenameOutcome}
+import {followProjectTitleCommits, reflectProjectTitle, type DeviceFolderRenameOutcome, type ProjectTitleRepository,
+    type RepositoryRenameOutcome}
     from './project-title.ts';
 import {showNotice} from './project-notice.ts';
 import {bindProjectOpenTabActions, openBrowserProjectInNewTab, openProjectInNewTab} from './project-open-tabs.ts';
@@ -338,28 +339,38 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
             openBrowserProject: async id =>
                 await folder.openBrowserProject(id, () => true, {notProjectDialog: false}) === 'opened'
         });
-        /** Renames the repository on GitHub through the connection's proxy, then its `origin` and connection (#681). */
-        const renameProjectRepository = async (root: FileSystemDirectoryHandle, name: string): Promise<RepositoryRenameOutcome> => {
-            if (!connectionSettings) return 'unavailable';
+        /**
+         * The folder's GitHub repository, renamed by the person on GitHub's settings page (#681). Following the rename
+         * moves the connection's session to the new name, then `origin` and the connection.
+         */
+        const projectRepository = async (root: FileSystemDirectoryHandle): Promise<ProjectTitleRepository | null> => {
+            if (!connectionSettings) return null;
             const origin = await readOriginUrl(root).catch(() => undefined);
             let current: ReturnType<typeof remoteRepository>;
             try {
-                if (!origin) return 'unavailable';
+                if (!origin) return null;
                 current = remoteRepository(origin);
             } catch {
-                return 'unavailable';
+                return null;
             }
-            if (current.repo === name) return 'unchanged';
+            return {name: current.repo, settingsUrl: `https://github.com/${current.owner}/${current.repo}/settings`,
+                follow: name => followRepositoryRename(root, origin, name)};
+        };
+        const followRepositoryRename = async (root: FileSystemDirectoryHandle, origin: string, name: string):
+            Promise<RepositoryRenameOutcome> => {
+            if (!connectionSettings) return 'unavailable';
             let renamed: Awaited<ReturnType<typeof renameRemoteRepository>>;
             try {
+                // The proxy finds the repository under the new name by its ID and binds the session to it. While GitHub
+                // still has the old name, the proxy's own rename is refused for want of the Administration permission.
                 renamed = await renameRemoteRepository({remote: origin, name,
                     getSession: (remote, write) => connectionSettings.getSession(remote, write)});
             } catch (error) {
                 if (!(error instanceof RepositoryRenameError)) return 'failed';
-                if (error.unknown) return 'unknown';
+                if (error.unknown) return 'not-renamed';
                 switch (error.code) {
-                case 'REPOSITORY_NAME_UNAVAILABLE': return 'name-unavailable';
-                case 'ADMINISTRATION_PERMISSION_REQUIRED': return 'permission-required';
+                case 'ADMINISTRATION_PERMISSION_REQUIRED': case 'REPOSITORY_NAME_UNAVAILABLE': case 'REDIRECT_REJECTED':
+                    return 'not-renamed';
                 case 'FORBIDDEN': return 'forbidden';
                 case 'SESSION_REQUIRED': case 'SESSION_EXPIRED': case 'REAUTH_REQUIRED': case 'SESSION_UNAVAILABLE':
                     return 'not-connected';
@@ -403,13 +414,14 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                     location: folder.location ?? 'none',
                     gitBound: Boolean(repository),
                     renameBrowserFolder: async name => {await folder.renameCurrentBrowserFolder(name);},
-                    ...repository && connectionSettings && {renameRepository: (name: string) => renameProjectRepository(repository.root, name)},
+                    ...repository && connectionSettings && {repository: () => projectRepository(repository.root)},
+                    openUrl: url => {view.open(url, '_blank', 'noopener,noreferrer');},
                     ...deviceRename && {
                         renameDeviceFolder: (name: string) => renameDeviceFolder(deviceRename, name),
                         reopenDeviceFolder: () => {void projectFolderActions(vm, language)?.open();}
                     },
                     setSaveName: name => setProjectSaveName(vm, name),
-                    notify: (text, action) => showNotice(document, text, {locale: language, action}),
+                    notify: (text, action, onDismiss) => showNotice(document, text, {locale: language, action, onDismiss}),
                     current: () => folder.directory === directory}).catch(() => {});
             }
         });

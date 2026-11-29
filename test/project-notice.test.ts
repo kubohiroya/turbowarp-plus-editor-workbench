@@ -59,3 +59,27 @@ test('a notice with an action shows a button that runs it, and stays until used'
     assert.equal(runs, 1);
     assert.deepEqual(notices(document), []);
 });
+
+test('a notice keeps itself for a keep-open action and reports a dismissal, but not a used action', async t => {
+    const {document} = dom(t);
+    const events: string[] = [];
+    showNotice(document, 'Rename it on GitHub.', {locale: 'en', onDismiss: () => events.push('dismissed'), action: [
+        {label: 'Open GitHub settings', keepOpen: true, run: () => events.push('opened')},
+        {label: 'Done', run: () => events.push('done')}
+    ]});
+    const buttons = () => [...notices(document)[0].querySelectorAll<HTMLButtonElement>('.tw-project-notice-action')];
+    assert.deepEqual(buttons().map(button => button.textContent), ['Open GitHub settings', 'Done']);
+    buttons()[0].click();
+    assert.equal(notices(document).length, 1);
+    buttons()[1].click();
+    assert.deepEqual(notices(document), []);
+    assert.deepEqual(events, ['opened', 'done']);
+
+    showNotice(document, 'Again.', {locale: 'en', onDismiss: () => events.push('dismissed'), action: {label: 'Done', run() {}}});
+    showNotice(document, 'Replaced.', {locale: 'en'});
+    assert.deepEqual(events, ['opened', 'done', 'dismissed']);
+    const remove = showNotice(document, 'Closed.', {locale: 'en', onDismiss: () => events.push('closed')});
+    notices(document)[0].querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]').click();
+    remove();
+    assert.deepEqual(events, ['opened', 'done', 'dismissed', 'closed']);
+});

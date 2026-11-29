@@ -1,19 +1,28 @@
 /** The class of the notice; its styles are in `project-file-menu.css`. */
 export const projectNoticeClassName = 'tw-project-notice';
 
+/** A button on a notice. A `keepOpen` action leaves the notice in place, such as one that opens a page. */
+export interface NoticeAction {
+    label: string;
+    run(): void;
+    keepOpen?: boolean;
+}
+
 const shown = new WeakMap<Document, () => void>();
 
 /**
  * Shows a short notice at the bottom of the window that does not block the editor, such as what a title change
  * could not rename. It has a dismiss button (an X with a localized `title` and `aria-label`) and hides itself after
- * `timeout` milliseconds (12 s by default) unless focus is inside it. An `action` adds a button that runs it and
- * removes the notice; a notice with an action stays until it is used or dismissed. A new notice replaces the one shown
- * in the same document. Returns a function that removes the notice.
+ * `timeout` milliseconds (12 s by default) unless focus is inside it. Each `action` adds a button that runs it and
+ * removes the notice, unless the action is `keepOpen`; a notice with actions stays until one is used or it is
+ * dismissed. A new notice replaces the one shown in the same document. `onDismiss` is called when the notice goes away
+ * without one of its actions: dismissed, timed out or replaced. Returns a function that removes the notice.
  */
-export function showNotice(document: Document, text: string, {locale, timeout = 12000, action}: {
+export function showNotice(document: Document, text: string, {locale, timeout = 12000, action, onDismiss}: {
     locale: string;
     timeout?: number;
-    action?: {label: string; run(): void};
+    action?: NoticeAction | readonly NoticeAction[];
+    onDismiss?(): void;
 }): () => void {
     shown.get(document)?.();
     const view = document.defaultView;
@@ -45,29 +54,35 @@ export function showNotice(document: Document, text: string, {locale, timeout = 
     icon.append(path);
     dismiss.append(icon);
     notice.append(message);
-    if (action) {
+    const actions = action === undefined ? [] : Array.isArray(action) ? action as readonly NoticeAction[] : [action as NoticeAction];
+    for (const item of actions) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = projectNoticeClassName + '-action';
-        button.textContent = action.label;
+        button.textContent = item.label;
         button.addEventListener('click', () => {
-            remove();
-            action.run();
+            if (!item.keepOpen) remove(false);
+            item.run();
         });
         notice.append(button);
     }
     notice.append(dismiss);
     let timer = 0;
-    const remove = () => {
+    let removed = false;
+    const remove = (dismissed = true) => {
+        if (removed) return;
+        removed = true;
         view?.clearTimeout(timer);
         notice.remove();
-        if (shown.get(document) === remove) shown.delete(document);
+        if (shown.get(document) === close) shown.delete(document);
+        if (dismissed) onDismiss?.();
     };
-    dismiss.addEventListener('click', remove);
+    const close = () => remove();
+    dismiss.addEventListener('click', close);
     document.body.append(notice);
-    shown.set(document, remove);
-    if (!action) timer = view?.setTimeout(() => {
+    shown.set(document, close);
+    if (!actions.length) timer = view?.setTimeout(() => {
         if (!notice.contains(document.activeElement)) remove();
     }, timeout) ?? 0;
-    return remove;
+    return close;
 }
