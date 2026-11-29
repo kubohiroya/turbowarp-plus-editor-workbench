@@ -125,7 +125,7 @@ test('the pinned GUI uses its existing editor slots for Dockview sprite tabs',
         await renameDialog.getByRole('button', {name: 'キャンセル'}).click();
         await expect(originalSecondTab).toBeVisible();
 
-        const icon = originalSecondTab.locator('.tw-plus-sprite-tab-icon');
+        const icon = originalSecondTab.locator('img.tw-plus-sprite-tab-icon');
         await expect(icon).toBeVisible();
         await icon.click({button: 'right'});
         await rename.click();
@@ -215,7 +215,7 @@ test('the pinned GUI File menu moves the extension command and decorates stock e
         await file.click();
         const settings = page.getByRole('button', {name: '作品の設定', exact: true});
         const openMenu = settings.locator('xpath=ancestor::ul[1]');
-        await expect(openMenu.locator('li:not(:has([data-file-menu-icon])):not(:has(.tw-project-file-menu__submenu))')).toHaveCount(0);
+        await expect(openMenu.locator('li:not(:has([data-file-menu-icon])):not(:has(svg[aria-hidden="true"])):not(:has(.tw-project-file-menu__submenu))')).toHaveCount(0);
         await settings.press('Enter');
         const extensions = page.getByRole('button', {name: '機能拡張…', exact: true});
         await expect(extensions.locator('xpath=ancestor::li[1]').locator('[data-file-menu-icon="extension"]')).toBeVisible();

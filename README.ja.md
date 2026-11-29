@@ -322,6 +322,8 @@ VM は変更しない。印がひとつでもある間だけ `runtime.getOpcodeF
 
 ## Editor と組み合わせたローカル検証
 
+通常CIでURL未指定によりskipする11件のプレビュー準備・固定revisionの確認・ヘッドレス実行は [検証手順](https://github.com/kubohiroya/turbowarp-plus-editor-workbench/blob/main/test/fixtures/README.ja.md) に記載する。公開2件は同一モジュールのbinding fixtureを持つ専用プレビュー、レイアウト／ステージ9件は固定Editorを使う。
+
 `npm test` でタブの状態管理、ファイルメニューの操作、既存レイアウトを検証する。
 `TW_PLUS_LAYOUT_EDITOR_URL` に、固定済み Scratch GUI と組み合わせた Editor の URL を指定して
 `npm run test:browser` を実行すると、既存のタブ列・編集パネル接続で Dockview を検証する。
