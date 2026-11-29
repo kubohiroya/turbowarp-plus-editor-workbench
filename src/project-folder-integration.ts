@@ -447,6 +447,11 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                 if (!result?.done) throw new Error('changed');
             }
         });
+        const reloadProject: import('@kubohiroya/turbowarp-plus-editor-git').GitHost['openProject'] = async (directory, confirmReplace) => {
+            const active = folder.directory;
+            if (!active || !await active.isSameEntry(directory) || folder.directory !== active) return 'cancelled';
+            return await folder.openDirectory(active, confirmReplace, folder.root) === 'opened' ? 'opened' : 'cancelled';
+        };
         gitPanel = mountGitPanel({vm: host.vm, document, host: {
             connectionSettings,
             collaboration: pair?.collaboration,
@@ -466,6 +471,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
             openProject: async (directory, confirmReplace) =>
                 !environment.desktop && openProjectInNewTab(vm, {kind: 'folder', directory}) ? 'cancelled' :
                     await folder.openDirectory(directory, confirmReplace) === 'opened' ? 'opened' : 'cancelled',
+            ...{reloadProject},
             projectDirectory: () => folder.directory,
             repositoryName: async root => (await folder.browserProjects?.find(root))?.title,
             ...hasProjectVersionValidator() && {
