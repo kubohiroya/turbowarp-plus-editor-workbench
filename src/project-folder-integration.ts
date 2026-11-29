@@ -532,8 +532,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                 }
             },
             // A transient tab beside the code, as the YAML documents open; the folder handle cannot outlive a reload.
-            openPanel: request => workspace.open({...request, transient: true,
-                pinWithProjectFolder: request.reference.documentId === 'local-git'}),
+            openPanel: request => workspace.open({...request, transient: true}),
             // The same route as project search, so the code opens where people already work.
             openTargetCode(targetId) {
                 const navigation = connectionFor(vm.runtime as unknown as Parameters<typeof connectionFor>[0]).navigation;
@@ -559,6 +558,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
         const stopPairWatch = pair?.controller.subscribe(() => {void gitPanel?.refresh();});
         // One repository holds one project: an opened folder with `.git` binds the Git panel to that repository, any other
         // folder unbinds it. `root` is the folder the user chose, which may hold the project in `project/`.
+        let gitProject = false;
         let boundDirectory: FileSystemDirectoryHandle | null | undefined;
         const unfollowBinding = followProjectFolder(vm, (_folder, directory, root) => {
             if (directory === boundDirectory) return;
@@ -570,19 +570,22 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                 if (savedProject) environment.setTitle(savedProject.title);
                 const repository = candidate && await hasGitDirectory(candidate) ? candidate : null;
                 if (boundDirectory !== directory) return;
-                if (repository && directory) await gitPanel?.selectRepository?.(repository, directory);
-                else gitPanel?.clearRepository?.();
+                gitProject = !!repository && !!directory;
+                if (repository && directory) {
+                    const accepted = await gitPanel?.selectRepository?.(repository, directory);
+                    if (!disposed && boundDirectory === directory && accepted) ensureProjectTab();
+                } else gitPanel?.clearRepository?.();
                 if (repository) await pair?.restore();
             })();
         });
         let disposed = false;
         let scheduled = false;
         const ensureProjectTab = () => {
-            if (scheduled || workspace.saveScope !== 'tab') return;
+            if (scheduled || !gitProject) return;
             scheduled = true;
             queueMicrotask(() => {
                 scheduled = false;
-                if (!disposed && workspace.saveScope === 'tab') gitPanel?.open(document.documentElement.lang || locale, true);
+                if (!disposed && gitProject) gitPanel?.open(document.documentElement.lang || locale, true);
             });
         };
         const stopProjectTab = workspace.subscribeSave(ensureProjectTab);

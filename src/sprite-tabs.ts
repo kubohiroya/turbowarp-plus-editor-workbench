@@ -289,10 +289,11 @@ class SpriteTab extends DefaultTab {
         this.addDisposables({dispose: () => this.element.removeEventListener('dblclick', doubleClick)});
     }
 
-    update({params}: {params: {icon?: string; fixedProjectTab?: boolean}}) {
+    update({params}: {params: {icon?: string; fixedProjectTab?: boolean; closeProtected?: boolean}}) {
         this.element.toggleAttribute('data-fixed-project-tab', Boolean(params.fixedProjectTab));
+        this.element.toggleAttribute('data-close-protected-tab', Boolean(params.closeProtected));
         const close = this.element.querySelector<HTMLElement>('.dv-default-tab-action');
-        if (close) close.style.display = params.fixedProjectTab ? 'none' : '';
+        if (close) close.style.display = params.fixedProjectTab || params.closeProtected ? 'none' : '';
         this.icon.hidden = !params.icon;
         if (params.icon) this.icon.src = params.icon;
         else this.icon.removeAttribute('src');
@@ -320,7 +321,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         {collapse: 'Collapse group', expand: 'Expand group', close: 'Close the tabs of this group', closeAll: 'Close all document tabs of this split'};
     const slots = new Map<string, TabSlot>();
     const views = new Map<string, View<Snapshot>>();
-    const documents = new Map<string, {request: DocumentPanelRequest; session?: ReturnType<DocumentPanelRequest['mount']>}>();
+    const documents = new Map<string, {request: DocumentPanelRequest; session?: ReturnType<DocumentPanelRequest['mount']>; stopCloseWatch?: () => void}>();
     const costumeIcons = new WeakMap<CostumeAsset, string>();
     const remembered = new WeakMap<Target, number>();
     const lastUsed = new WeakMap<Target, View<Snapshot>>();
@@ -384,13 +385,14 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         getTabGroupChipContextMenuItems: ({tabGroup, group}) => [
             {label: tabGroup.collapsed ? chipText.expand : chipText.collapse, action: () => tabGroup.toggle()},
             {label: chipText.close, action: () => {
-                for (const id of [...tabGroup.panelIds]) dockview.getPanel(id)?.api.close();
+                for (const id of [...tabGroup.panelIds]) if (canCloseDocument(id)) dockview.getPanel(id)?.api.close();
             }},
             {label: chipText.closeAll, action: () => {
-                for (const panel of [...group.panels]) if (documents.has(panel.id) && !fixedProjectTab(panel.id)) panel.api.close();
+                for (const panel of [...group.panels]) if (documents.has(panel.id) && canCloseDocument(panel.id)) panel.api.close();
             }}
         ],
         getTabContextMenuItems: ({panel}) => {
+            if (documents.get(panel.id)?.request.openInNewTab) return [{component: 'duplicate-document'}];
             const view = views.get(panel.id);
             if (!view) return [];
             const items = [];
@@ -401,6 +403,10 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             return items;
         },
         createContextMenuItemComponent: ({component}) => {
+            if (component === 'duplicate-document') {
+                const label = japanese ? '新しいタブで開く' : 'Open in new tab';
+                return createTargetTabMenuItem(document, label, 'new-tab', id => documents.get(id)?.request.openInNewTab?.());
+            }
             if (component === 'open-in-new-tab') {
                 const label = japanese ? '新しいタブで開く' : 'Open in new tab';
                 return createTargetTabMenuItem(document, label, 'new-tab', openInNewTab);
@@ -420,7 +426,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
                     const item = documents.get(componentId);
                     element.dataset.providerId = item.request.reference.providerId;
                     element.dataset.documentId = item.request.reference.documentId;
-                    item.session = item.request.mount(element, () => api.close(), documentWorkspace?.notifySave);
+                    item.session = item.request.mount(element, () => {if (canCloseDocument(componentId)) api.close();}, documentWorkspace?.notifySave);
                     documentWorkspace?.notifySave();
                 }};
             }
@@ -868,6 +874,10 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         return documentWorkspace?.saveScope === 'tab' && documents.get(id)?.request.pinWithProjectFolder === true;
     }
 
+    function canCloseDocument(id: string) {
+        return !fixedProjectTab(id) && documents.get(id)?.request.canClose?.() !== false;
+    }
+
     function leftmostGroup() {
         return dockview.groups.filter(group => group.api.location.type === 'grid')
             .map(group => ({group, rect: group.element.getBoundingClientRect()}))
@@ -877,12 +887,13 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
     function syncFixedProjectTab() {
         if (disposed || syncing) return;
         for (const [id, {request}] of documents) {
-            if (!request.pinWithProjectFolder) continue;
+            if (!request.pinWithProjectFolder && !request.canClose) continue;
             const panel = dockview.getPanel(id);
             if (!panel) continue;
             const fixed = fixedProjectTab(id);
-            if (panel.api.getParameters().fixedProjectTab !== fixed) {
-                panel.api.updateParameters({fixedProjectTab: fixed, ...(request.icon && {icon: request.icon})});
+            const closeProtected = !canCloseDocument(id);
+            if (panel.api.getParameters().fixedProjectTab !== fixed || panel.api.getParameters().closeProtected !== closeProtected) {
+                panel.api.updateParameters({fixedProjectTab: fixed, closeProtected, ...(request.icon && {icon: request.icon})});
             }
             const group = fixed && leftmostGroup();
             if (group && group.panels[0]?.id !== id) panel.api.moveTo({group, index: 0, skipSetActive: !panel.api.isActive});
@@ -891,9 +902,9 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
 
     function openDocument(request: DocumentPanelRequest) {
         // An automatically opened utility must not interrupt a project's saved layout restoration.
-        if (pendingRestore && request.inactive && request.pinWithProjectFolder) {
+        if (pendingRestore && request.inactive && (request.pinWithProjectFolder || request.canClose)) {
             void layoutSettled().then(() => {
-                if (!disposed && documentWorkspace?.saveScope === 'tab') openDocument(request);
+                if (!disposed && (request.canClose?.() === false || documentWorkspace?.saveScope === 'tab')) openDocument(request);
             });
             return;
         }
@@ -913,16 +924,20 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         const fixed = request.pinWithProjectFolder && documentWorkspace?.saveScope === 'tab';
         const group = fixed && leftmostGroup();
         const position = group ? {referenceGroup: group, index: 0} : documentPosition(request);
-        documents.set(id, {request});
+        const item: {request: DocumentPanelRequest; session?: ReturnType<DocumentPanelRequest['mount']>; stopCloseWatch?: () => void} = {request};
+        documents.set(id, item);
+        item.stopCloseWatch = request.subscribeCloseState?.(() => syncFixedProjectTab());
         try {
             dockview.addPanel({id, title, component: documentComponent, renderer: 'always',
-                inactive: request.inactive, params: {fixedProjectTab: Boolean(fixed), ...(request.icon && {icon: request.icon})},
+                inactive: request.inactive, params: {fixedProjectTab: Boolean(fixed), closeProtected: !canCloseDocument(id), ...(request.icon && {icon: request.icon})},
                 ...(position && {position})});
         } catch (error) {
+            documents.get(id)?.stopCloseWatch?.();
             documents.get(id)?.session?.dispose();
             documents.delete(id);
             throw error;
         }
+        syncFixedProjectTab();
         if (request.tabGroup) joinTabGroup(id, request.tabGroup);
     }
 
@@ -960,7 +975,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         if (!close) return;
         event.preventDefault();
         event.stopPropagation();
-        if (!fixedProjectTab(id)) item.session?.requestClose();
+        if (canCloseDocument(id)) item.session?.requestClose();
     }
 
     function canCloseGroup(group: DockviewGroupPanel) {
@@ -1337,7 +1352,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         } catch {
             dockview.clear();
             for (const view of views.values()) disposeView(view);
-            for (const item of documents.values()) item.session?.dispose();
+            for (const item of documents.values()) {item.stopCloseWatch?.(); item.session?.dispose();}
             documents.clear();
             closed = new WeakSet();
             active = undefined;
@@ -1432,7 +1447,9 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         const item = documents.get(panel.id);
         if (item) {
             documents.delete(panel.id);
+            item.stopCloseWatch?.();
             item.session?.dispose();
+            syncFixedProjectTab();
             documentWorkspace?.notifySave();
             return;
         }
@@ -1518,7 +1535,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             if (disconnectDocuments) disconnectDocuments();
             root.removeEventListener('click', guardDocumentClose, true);
             root.removeEventListener('keydown', guardDocumentClose, true);
-            for (const item of documents.values()) item.session?.dispose();
+            for (const item of documents.values()) {item.stopCloseWatch?.(); item.session?.dispose();}
             documents.clear();
             stagePane?.attach(null);
             renameDialog?.remove();
