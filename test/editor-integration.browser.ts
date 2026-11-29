@@ -49,7 +49,7 @@ test('the closed workspace shows Editor branding and reopens the selected sprite
 
 test('the sprite tab header shares theme colors and marks the selected tab',
     {skip: !pinned, timeout: 30_000}, async t => {
-        const browser = await chromium.launch({args: ['--enable-unsafe-swiftshader']});
+        const browser = await chromium.launch({headless: true, args: ['--enable-unsafe-swiftshader']});
         t.after(() => browser.close());
         const page = await browser.newPage({viewport: {width: 1360, height: 900}, colorScheme: 'light'});
         const menuBar = page.locator('[class*="gui_menu-bar-position_"]');
@@ -88,7 +88,7 @@ test('the sprite tab header shares theme colors and marks the selected tab',
 
 test('the pinned GUI uses its existing editor slots for Dockview sprite tabs',
     {skip: !pinned, timeout: 45_000}, async t => {
-        const browser = await chromium.launch({args: ['--enable-unsafe-swiftshader']});
+        const browser = await chromium.launch({headless: true, args: ['--enable-unsafe-swiftshader']});
         t.after(() => browser.close());
         const page = await browser.newPage({viewport: {width: 1360, height: 900}});
         const dockviewTabs = page.locator('.dv-tab');
@@ -116,7 +116,7 @@ test('the pinned GUI uses its existing editor slots for Dockview sprite tabs',
         await expect(firstTab).toBeVisible();
         await expect(originalSecondTab).toBeVisible();
 
-        const rename = page.getByRole('menuitem', {name: 'スプライト名の変更'});
+        const rename = page.locator('.dv-context-menu').getByRole('menuitem', {name: 'スプライト名の変更'});
         const renameDialog = page.getByRole('dialog', {name: 'スプライト名の変更'});
         const name = renameDialog.getByRole('textbox', {name: 'スプライト名'});
         await originalSecondTab.getByText('ミント', {exact: true}).click({button: 'right'});
@@ -165,7 +165,7 @@ test('the pinned GUI uses its existing editor slots for Dockview sprite tabs',
 
         const editor = page.locator('.dv-content-container');
         const costumes = editor.getByRole('tab', {name: 'コスチューム', exact: true});
-        const code = editor.getByRole('tab', {name: 'コード', exact: true});
+        const code = editor.getByRole('tab', {name: '自由配置', exact: true});
         await costumes.click();
         await expect(costumes).toHaveAttribute('aria-selected', 'true');
         await secondTab.click();
@@ -196,7 +196,7 @@ test('the pinned GUI uses its existing editor slots for Dockview sprite tabs',
 
 test('the pinned GUI File menu moves the extension command and decorates stock entries',
     {skip: !fileMenuPreview, timeout: 30_000}, async t => {
-        const browser = await chromium.launch({args: ['--enable-unsafe-swiftshader']});
+        const browser = await chromium.launch({headless: true, args: ['--enable-unsafe-swiftshader']});
         t.after(() => browser.close());
         const page = await browser.newPage({viewport: {width: 1360, height: 900}});
         const extensionButton = page.locator('button[class*="gui_extension-button_"]');
@@ -213,9 +213,14 @@ test('the pinned GUI File menu moves the extension command and decorates stock e
         await expect(extensionButton).toHaveCount(0);
         await expect(page.locator('.dv-tab').first()).toBeVisible();
         await file.click();
-        const openMenu = add.locator('xpath=ancestor::ul[1]');
-        await expect(openMenu.locator('li:not(:has([data-file-menu-icon]))')).toHaveCount(0);
-        await expect(openMenu.locator('[data-file-menu-icon="extension"]')).toBeVisible();
+        const settings = page.getByRole('button', {name: '作品の設定', exact: true});
+        const openMenu = settings.locator('xpath=ancestor::ul[1]');
+        await expect(openMenu.locator('li:not(:has([data-file-menu-icon])):not(:has(.tw-project-file-menu__submenu))')).toHaveCount(0);
+        await settings.press('Enter');
+        const extensions = page.getByRole('button', {name: '機能拡張…', exact: true});
+        await expect(extensions.locator('xpath=ancestor::li[1]').locator('[data-file-menu-icon="extension"]')).toBeVisible();
+        await extensions.press('Enter');
+        await expect(add).toBeVisible();
         await add.press('Enter');
         await expect(page.getByText('機能拡張を作品に追加する', {exact: true}).first()).toBeVisible();
     });

@@ -58,12 +58,13 @@ for (const format of ['remote-cacheable', 'remote-non-cacheable'] as const) {
         const info = await (await page.request.get(new URL('build-info.json', address).href)).json();
         assert.equal(info.localAssetPublicationPreview, true);
         if (revision) assert.equal(info.siteRevision, revision);
-        t.diagnostic(`Editor ${info.siteRevision}; GUI ${info.revision}; unpublished local owner packages`);
+        t.diagnostic(`Editor ${info.siteRevision}; GUI ${info.revision}; published owner packages; local binding fixture`);
         await page.goto(address.href);
         await page.waitForFunction(() => (globalThis as any).vm?.runtime?.targets?.length > 0);
         await page.evaluate(input => (globalThis as any).vm.loadProject(new Uint8Array(input).buffer), [...await project()]);
         const openFormats = async () => {
             await page.getByText('ファイル', {exact: true}).first().locator('xpath=ancestor::div[1]').click();
+            await page.getByRole('button', {name: '作品の設定', exact: true}).click();
             await page.getByRole('button', {name: '組み込みデータ…', exact: true}).click();
         };
         await openFormats();
