@@ -30,6 +30,7 @@ export interface CacheManagerPayloads {
             embedded: readonly unknown[];
             skipped: readonly {sha256: string; reason: CacheEmbedSkipReason}[];
             releasable: readonly string[];
+            diagnostics?: readonly {sha256: string; reason: 'missing' | 'corrupt' | 'unavailable'; source: 'project' | 'none'}[];
         }>;
     };
     releaseAfterSave?(digests: readonly string[]): Promise<{released: number; freed: number; kept: readonly unknown[]}>;
@@ -87,7 +88,9 @@ function embeddingFor(project: () => CacheManagerProject | undefined): CacheEmbe
             if (!current || !payloads?.cacheEmbedding) return {embedded: 0, skipped: keys.map(key => ({key, reason: 'unsupported'}))};
             const result = await payloads.cacheEmbedding().apply(keys, {format, ...(signal ? {signal} : {})});
             const outcome = {embedded: result.embedded.length,
-                skipped: result.skipped.map(({sha256, reason}) => ({key: sha256, reason}))};
+                skipped: result.skipped.map(({sha256, reason}) => ({key: sha256, reason})),
+                ...(result.diagnostics?.length ? {diagnostics: result.diagnostics.map(({sha256, reason, source}) =>
+                    ({key: sha256, reason, source}))} : {})};
             const releaseAfterSave = payloads.releaseAfterSave?.bind(payloads);
             if (!release || !result.releasable.length || !releaseAfterSave) return outcome;
             const digests = [...result.releasable];

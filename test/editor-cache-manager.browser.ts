@@ -142,6 +142,10 @@ test(`Editor manages shared assets and saves ${format} before releasing cached c
         await manager.locator('[data-cache-project]').selectOption(bucket('Current'));
         await manager.locator('[data-cache-select-shown]').click();
         await manager.locator('[data-cache-embed-format]').selectOption(format);
+        await expect(manager.locator('[data-cache-original-size]').first()).toContainText('元の容量');
+        await expect(manager.locator('[data-cache-compressed-size]').first()).toContainText('圧縮後');
+        await expect(manager.locator('[data-cache-embed-compatibility]')).toContainText(format === 'embedded-file' ? '標準SB3' : '標準TurboWarp');
+        await expect(manager.locator('[data-cache-embed-offline]')).toContainText('オフライン動作を保証');
         if (process.env.TW_PLUS_CACHE_SCREENSHOT) await page.screenshot({path: process.env.TW_PLUS_CACHE_SCREENSHOT});
         await manager.locator('[data-cache-embed-release]').click();
         await expect(manager.locator('[role="status"]')).toContainText('2');
@@ -176,4 +180,61 @@ test(`Editor manages shared assets and saves ${format} before releasing cached c
         await page.evaluate(input => (globalThis as any).vm.loadProject(new Uint8Array(input).buffer), written);
         await expect.poll(() => page.evaluate(() => (globalThis as any).vm.runtime.targets[0].getCostumes()[0].name)).toBe('Current sky');
     });
+}
+
+for (const problem of ['missing', 'corrupt', 'unavailable'] as const) {
+    test(`Editor diagnoses ${problem} cache data and uses only its verified project copy`,
+        {skip: !editor, timeout: 120_000}, async t => {
+            const browser = await chromium.launch({headless: true, args: ['--enable-unsafe-swiftshader']});
+            t.after(() => browser.close());
+            const page = await browser.newPage({viewport: {width: 1440, height: 1000}});
+            page.setDefaultTimeout(10_000);
+            await page.route(`${assetsOrigin}/**`, route => route.fulfill({
+                body: Buffer.from(content.get(new URL(route.request().url()).pathname.slice(1))!),
+                headers: {'access-control-allow-origin': '*'}
+            }));
+            const address = new URL(editor!);
+            address.searchParams.set('lang', 'ja');
+            address.searchParams.set('twPlusStandardLayout', '1');
+            const info = await (await page.request.get(new URL('build-info.json', address).href)).json();
+            if (revision) assert.equal(info.siteRevision, revision);
+            t.diagnostic(`Editor ${info.siteRevision}; GUI ${info.revision}`);
+            await page.goto(address.href);
+            await page.waitForFunction(() => (globalThis as any).vm?.runtime?.targets?.length > 0);
+            await page.addScriptTag({content: probe.outputFiles[0]!.text});
+            await load(page, await project('Current'));
+            await page.getByLabel('TurboWarp Plus プロジェクト情報', {exact: true}).first().click();
+            await page.getByRole('button', {name: 'キャッシュ管理…', exact: true}).click();
+            const manager = page.locator('[data-turbowarp-title-menu-cache-manager]');
+            await expect(manager.locator('[data-cache-row]')).toHaveCount(2);
+            await manager.locator('[data-cache-select-shown]').click();
+            await page.evaluate(async problem => {
+                const cache = (globalThis as any).cacheProbe;
+                if (problem === 'missing') await cache.clear();
+                if (problem === 'corrupt') {
+                    for (const entry of await cache.listEntries()) {
+                        // Public cache writes are untrusted; the payload host must check the pin.
+                        await cache.put(entry.key, new TextEncoder().encode('corrupt content under a pinned key'));
+                    }
+                }
+                if (problem === 'unavailable') {
+                    const original = IDBDatabase.prototype.transaction;
+                    (globalThis as any).restoreCacheTransactions = () => { IDBDatabase.prototype.transaction = original; };
+                    IDBDatabase.prototype.transaction = function (...args: Parameters<typeof original>) {
+                        if (args[1] === 'readwrite') throw new DOMException('Test storage denied', 'UnknownError');
+                        return original.apply(this, args);
+                    };
+                }
+            }, problem);
+            await manager.locator('[data-cache-embed]').click();
+            const expected = {missing: 'キャッシュが消失', corrupt: 'キャッシュが破損', unavailable: 'キャッシュストレージを読み取れません'}[problem];
+            await expect(manager.locator('[role="status"]')).toContainText(expected);
+            await expect(manager.locator('[role="status"]')).toContainText('SHA-256を照合した作品内コピー');
+            await page.evaluate(() => (globalThis as any).restoreCacheTransactions?.());
+            await expect.poll(() => page.evaluate(() => (globalThis as any).vm.runtime.targets[0].getCostumes()[0].name)).toBe('Current sky');
+            const copies = await page.evaluate(() => (globalThis as any).vm.serializeAssets().map(
+                ({fileName, fileContent}: {fileName: string; fileContent: Uint8Array}) => ({name: fileName, bytes: [...fileContent]})
+            ));
+            for (const copy of copies) assert.deepEqual(new Uint8Array(copy.bytes), content.get(copy.name), 'fallback must preserve project bytes');
+        });
 }
