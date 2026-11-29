@@ -48,6 +48,7 @@ export interface ExtensionUpdateHost {
     authoring: ExtensionUpdateAuthoring;
     /** The open project as an SB3, serialized without counting as a save. */
     snapshot(): Promise<ArrayBuffer | Uint8Array>;
+    collectPendingEdits?(): Promise<void>;
     zip: ZipConstructor;
     /** Identifies the open project; a different value means another project replaced it. */
     projectKey(): unknown;
@@ -159,6 +160,14 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
             if (plan.blocked) throw new ExtensionUpdateError('The plan has blocked steps.', 'PLAN_BLOCKED');
             assertSameProject();
             const {requests} = planned;
+            if (host.collectPendingEdits) {
+                // Collect before the Loader starts tracking changes to its rollback snapshot.
+                await host.collectPendingEdits();
+                assertSameProject();
+                if (planned?.plan !== plan) {
+                    throw new ExtensionUpdateError('Check the changes again before applying them.', 'PLAN_STALE');
+                }
+            }
             const expected = plan.steps.map(stepKey).join('\n');
             await host.authoring.apply(requests, signal ? {signal} : {}, async original => {
                 assertSameProject();

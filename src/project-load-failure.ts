@@ -4,6 +4,7 @@ interface FailureOptions {
     locale?: string;
     onDetails?(): void;
     onReview?(): void;
+    recoveryProject?: ArrayBuffer | Uint8Array;
 }
 const screens = new WeakMap<Document, {update(options: FailureOptions): void; close(): void}>();
 let sequence = 0;
@@ -60,7 +61,22 @@ export function showProjectLoadFailure(document: Document, options: FailureOptio
     // Reload keeps its URL, including its project source, instead of opening a default project.
     let review = options.onReview ?? (() => view.location.reload());
     const confirm = button(() => review());
-    Object.assign(confirm.style, {background: 'var(--looks-secondary, #1d4ed8)', color: '#fff', borderColor: 'transparent'});
+    let recoveryProject: FailureOptions['recoveryProject'];
+    const download = button(() => {
+        if (!recoveryProject) return;
+        const bytes = recoveryProject instanceof ArrayBuffer ? recoveryProject : Uint8Array.from(recoveryProject);
+        const url = URL.createObjectURL(new Blob([bytes], {type: 'application/x.scratch.sb3'}));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'project-before-extension-update.sb3';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        view.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    });
+    for (const primary of [confirm, download]) {
+        Object.assign(primary.style, {background: 'var(--looks-secondary, #1d4ed8)', color: '#fff', borderColor: 'transparent'});
+    }
     const closeTab = button(() => view.close());
     let details: (() => void) | undefined;
     const log = button(() => details?.());
@@ -73,6 +89,7 @@ export function showProjectLoadFailure(document: Document, options: FailureOptio
             locale = value.locale ?? locale;
             details = value.onDetails ?? details;
             review = value.onReview ?? review;
+            recoveryProject = value.recoveryProject ?? recoveryProject;
             const ja = locale.startsWith('ja');
             dialog.dataset.outcome = value.cancelled ? 'cancelled' : 'failed';
             title.textContent = ja ? '作品を開けませんでした' : 'The project could not be opened';
@@ -81,13 +98,25 @@ export function showProjectLoadFailure(document: Document, options: FailureOptio
                     'You chose not to run the extensions, so loading the project has stopped.') :
                 (ja ? '読み込み中に問題が起きたため、作品の読み込みを中止しました。詳細ログを確認できます。' :
                     'Loading stopped because a problem occurred. You can view the detailed log.');
+            if (recoveryProject) {
+                dialog.dataset.outcome = 'failed';
+                title.textContent = ja ? '機能拡張の更新前の作品を開き直せませんでした' :
+                    'The project could not be restored after the extension update';
+                reason.textContent = ja ?
+                    'この画面を閉じる前に、未保存の編集を含む更新前の SB3 をダウンロードしてください。' :
+                    'Download the SB3 from before the update, including your unsaved edits, before leaving this page.';
+            }
             back.textContent = ja ? '前の画面に戻る' : 'Go back';
+            back.hidden = Boolean(recoveryProject);
             back.disabled = !canReturnToPreviousPage(document);
             Object.assign(back.style, {opacity: back.disabled ? '0.45' : '1',
                 cursor: back.disabled ? 'default' : 'pointer'});
             confirm.textContent = ja ? '確認画面に戻る' : 'Return to confirmation';
+            confirm.hidden = Boolean(recoveryProject);
+            download.textContent = ja ? '更新前の SB3 をダウンロード' : 'Download the pre-update SB3';
+            download.hidden = !recoveryProject;
             closeTab.textContent = ja ? 'このタブを閉じる' : 'Close this tab';
-            closeTab.hidden = !new URL(view.location.href).searchParams.has('twPlusOpenTab');
+            closeTab.hidden = Boolean(recoveryProject) || !new URL(view.location.href).searchParams.has('twPlusOpenTab');
             log.textContent = ja ? '詳細ログを表示' : 'View detailed log'; log.hidden = !details;
         },
         close() {dialog.remove(); screens.delete(document);}
