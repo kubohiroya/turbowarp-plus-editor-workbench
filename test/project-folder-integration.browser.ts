@@ -22,12 +22,14 @@ test('folder integration uses native ports, exposes workflows, and releases its 
             off(event, callback) {listeners.get(event)?.delete(callback);}};
         let current = true;
         let host;
+        let readPublication;let publicationUnbound = false;
         const noop = () => undefined;
         const integration = (window as any).folderTest.createProjectFolderIntegration({
             environment: () => ({isCurrent: () => current, isProjectDirty: () => false, isRunning: () => false,
                 subscribe: () => noop, markSaved: noop, clearFileHandle: noop, setTitle: noop, getTitle: () => 'Project',
                 captureHost: value => {host = value;}}),
             repository: {}, tools: {bindProjectCatalogFolder: noop, loadedProjectTitle: noop, projectSaveName: noop,
+                bindAssetPublication: (_vm, read) => {readPublication = read;return () => {publicationUnbound = true;};},
                 projectScreenState: noop, setProjectSaveName: noop}, versions: {available: () => false}, runSavedGenerationTests: noop
         });
         const attach = () => integration.attachProjectFolder(vm, document, false, false, 'en', async () => ({}),
@@ -42,9 +44,10 @@ test('folder integration uses native ports, exposes workflows, and releases its 
             status: document.querySelectorAll('[data-project-folder-status]').length};
         mounted?.dispose();
         return {before, released: integration.projectFolderWorkflows(vm) === undefined,
+            publicationUnavailable: readPublication?.() === undefined, publicationUnbound,
             statusAfter: document.querySelectorAll('[data-project-folder-status]').length};
     });
     assert.deepEqual(result, {before: {stale: true, mounted: true, isRunning: false, browser: true,
-        directory: null, status: 1}, released: true, statusAfter: 0});
+        directory: null, status: 1}, released: true, statusAfter: 0, publicationUnavailable: true, publicationUnbound: true});
     assert.deepEqual(errors, []);
 });

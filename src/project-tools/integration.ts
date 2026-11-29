@@ -26,6 +26,8 @@ import {renderProjectCommitDialog} from '@kubohiroya/turbowarp-plus-editor-git/p
 import {renderProjectPublicationDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-publication-dialog';
 import type {PublicationCommit} from '@kubohiroya/turbowarp-plus-editor-git/project-publication';
 import type {ProjectFolderWorkflows} from '../project-folder-workflows.js';
+import {renderAssetPublicationForm} from '../asset-publication.js';
+import type {PagesAssetPublicationPort} from '@kubohiroya/turbowarp-plus-editor-git/pages-asset-publication';
 import {projectFolderOverwriteWarning} from '@kubohiroya/turbowarp-plus-editor-project-folder';
 import type {ExtensionSpec} from '@kubohiroya/turbowarp-extension-loader';
 import JSZip from '@turbowarp/jszip';
@@ -56,6 +58,21 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
     editorProjectArchives, projectToolsEnabled: PROJECT_TOOLS_ENABLED, manualProjectURIEnabled: MANUAL_PROJECT_URI_ENABLED,
     readStartupFlags: readWebStartupFeatureFlags, projectLoadState, catalogEnvironment}: ProjectToolsPorts) {
     const projects = new WeakMap();
+    const assetPublications = new WeakMap<object, () => PagesAssetPublicationPort | undefined>();
+    const bindAssetPublication = (vm: object, read: () => PagesAssetPublicationPort | undefined) => {
+        assetPublications.set(vm, read);
+        return () => { if (assetPublications.get(vm) === read) assetPublications.delete(vm); };
+    };
+    const openPayloadFormats = (vm, tools, locale: string, workflows?: ProjectFolderWorkflows) => {
+        const publisher = workflows?.assetPublication ?? assetPublications.get(vm)?.();
+        const publish = publisher && tools.payloads.publication ? () => tools.dialogs.showView(
+            locale.startsWith('ja') ? 'データを公開してリモート参照にする' : 'Publish Data and Reference Remotely', locale,
+            (document, close) => renderAssetPublicationForm(document, tools.payloads.publication(), publisher, locale, close)) : undefined;
+        tools.dialogs.showPayloadFormats(tools.payloads.edit(), locale, tools.payloads.canConvert ? () => {
+            const conversion = tools.payloads.convert();
+            if (conversion) tools.dialogs.showBundleAssetConversion(conversion, locale);
+        } : undefined, publish);
+    };
     const fileSaves = new WeakMap<object, AbortController>();
     const formatSources = new WeakMap<object, ReturnType<typeof createProjectFormatSource>>();
     const formatSourceFor = (vm: object) => {
@@ -345,10 +362,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                 if (repository && !repository.value) repository.value = defaultSaveName(properties);
                 return form;
             });
-        const openPayloads = () => dialogs.showPayloadFormats(payloads.edit(), locale, payloads.canConvert ? () => {
-            const conversion = payloads.convert();
-            if (conversion) dialogs.showBundleAssetConversion(conversion, locale);
-        } : undefined);
+        const openPayloads = () => openPayloadFormats(vm, tools, locale, folderWorkflows);
         const authoring = getExtensionAuthoringHost(vm);
         const openExtensions = () => dialogs.showView(label('機能拡張', 'Extensions'), locale, (document, close) => {
             // Versions and stored forms follow the rules the sb3-toolchain CLI uses (#901).
@@ -478,7 +492,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                         locale.startsWith('ja') ? '機能拡張' : 'Extensions', locale, (document, close) =>
                             renderExtensionUpdateForm(document, locale, close, extensionUpdates(vm, tools, authoring))) : undefined});
             } else if (type === 'payloads') {
-                tools.dialogs.showPayloadFormats(tools.payloads.edit(), locale);
+                openPayloadFormats(vm, tools, locale);
             } else if (type === 'bundle-assets') {
                 const conversion = tools.payloads.convert();
                 if (conversion) tools.dialogs.showBundleAssetConversion(conversion, locale);
@@ -542,5 +556,5 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         };
     };
     return {installProjectToolsHost, cacheManagerProject, projectFormatSource, prepareProjectSb3Save, projectScreenState, loadedProjectTitle, restoreProjectTitle, isProjectLoading, subscribeProjectLoad, projectSaveName, setProjectSaveName, createFolderFromCurrentProject, projectFileActions, projectCreation, renderFileMenu, projectToolsOwnKeyEvent,
-        bindProjectCatalogFolder, projectCatalog, projectFileOpened};
+        bindProjectCatalogFolder, projectCatalog, projectFileOpened, bindAssetPublication};
 }

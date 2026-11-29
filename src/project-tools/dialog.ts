@@ -322,9 +322,9 @@ export function createProjectDialogService({styles, snackbarStyles, isCancelled 
                 dialog.appendChild(form);
                 dialog.showModal(); (inputs.title || uriInput)?.focus();
             },
-            showPayloadFormats(edit, locale = 'en', addAssets?: () => void) {
+            showPayloadFormats(edit, locale = 'en', addAssets?: () => void, publishAssets?: () => void) {
                 const {dialog} = open(locale.startsWith('ja') ? '作品データの形式' : 'Project Data Formats', locale);
-                const {form, dispose} = renderPayloadForm(document, edit, locale, close);
+                const {form, dispose} = renderPayloadForm(document, edit, locale, close, publishAssets);
                 disposeView = dispose;
                 if (addAssets) {
                     const button = element(document, 'button', locale.startsWith('ja') ?
