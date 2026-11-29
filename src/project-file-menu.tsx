@@ -206,6 +206,8 @@ export default function ProjectFileMenu({locale, MenuItem, MenuSection, close, e
         <MenuSection>
             {saveEntries(locale, e).map(([command, label, action]) => item([command, label, action,
                 command === 'save' && !tabShortcut]))}
+            {e.folder?.checkForExternalChanges && item(['project-folder-check-for-changes', e.folder.checkForExternalChanges.label,
+                e.folder.checkForExternalChanges.run])}
             {tabShortcut && item(['save-tab', ja ? 'アクティブなタブを保存' : 'Save Active Tab',
                 workspace.canSaveActive ? () => {void workspace.saveActive();} : undefined, true])}
         </MenuSection>
