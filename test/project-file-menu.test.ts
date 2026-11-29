@@ -33,25 +33,100 @@ async function mountMenu(t, locale: string, folder?: Record<string, unknown>, op
         entries: {create: () => calls.push('create'), open: () => calls.push('open'), restore() {}, storage, folder, openRemote,
             saveAs: () => calls.push('save-as'),
             git: h('li', {'data-command': 'git'}), externalYaml: h('li', {'data-command': 'yaml'}), ...extra}})));
-    const items = [...dom.window.document.querySelectorAll('main > ul:first-of-type > li')];
-    const all = [...dom.window.document.querySelectorAll('main > ul > li, main > li')];
-    return {calls, act, items: items.map(item => [item.getAttribute('data-command'), item.textContent]),
-        all: all.map(item => [item.getAttribute('data-command'), item.textContent]), document: dom.window.document,
-        click: (command: string) => act(() => {
-            (dom.window.document.querySelector(`[data-command="${command}"]`) as HTMLElement).click();
+    const {document} = dom.window;
+    const labels = (items: Iterable<Element>) => [...items].map(item => [item.getAttribute('data-command'),
+        (item.querySelector('button[aria-controls]') ?? item).textContent]);
+    const commandItem = (command: string) => document.querySelector<HTMLElement>(`[data-command="${command}"]`);
+    return {calls, document,
+        items: labels(document.querySelectorAll('main > ul:first-of-type > li')),
+        all: labels(document.querySelectorAll('main > ul > li, main > li')),
+        commandItem,
+        click: (command: string) => act(() => commandItem(command)!.click()),
+        group(command: string) {
+            const button = commandItem(command)?.querySelector<HTMLButtonElement>('button[aria-controls]');
+            assert.ok(button, `No submenu button for ${command}`);
+            const list = document.getElementById(button.getAttribute('aria-controls')!);
+            assert.ok(list instanceof dom.window.HTMLUListElement);
+            return {button, list, items: labels(list.children), click: () => act(() => button.click())};
+        },
+        press: (target: Element, key: string) => act(() => {
+            target.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
         })};
 }
 
-test('the open section lists the SB3 file, the folder and the browser folder in order', async t => {
+test('the open section keeps the SB3 file at the top level and groups other locations', async t => {
     const folder = {open() {}, detach() {}, openBrowser() {}};
-    const {items} = await mountMenu(t, 'en', folder);
-    assert.deepEqual(items, [
+    const menu = await mountMenu(t, 'en', folder);
+    assert.deepEqual(menu.items, [
         ['open', 'Open SB3 File…'],
+        ['open-other', 'Open from Another Location']
+    ]);
+    assert.deepEqual(menu.group('open-other').items, [
         ['project-folder-open', 'Open Folder…'],
         ['project-folder-open-browser', 'Open Folder Saved in This Browser…'],
-        ['git', ''],
         ['yaml', '']
     ]);
+});
+
+test('submenus show one group at a time and Escape returns focus to its button', async t => {
+    const menu = await mountMenu(t, 'ja', undefined, undefined, {
+        exportProject: () => menu.calls.push('export'), properties() {}, payloads() {}, extensions() {}
+    });
+    const opening = menu.group('open-other');
+    const publishing = menu.group('export-publish');
+    const settings = menu.group('project-settings');
+    assert.equal(opening.button.textContent, '別の場所から開く');
+    assert.equal(publishing.button.textContent, '書き出し・公開');
+    assert.equal(settings.button.textContent, '作品の設定');
+    assert.deepEqual(publishing.items, [['package', '書き出し…'], ['git', '']]);
+    assert.deepEqual(settings.items, [
+        ['properties', '作品のプロパティ'], ['payloads', '組み込みデータ…'], ['extension', '機能拡張…']
+    ]);
+    for (const group of [opening, publishing, settings]) {
+        assert.equal(group.button.getAttribute('aria-expanded'), 'false');
+        assert.equal(group.list.hidden, true);
+    }
+
+    opening.click();
+    assert.equal(opening.button.getAttribute('aria-expanded'), 'true');
+    assert.equal(opening.list.hidden, false);
+    settings.click();
+    assert.equal(opening.button.getAttribute('aria-expanded'), 'false');
+    assert.equal(opening.list.hidden, true);
+    assert.equal(settings.button.getAttribute('aria-expanded'), 'true');
+    assert.equal(settings.list.hidden, false);
+
+    const properties = menu.commandItem('properties')!.querySelector<HTMLElement>('[role="button"]')!;
+    properties.focus();
+    assert.equal(menu.document.activeElement, properties);
+    menu.press(properties, 'Escape');
+    assert.equal(settings.button.getAttribute('aria-expanded'), 'false');
+    assert.equal(settings.list.hidden, true);
+    assert.equal(menu.document.activeElement, settings.button);
+    assert.deepEqual(menu.calls, []);
+
+    publishing.click();
+    menu.click('package');
+    assert.deepEqual(menu.calls, ['close', 'export']);
+});
+
+test('the menu omits submenus without commands', async t => {
+    const menu = await mountMenu(t, 'en', undefined, undefined, {git: undefined, externalYaml: undefined});
+    assert.deepEqual(menu.all.map(([command]) => command), ['new', 'open', 'save', 'save-as', 'restore']);
+});
+
+test('the host YAML action is keyboard-activatable from the opening submenu', async t => {
+    const menu = await mountMenu(t, 'en', undefined, undefined, {externalYamlAction: {
+        label: 'Open external YAML file…', open: () => menu.calls.push('open-yaml')
+    }});
+    const opening = menu.group('open-other');
+    assert.deepEqual(opening.items, [['open-external-yaml', 'Open external YAML file…']]);
+    opening.click();
+    const yaml = menu.commandItem('open-external-yaml')!.querySelector<HTMLElement>('[role="button"]')!;
+    yaml.focus();
+    assert.equal(menu.document.activeElement, yaml);
+    menu.press(yaml, 'Enter');
+    assert.deepEqual(menu.calls, ['close', 'open-yaml']);
 });
 
 test('the common project catalog closes the file menu before it opens', async t => {
@@ -90,16 +165,17 @@ test('the catalog receives the existing creation dialog command with its destina
 });
 
 test('without a browser folder the menu offers only the folder picker', async t => {
-    const {items} = await mountMenu(t, 'ja', {open() {}, detach() {}});
-    assert.deepEqual(items.map(([command]) => command), ['open', 'project-folder-open', 'git', 'yaml']);
-    assert.equal(items[1][1], 'フォルダを開く…');
+    const menu = await mountMenu(t, 'ja', {open() {}, detach() {}}, undefined, {externalYaml: undefined});
+    assert.deepEqual(menu.group('open-other').items, [['project-folder-open', 'フォルダを開く…']]);
 });
 
 test('the browser folder item closes the menu and opens the folder kept in the browser', async t => {
     const calls: string[] = [];
     const menu = await mountMenu(t, 'ja', {open: () => calls.push('folder'), detach() {},
         openBrowser: () => calls.push('browser')});
-    assert.deepEqual(menu.items[2], ['project-folder-open-browser', 'ブラウザーに保存したフォルダを開く…']);
+    const opening = menu.group('open-other');
+    assert.deepEqual(opening.items[1], ['project-folder-open-browser', 'ブラウザーに保存したフォルダを開く…']);
+    opening.click();
     menu.click('project-folder-open-browser');
     assert.deepEqual(menu.calls, ['close']);
     assert.deepEqual(calls, ['browser']);
@@ -123,22 +199,21 @@ test('both folder commands get a decorative icon', () => {
 test('without device folders (Safari, Firefox), Open Folder is unavailable with the reason, and the browser folder opens', async t => {
     const opened: string[] = [];
     const folder = {open: () => opened.push('device'), openBrowser: () => opened.push('browser'), detach() {}, deviceFolders: false};
-    const {items, click} = await mountMenu(t, 'ja', folder);
-    assert.deepEqual(items.map(([command]) => command), ['open', 'project-folder-open', 'project-folder-open-browser', 'git', 'yaml']);
-    const open = globalThis.document.querySelector('[data-command="project-folder-open"] [role="button"]')!;
+    const menu = await mountMenu(t, 'ja', folder);
+    menu.group('open-other').click();
+    const open = menu.commandItem('project-folder-open')!.querySelector('[role="button"]')!;
     assert.equal(open.getAttribute('aria-disabled'), 'true');
     assert.equal(open.getAttribute('tabindex'), '-1');
     assert.match(open.getAttribute('title')!, /Chrome か Edge/);
-    click('project-folder-open');
+    menu.click('project-folder-open');
     assert.deepEqual(opened, []);
-    click('project-folder-open-browser');
+    menu.click('project-folder-open-browser');
     assert.deepEqual(opened, ['browser']);
 });
 
 test('with device folders, Open Folder stays available and has no unavailable note', async t => {
-    const {items} = await mountMenu(t, 'en', {open() {}, detach() {}, deviceFolders: true});
-    assert.equal(items[1][0], 'project-folder-open');
-    const open = globalThis.document.querySelector('[data-command="project-folder-open"] [role="button"]')!;
+    const menu = await mountMenu(t, 'en', {open() {}, detach() {}, deviceFolders: true});
+    const open = menu.commandItem('project-folder-open')!.querySelector('[role="button"]')!;
     assert.equal(open.getAttribute('aria-disabled'), null);
     assert.equal(open.getAttribute('title'), null);
 });
@@ -146,9 +221,11 @@ test('with device folders, Open Folder stays available and has no unavailable no
 test('the remote Git repository item follows the browser folder only when the host offers it', async t => {
     const opened: string[] = [];
     const menu = await mountMenu(t, 'en', {open() {}, detach() {}, openBrowser() {}}, () => opened.push('remote'));
-    assert.deepEqual(menu.items.map(([command]) => command),
-        ['open', 'project-folder-open', 'project-folder-open-browser', 'git-open-remote', 'git', 'yaml']);
-    assert.equal(menu.items[3][1], 'Open Remote Git Repository…');
+    const opening = menu.group('open-other');
+    assert.deepEqual(opening.items.map(([command]) => command),
+        ['project-folder-open', 'project-folder-open-browser', 'git-open-remote', 'yaml']);
+    assert.equal(opening.items[2][1], 'Open Remote Git Repository…');
+    opening.click();
     menu.click('git-open-remote');
     assert.deepEqual(menu.calls, ['close']);
     assert.deepEqual(opened, ['remote']);
@@ -156,13 +233,14 @@ test('the remote Git repository item follows the browser folder only when the ho
 
 test('the remote Git repository item has a Japanese label', async t => {
     const withRemote = await mountMenu(t, 'ja', undefined, () => {});
-    assert.deepEqual(withRemote.items.map(([command]) => command), ['open', 'git-open-remote', 'git', 'yaml']);
-    assert.equal(withRemote.items[1][1], 'Git のリモートリポジトリを開く…');
+    assert.deepEqual(withRemote.group('open-other').items, [
+        ['git-open-remote', 'Git のリモートリポジトリを開く…'], ['yaml', '']
+    ]);
 });
 
 test('without openRemote the menu has no remote Git repository item', async t => {
-    const {items} = await mountMenu(t, 'en', {open() {}, detach() {}, openBrowser() {}});
-    assert.ok(!items.some(([command]) => command === 'git-open-remote'));
+    const menu = await mountMenu(t, 'en', {open() {}, detach() {}, openBrowser() {}});
+    assert.equal(menu.commandItem('git-open-remote'), null);
 });
 
 test('the remote Git repository item gets its own decorative icon', () => {
@@ -241,12 +319,14 @@ test('Save Project with no target and no save form stays disabled', async t => {
     assert.equal(without.document.querySelector('[data-command="save"] [role="button"]').getAttribute('aria-disabled'), 'true');
 });
 
-test('the URL command follows the local SB3 command and closes the menu before opening', async t => {
+test('the URL command is in the opening submenu and closes the menu before opening', async t => {
     let opened = 0;
     const menu = await mountMenu(t, 'ja', {open() {}, detach() {}}, undefined, {openURL: () => {opened++;}});
-    assert.deepEqual(menu.items.slice(0, 3), [
-        ['open', 'SB3ファイルを開く…'], ['open-url', 'SB3ファイルのURLを開く…'], ['project-folder-open', 'フォルダを開く…']
+    const opening = menu.group('open-other');
+    assert.deepEqual(opening.items.slice(0, 2), [
+        ['open-url', 'SB3ファイルのURLを開く…'], ['project-folder-open', 'フォルダを開く…']
     ]);
+    opening.click();
     menu.click('open-url');
     assert.deepEqual(menu.calls, ['close']);
     assert.equal(opened, 1);

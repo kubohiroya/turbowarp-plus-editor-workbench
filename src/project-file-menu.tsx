@@ -69,6 +69,39 @@ export function ProjectSaveMenu({locale, entries}: {locale: string; entries: Sav
     </div>;
 }
 
+type Submenu = 'open-other' | 'export-publish' | 'project-settings';
+let submenuSerial = 0;
+
+function FileSubmenu({command, label, MenuItem, open, toggle, className, children}: {
+    command: Submenu;
+    label: string;
+    MenuItem: React.ElementType;
+    open: boolean;
+    toggle(): void;
+    className?: string;
+    children: React.ReactNode;
+}) {
+    const trigger = React.useRef<HTMLButtonElement>(null);
+    const [id] = React.useState(() => `tw-project-file-submenu-${++submenuSerial}`);
+
+    return <MenuItem command={command} className={className}>
+        <div className="tw-project-file-menu__submenu" onKeyDown={event => {
+            if (!open || event.key !== 'Escape') return;
+            event.preventDefault();
+            event.stopPropagation();
+            toggle();
+            trigger.current?.focus();
+        }}>
+            <button type="button" className="tw-project-file-menu__submenu-trigger" ref={trigger}
+                aria-expanded={open} aria-controls={id} onClick={event => {
+                    event.currentTarget.focus({preventScroll: true});
+                    toggle();
+                }}>{label}</button>
+            <ul id={id} className="tw-project-file-menu__submenu-items" hidden={!open}>{children}</ul>
+        </div>
+    </MenuItem>;
+}
+
 export default function ProjectFileMenu({locale, MenuItem, MenuSection, close, entries, workspace}: {
     locale: string;
     MenuItem: React.ElementType;
@@ -91,6 +124,7 @@ export default function ProjectFileMenu({locale, MenuItem, MenuSection, close, e
         /** Receives the same creation command as Create New Project, including its destination choices. */
         catalog?: (createProject: Action) => void;
         externalYaml?: React.ReactNode;
+        externalYamlAction?: {label: string; open: Action};
         folder?: FolderActions;
         openRemote?: Action;
         storage: ProjectFileStorage;
@@ -113,6 +147,7 @@ export default function ProjectFileMenu({locale, MenuItem, MenuSection, close, e
 }) {
     const ja = locale.startsWith('ja');
     const [, redraw] = React.useReducer((version: number) => version + 1, 0);
+    const [openSubmenu, setOpenSubmenu] = React.useState<Submenu | null>(null);
     React.useLayoutEffect(() => workspace?.subscribeSave(redraw), [workspace]);
     const tabShortcut = workspace?.saveScope === 'tab';
     const mac = isMacPlatform();
@@ -131,46 +166,56 @@ export default function ProjectFileMenu({locale, MenuItem, MenuSection, close, e
         </MenuItem>;
     };
     const e = entries;
+    const submenu = (command: Submenu, label: string, children: React.ReactNode) =>
+        <FileSubmenu command={command} label={label} MenuItem={MenuItem} open={openSubmenu === command}
+            toggle={() => setOpenSubmenu(current => current === command ? null : command)}>{children}</FileSubmenu>;
     const createIn = e.createIn;
     const createNew: Action = createIn ? () => {
         if (typeof document === 'undefined') return;
         void openNewProjectDialog(document, locale, {...e.newProject, create: e.create, createIn});
     } : e.create;
+    const settings = ([
+        ['properties', ja ? '作品のプロパティ' : 'Project Properties', e.properties],
+        ['payloads', ja ? '組み込みデータ…' : 'Project Data…', e.payloads],
+        ['extension', ja ? '機能拡張…' : 'Extensions…', e.extensions],
+        ['diagnostics', ja ? '作品の診断…' : 'Project Diagnostics…', e.diagnostics]
+    ] as Entry[]).filter(([, , callback]) => callback);
+    const externalYaml = e.externalYamlAction ?
+        item(['open-external-yaml', e.externalYamlAction.label, e.externalYamlAction.open]) : e.externalYaml;
     return <>
         {item(['new', ja ? `新しいプロジェクトを作成${createIn ? '…' : ''}` : `Create New Project${createIn ? '…' : ''}`, createNew])}
         {e.newWindow && item(['window', ja ? '新しいウィンドウ' : 'New Window', e.newWindow])}
         <MenuSection>
             {e.catalog && item(['projects', ja ? 'プロジェクト一覧…' : 'Projects…', () => e.catalog!(createNew)])}
             {item(['open', ja ? 'SB3ファイルを開く…' : 'Open SB3 File…', e.open])}
-            {e.openURL && item(['open-url', ja ? 'SB3ファイルのURLを開く…' : 'Open SB3 File URL…', e.openURL])}
-            {/* Safari and Firefox cannot pick folders on the device; the browser's folders have their own item. */}
-            {e.folder && item(['project-folder-open', ja ? 'フォルダを開く…' : 'Open Folder…',
-                e.folder.deviceFolders === false ? undefined : e.folder.open, false,
-                ja ? 'このブラウザーでは端末のフォルダを開けません。Chrome か Edge を使うか、ブラウザーに保存したフォルダを開いてください。' :
-                    'This browser cannot open folders on your device. Use Chrome or Edge, or open a folder saved in this browser.'])}
-            {e.folder?.openBrowser && item(['project-folder-open-browser',
-                ja ? 'ブラウザーに保存したフォルダを開く…' : 'Open Folder Saved in This Browser…', e.folder.openBrowser])}
-            {e.openRemote && item(['git-open-remote',
-                ja ? 'Git のリモートリポジトリを開く…' : 'Open Remote Git Repository…', e.openRemote])}
-            {e.git}
-            {e.externalYaml}
+            {Boolean(e.openURL || e.folder || e.openRemote || externalYaml) &&
+                submenu('open-other', ja ? '別の場所から開く' : 'Open from Another Location', <>
+                    {e.openURL && item(['open-url', ja ? 'SB3ファイルのURLを開く…' : 'Open SB3 File URL…', e.openURL])}
+                    {/* Safari and Firefox cannot pick folders on the device. */}
+                    {e.folder && item(['project-folder-open', ja ? 'フォルダを開く…' : 'Open Folder…',
+                        e.folder.deviceFolders === false ? undefined : e.folder.open, false,
+                        ja ? 'このブラウザーでは端末のフォルダを開けません。Chrome か Edge を使うか、ブラウザーに保存したフォルダを開いてください。' :
+                            'This browser cannot open folders on your device. Use Chrome or Edge, or open a folder saved in this browser.'])}
+                    {e.folder?.openBrowser && item(['project-folder-open-browser',
+                        ja ? 'ブラウザーに保存したフォルダを開く…' : 'Open Folder Saved in This Browser…', e.folder.openBrowser])}
+                    {e.openRemote && item(['git-open-remote',
+                        ja ? 'Git のリモートリポジトリを開く…' : 'Open Remote Git Repository…', e.openRemote])}
+                    {externalYaml}
+                </>)}
         </MenuSection>
         <MenuSection>
             {saveEntries(locale, e).map(([command, label, action]) => item([command, label, action,
                 command === 'save' && !tabShortcut]))}
             {tabShortcut && item(['save-tab', ja ? 'アクティブなタブを保存' : 'Save Active Tab',
                 workspace.canSaveActive ? () => {void workspace.saveActive();} : undefined, true])}
-            {e.exportProject && item(['package', ja ? '書き出し…' : 'Export…', e.exportProject])}
         </MenuSection>
-        {(e.properties || e.payloads || e.extensions || e.diagnostics) && <MenuSection>
-            {([
-                ['properties', ja ? '作品のプロパティ' : 'Project Properties', e.properties],
-                ['payloads', ja ? '組み込みデータ…' : 'Project Data…', e.payloads],
-                ['extension', ja ? '機能拡張…' : 'Extensions…', e.extensions],
-                ['diagnostics', ja ? '作品の診断…' : 'Project Diagnostics…', e.diagnostics]
-            ] as Entry[]).filter(([, , callback]) => callback).map(item)}
-        </MenuSection>}
         <MenuSection>
+            {Boolean(e.exportProject || e.git) &&
+                submenu('export-publish', ja ? '書き出し・公開' : 'Export and Publish', <>
+                    {e.exportProject && item(['package', ja ? '書き出し…' : 'Export…', e.exportProject])}
+                    {e.git}
+                </>)}
+            {settings.length > 0 && submenu('project-settings', ja ? '作品の設定' : 'Project Settings', settings.map(item))}
             {item(['restore', ja ? '復元ポイント' : 'Restore Points', e.restore])}
         </MenuSection>
     </>;
