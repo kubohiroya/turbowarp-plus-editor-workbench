@@ -33,10 +33,10 @@ function published(version: string) {
 }
 
 /** An ordinary SB3 whose extension TurboWarp saved as a file-loaded `data:` URL, with a costume. */
-async function legacySb3(code = bundleOf('1.0.0')) {
+async function legacySb3(code = bundleOf('1.0.0'), score = 3) {
     const zip = new JSZip();
     zip.file('project.json', JSON.stringify({targets: [{isStage: true, name: 'Stage',
-        blocks: {a: {opcode: 'sample_go', topLevel: true}}, variables: {v: ['score', 3]}, costumes: []}],
+        blocks: {a: {opcode: 'sample_go', topLevel: true}}, variables: {v: ['score', score]}, costumes: []}],
     meta: {semver: '3.0.0'}, extensions: [id], extensionURLs: {[id]: fileDataUrl(code)}}));
     zip.file('costume.svg', '<svg/>');
     return zip.generateAsync({type: 'uint8array'});
@@ -194,6 +194,74 @@ test('the screen applies only the plan its last check showed', async t => {
     view.dispose();
 });
 
+test('the screen shows execution conditions for an update with unchanged code', async t => {
+    const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
+    t.after(() => dom.window.close());
+    const {document} = dom.window;
+    const base = host(await legacySb3()).updates();
+    const [extension] = await base.list();
+    const updates = {
+        ...base,
+        async plan(requests) {
+            const narrower = requests[id].version === '1.0.0';
+            const blocked = !narrower && !requests[id].allowExecutionChange;
+            return {input: 'test', blocked, steps: [{
+                id, change: 'source', blocked,
+                from: {...extension, execution: narrower ? 'unsandboxed' : 'sandboxed',
+                    capabilities: narrower ? ['camera'] : [], dependencies: ['priorExtension']},
+                to: {...extension, execution: 'sandboxed',
+                    capabilities: narrower ? [] : ['camera'], dependencies: ['newExtension']},
+                apiChanges: [],
+                diagnostics: [{
+                    severity: narrower ? 'info' : blocked ? 'error' : 'warning',
+                    code: 'CAPABILITIES_CHANGED',
+                    message: 'Capabilities change.'
+                }]
+            }]};
+        }
+    };
+    const view = renderExtensionUpdateForm(document as any, 'en', () => {}, updates as any);
+    t.after(() => view.dispose());
+    document.body.append(view.element);
+    const until = async (condition: () => boolean) => {
+        for (let attempt = 0; attempt < 200 && !condition(); attempt++) await new Promise(resolve => setTimeout(resolve, 5));
+        assert.ok(condition());
+    };
+    const button = (text: string) => [...document.querySelectorAll('button')].find(item => item.textContent === text)!;
+    const check = button('Check Changes');
+    const apply = button('Apply');
+    await until(() => !check.disabled);
+    const version = document.getElementById(`extension-version-${id}`) as HTMLSelectElement;
+    version.value = 'latest';
+    version.dispatchEvent(new dom.window.Event('change'));
+    check.click();
+
+    const allowance = () => document.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    await until(() => allowance() !== null);
+    const summary = document.querySelector('[data-extension-plan]')?.textContent;
+    assert.match(summary, /Extension dependencies · priorExtension → newExtension/);
+    assert.match(summary, /Execution capabilities · None → camera/);
+    assert.match(summary, /Execution permission for the updated extension is checked/);
+    assert.match(allowance()!.parentElement!.textContent, /Request broader execution conditions/);
+    assert.equal(apply.disabled, true);
+    allowance()!.click();
+    check.click();
+    await until(() => !apply.disabled);
+    assert.match(document.querySelector('[role="status"]')!.textContent, /Applying reloads the project/);
+
+    version.value = 'exact';
+    version.dispatchEvent(new dom.window.Event('change'));
+    const exact = document.getElementById(`extension-exact-${id}`) as HTMLInputElement;
+    exact.value = '1.0.0';
+    exact.dispatchEvent(new dom.window.Event('input'));
+    check.click();
+    await until(() => !apply.disabled);
+    const narrowed = document.querySelector('[data-extension-plan]')?.textContent;
+    assert.match(narrowed, /Execution mode · Unsandboxed → Sandboxed/);
+    assert.match(narrowed, /Execution capabilities · camera → None/);
+    assert.equal(allowance(), null);
+});
+
 test('the reload that applying starts closes the screen without cancelling the change', async t => {
     const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
     t.after(() => dom.window.close());
@@ -230,6 +298,64 @@ test('the reload that applying starts closes the screen without cancelling the c
     const {archive, project} = await readBack(current);
     assert.equal((await listProjectExtensions(archive, project))[0].format, 'embedded-file');
 });
+
+for (const recoveryCurrent of [true, false]) {
+    test(recoveryCurrent ? 'failed restoration offers the pre-update SB3 after the extension form closes' :
+        'failed restoration does not cover the replacement project', async t => {
+        const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test/editor.html?twPlusOpenTab=1'});
+        t.after(() => dom.window.close());
+        const {document} = dom.window;
+        dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+        let current = await legacySb3();
+        const snapshot = await legacySb3(undefined, 901);
+        let recovery: Blob | undefined;
+        let filename: string | undefined;
+        let restorationFailed = false;
+        t.mock.method(URL, 'createObjectURL', (blob: Blob) => { recovery = blob; return 'blob:recovery'; });
+        t.mock.method(dom.window.HTMLAnchorElement.prototype, 'click', function (this: HTMLAnchorElement) {
+            filename = this.download;
+        });
+        const updates = createExtensionUpdates({zip: JSZip as any, snapshot: async () => current, projectKey: () => 1,
+            collectPendingEdits: async () => {current = snapshot;},
+            authoring: {
+                async apply(_request, _options, prepare, original) {
+                    const bytes = await original();
+                    await prepare(bytes);
+                    view.dispose();
+                    view.element.remove();
+                    restorationFailed = true;
+                    throw Object.assign(new Error('restore failed'), {code: 'PROJECT_RECOVERY_REQUIRED',
+                        originalProject: bytes, isRecoveryCurrent: () => recoveryCurrent});
+                }
+            }});
+        const view = renderExtensionUpdateForm(document as any, 'en', () => {}, updates);
+        document.body.append(view.element);
+        const until = async (condition: () => boolean) => {
+            for (let attempt = 0; attempt < 200 && !condition(); attempt++) await new Promise(resolve => setTimeout(resolve, 5));
+            assert.ok(condition());
+        };
+        const button = (label: string) => [...document.querySelectorAll('button')].find(item => item.textContent === label);
+        await until(() => Boolean(button('Check Changes') && !button('Check Changes')!.disabled));
+        const format = document.getElementById(`extension-format-${id}`) as HTMLSelectElement;
+        format.value = 'embedded-file';
+        button('Check Changes')!.click();
+        await until(() => !button('Apply')!.disabled);
+        (view.element as HTMLFormElement).requestSubmit();
+        await until(() => restorationFailed);
+        if (!recoveryCurrent) {
+            assert.equal(document.querySelector('[data-testid="project-load-failure"]'), null);
+            return;
+        }
+        await until(() => Boolean(button('Download the pre-update SB3')));
+        assert.equal(view.element.isConnected, false);
+        for (const label of ['Go back', 'Return to confirmation', 'Close this tab']) {
+            assert.equal(button(label)?.hidden, true);
+        }
+        button('Download the pre-update SB3')!.click();
+        assert.equal(filename, 'project-before-extension-update.sb3');
+        assert.deepEqual(new Uint8Array(await recovery!.arrayBuffer()), snapshot);
+    });
+}
 
 test('Project Properties opens the extensions screen when the host offers it', async t => {
     const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
