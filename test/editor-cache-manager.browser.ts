@@ -235,6 +235,7 @@ for (const problem of ['missing', 'corrupt', 'unavailable'] as const) {
             const copies = await page.evaluate(() => (globalThis as any).vm.serializeAssets().map(
                 ({fileName, fileContent}: {fileName: string; fileContent: Uint8Array}) => ({name: fileName, bytes: [...fileContent]})
             ));
-            for (const copy of copies) assert.deepEqual(new Uint8Array(copy.bytes), content.get(copy.name), 'fallback must preserve project bytes');
+            assert.deepEqual(new Set(copies.map((copy: {name: string}) => copy.name)), new Set(content.keys()));
+            for (const copy of copies) assert.deepEqual(new Uint8Array(copy.bytes), new Uint8Array(content.get(copy.name)!), 'fallback must preserve project bytes');
         });
 }
