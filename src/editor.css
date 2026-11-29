@@ -1085,6 +1085,13 @@ details.layout-menu button {
     min-height: 0;
 }
 
+.sprite-tabs[data-panel-maximized] {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: var(--ui-primary, #fff);
+}
+
 .sprite-tabs :global(.dockview-theme-light) {
     color-scheme: var(--color-scheme, light);
     --dv-group-view-background-color: var(--ui-primary, #fff);

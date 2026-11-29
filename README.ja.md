@@ -102,6 +102,14 @@ aiAgents.openSettings({locale, returnFocus: trigger});
 
 検証は `npm run build` と `node --test test/workspace-welcome.test.ts test/sprite-tabs.test.ts test/workspace-welcome.browser.ts`。切り戻しは Editor の製品情報の結線と Workbench の固定版を変更前に戻す。
 
+## パネルの最大化と全画面化
+
+各タブ列の右端のレイアウトメニューで、「パネルを最大化して開く」はエディター内いっぱいに、「パネルを全画面で開く」はブラウザーの Fullscreen API を使って OS の画面全体に表示する。どちらも既定で利用でき、「パネルを別画面で開く」の上に並ぶ。タブのダブルクリックは、そのタブを選んで全画面化するショートカットで、再度ダブルクリックするとタブ列へ戻る。閉じるボタンはショートカットの対象外。
+
+表示中のメニューは「パネルをタブ列に戻す」に切り替わる。最大化中にも全画面化でき、ブラウザー側で全画面を終了した場合は直前の最大化を保つ。明示的な復帰操作では通常のタブ列に戻る。ブラウザーが全画面化を提供しない環境では、その項目だけを無効にし、最大化は利用できる。全画面化の要求が拒否された場合は直前の表示に戻す。
+
+パネルと編集欄は作り直さず、未保存の内容と分割の比率を保つ。検証は `npm run build` と `node --test test/sprite-tabs.test.ts test/panel-fullscreen.browser.ts`。ブラウザー試験はヘッドレスで行い、OS の実入力を使わない。切り戻しは復帰メニューを選び、Editor の接続と Workbench の固定版を導入前に戻す。作品と保存済み配置は削除しない。関連 Issue: [Editor #940](https://github.com/kubohiroya/turbowarp-plus-editor/issues/940)。
+
 ## Dockview のレイアウトの保存
 
 ホストが `workspaceLayout` を渡すと、`useSpriteTabs` と `mountSpriteTabs` は作品ごとの Dockview のレイアウトを IndexedDB に保存する。分割、各タブのスプライトと区分、ステージとドキュメントのタブ、編集中のタブ、別ウィンドウにあったタブを、次にその作品を開いたときに再現する。
