@@ -46,7 +46,7 @@ test('legacy Standard is a display result, not an inferred persisted choice', ()
 
 test('present but malformed or unsupported manifests are unknown, not Standard', () => {
     for (const [value, code] of [[null, 'INVALID_MANIFEST'], [{schemaVersion: 1}, 'INVALID_MANIFEST'],
-        [{schemaVersion: 2, extensions: []}, 'UNSUPPORTED_SCHEMA']]) {
+        [{schemaVersion: 99, extensions: []}, 'UNSUPPORTED_SCHEMA']]) {
         const project = {turboWarpPlus: value};
         assert.deepEqual(readProjectSb3Format(project),
             {format: 'unknown', source: 'unknown', manifest: {status: 'invalid', code}});
