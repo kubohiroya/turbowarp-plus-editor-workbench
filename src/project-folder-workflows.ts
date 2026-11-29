@@ -3,6 +3,7 @@ import type {NewProjectRepositoryCreation} from './new-project.ts';
 import type {ProjectCommitPort} from '@kubohiroya/turbowarp-plus-editor-git/project-commit-dialog';
 import type {ProjectPublicationPort} from '@kubohiroya/turbowarp-plus-editor-git/project-publication';
 import type {RepositoryCreationControls} from '@kubohiroya/turbowarp-plus-editor-git/project-repository-creation';
+import type {PagesAssetPublicationPort} from '@kubohiroya/turbowarp-plus-editor-git/pages-asset-publication';
 export type ProjectRepositoryCreation = Omit<NewProjectRepositoryCreation, 'start'> & RepositoryCreationControls & {
     start(draft: Parameters<NewProjectRepositoryCreation['start']>[0], serialize: () => Promise<Uint8Array>,
         current: () => boolean, signal: AbortSignal, target?: Parameters<NewProjectRepositoryCreation['start']>[4]):
@@ -29,4 +30,5 @@ export interface ProjectFolderWorkflows {
     repositoryCreation?: ProjectRepositoryCreation;
     commit?: ProjectCommitPort;
     publication?: ProjectPublicationPort;
+    assetPublication?: PagesAssetPublicationPort;
 }

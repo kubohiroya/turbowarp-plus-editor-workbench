@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Original Plus Editor workflow coordinator, provided under MPL-2.0 by its rights holder.
 import type {ProjectFolderWorkflows} from './project-folder-workflows.ts';
+import {publishPagesAssets, inspectPublicationRepository} from '@kubohiroya/turbowarp-plus-editor-git/pages-asset-publication';
 export type {ProjectFolderWorkflows} from './project-folder-workflows.ts';
 import {withProjectFolderTitle} from './project-tools/properties.ts';
 import {isObservedProjectVersion, isProjectVersionEditor, type MergePlanSharePort}
@@ -74,7 +75,8 @@ export interface ProjectFolderIntegrationServices {
     cloudflare?: {bffOrigin: string; proxyOrigin: string} | null;
     repository: ProjectRepositoryHostServices;
     tools: Pick<ReturnType<typeof createProjectTools>, 'bindProjectCatalogFolder' | 'loadedProjectTitle' |
-        'projectSaveName' | 'projectScreenState' | 'setProjectSaveName'>;
+        'projectSaveName' | 'projectScreenState' | 'setProjectSaveName'> &
+        Partial<Pick<ReturnType<typeof createProjectTools>, 'bindAssetPublication'>>;
     unpackProject?(data: Uint8Array): {files: ReadonlyMap<string, Uint8Array>; warnings: readonly {path: string}[]};
     createCommitQueue?: SaveCommitWorkflowOptions['createCommitQueue'];
     createCommitJournal?: SaveCommitWorkflowOptions['createCommitJournal'];
@@ -269,9 +271,23 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
             createCommitQueue: services.createCommitQueue, createCommitJournal: services.createCommitJournal,
             saveWithLock, flushEdits: flushPendingSurfaceEdits, readAuthor, refresh: () => {void gitPanel?.refresh();}
         });
+        const assetPublication = (): ProjectFolderWorkflows['assetPublication'] => {
+            const repository = gitPanel?.getCommitRepository?.();
+            if (!repository || !connectionSettings) return undefined;
+            const guard = () => { if (!environment.isCurrent() || !repository.current()) throw new Error('The project repository changed.'); };
+            return {
+                inspect: signal => inspectPublicationRepository({root: repository.root, getSession: connectionSettings.getSession, signal, guard}),
+                publish: request => {
+                    const check = () => {guard();request.guard?.();};
+                    const execute = getSession => publishPagesAssets({...request, root: repository.root, getSession, guard: check});
+                    return pair ? pair.collaboration.runPush(repository.root, execute) : execute(connectionSettings.getSession);
+                }
+            };
+        };
+        const stopAssetPublication = services.tools.bindAssetPublication?.(vm, assetPublication);
         const workflows = (): ProjectFolderWorkflows => ({
             createFolder, copyFolder, pickEmptyFolder, locations, markSaved: host.markSaved, folderLocation, repositoryCreation,
-            ...saveCommitWorkflows()
+            ...saveCommitWorkflows(), assetPublication: assetPublication()
         });
         // Open Remote Git Repository…: a read session clones the repository into an empty folder on the device or in the
         // browser, then the root opens as the project folder and the Git panel binds to it.
@@ -395,6 +411,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
         let author: GitAuthor | undefined;
         if (localGit) void readAuthor().then(value => {author = value;});
         if (!localGit) return {...folder, dispose() {
+            stopAssetPublication?.();
             stopTitleWatch();
             if (folders.get(vm)?.folder === folder) folders.delete(vm);
             folder.dispose();
@@ -544,6 +561,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
         const stopProjectTab = workspace.subscribeSave(ensureProjectTab);
         ensureProjectTab();
         return {...folder, dispose() {
+            stopAssetPublication?.();
             disposed = true;
             stopTitleWatch();
             stopProjectTab();

@@ -10,7 +10,7 @@ const formatLabels = {
     'embedded-data': ['作品 JSON 内のデータ', 'Data in the project JSON']
 };
 
-export function renderPayloadForm(document, edit, locale, close) {
+export function renderPayloadForm(document, edit, locale, close, publishAssets?: () => void) {
     const ja = locale.startsWith('ja');
     const label = (jp, en) => ja ? jp : en;
     const make = (tag: string, text?: string) => {
@@ -25,6 +25,13 @@ export function renderPayloadForm(document, edit, locale, close) {
         '設定した形式は次の SB3 保存に使われます。リモート形式の URL は現在の内容と一致する必要があります。',
         'These formats are used the next time you save an SB3. Remote URLs must serve the current bytes.'));
     form.append(intro);
+    const publish = make('button', label('GitHub Pages に公開して参照にする…', 'Publish to GitHub Pages and reference…'));
+    publish.type = 'button';publish.disabled = !publishAssets;
+    if (publishAssets) publish.addEventListener('click', publishAssets);
+    form.append(publish);
+    if (!publishAssets) form.append(make('p', label(
+        'GitHub リポジトリの作品フォルダーを開くと、対応データを公開してリモート参照にできます。',
+        'Open a project folder in a GitHub repository to publish supported data and reference it remotely.')));
     for (const [kind, heading] of [
         ['source', label('ソースデータ', 'Source Data')], ['assets', label('アセット', 'Assets')]
     ]) {

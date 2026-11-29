@@ -5,6 +5,10 @@
   "type": "module",
   "license": "MPL-2.0",
   "exports": {
+    "./asset-publication": {
+      "types": "./dist/asset-publication.d.ts",
+      "default": "./dist/asset-publication.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
