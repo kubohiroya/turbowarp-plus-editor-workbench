@@ -143,10 +143,15 @@ button.tw-info-menu__entry {
 }
 
 .tw-info-menu__entry > svg,
-.tw-info-menu__entry > img {
+.tw-info-menu__entry > img,
+.tw-info-menu__tutorial-icon {
     flex: none;
     width: 1rem;
     height: 1rem;
+}
+
+.tw-info-menu__tutorial-icon {
+    background: url('./assets/pura-thumbnail.png') center / contain no-repeat;
 }
 
 .tw-info-menu__new-tab-icon {

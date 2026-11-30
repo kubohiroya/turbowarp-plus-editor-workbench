@@ -299,8 +299,9 @@ export function ProjectInfoMenu({
                     {aboutLabel}
                     {newTabIcon}
                 </a>}
-            {coursesUrl && <a className="tw-info-menu__entry tw-info-menu__indented" href={coursesUrl}
+            {coursesUrl && <a className="tw-info-menu__entry" href={coursesUrl}
                 target="_blank" rel="noopener noreferrer" title={newTabLabel} onClick={closeAndFocus}>
+                <span className="tw-info-menu__tutorial-icon" aria-hidden="true" />
                 {japanese ? 'TurboWarp Plus Editorチュートリアル' : 'TurboWarp Plus Editor tutorial'}
                 {newTabIcon}
             </a>}
