@@ -1,3 +1,5 @@
+@import './menu-cascade-arrow.css';
+
 ul:has(> li .tw-project-file-menu__item) {
     background-color: var(--ui-white);
     color: var(--text-primary);
@@ -37,22 +39,15 @@ li:has(> .tw-project-file-menu__submenu) {
 
 .tw-project-file-menu__submenu-trigger::after {
     content: '';
-    flex: none;
-    inline-size: 0.45rem;
-    block-size: 0.45rem;
-    margin-inline-end: 0.25rem;
-    border-block-end: 1px solid currentColor;
-    border-right: 1px solid currentColor;
-    transform: rotate(-45deg);
 }
 
-.tw-project-file-menu__submenu-trigger:dir(rtl)::after,
-.tw-project-file-menu__submenu-trigger[data-side="left"]::after {
-    transform: rotate(135deg);
+.tw-project-file-menu__submenu-trigger:dir(rtl),
+.tw-project-file-menu__submenu-trigger[data-side="left"] {
+    --tw-plus-cascade-direction: -1;
 }
 
-.tw-project-file-menu__submenu-trigger[data-side="right"]::after {
-    transform: rotate(-45deg);
+.tw-project-file-menu__submenu-trigger[data-side="right"] {
+    --tw-plus-cascade-direction: 1;
 }
 
 .tw-project-file-menu__submenu-items {

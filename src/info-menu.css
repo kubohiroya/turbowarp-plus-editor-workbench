@@ -1,3 +1,5 @@
+@import './menu-cascade-arrow.css';
+
 .tw-info-menu {
     align-self: center;
     position: relative;
@@ -159,20 +161,6 @@ button.tw-info-menu__entry {
 .tw-info-menu__entry:focus-visible,
 .tw-info-menu__entry[aria-expanded="true"] {
     background: var(--looks-light-transparent);
-}
-
-.tw-info-menu__caret {
-    margin-inline-start: auto;
-    font-size: 1.25em;
-    line-height: 1;
-}
-
-.tw-info-menu__caret:dir(rtl)::before {
-    content: '‹';
-}
-
-.tw-info-menu__caret::before {
-    content: '›';
 }
 
 .tw-info-menu__check {

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
 import {test, type TestContext} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
@@ -8,6 +7,7 @@ import {chromium, expect, type Locator} from '@playwright/test';
 const bundle = await build({stdin: {resolveDir: fileURLToPath(new URL('..', import.meta.url)), contents: `
     import React from 'react';
     import {createRoot} from 'react-dom/client';
+    import {ProjectInfoMenu} from './dist/info-menu.js';
     import ProjectFileMenu from '@kubohiroya/turbowarp-plus-editor-workbench/project-file-menu';
 
     const h = React.createElement;
@@ -26,6 +26,12 @@ const bundle = await build({stdin: {resolveDir: fileURLToPath(new URL('..', impo
     function App() {
         const [open, setOpen] = React.useState(true);
         return h(React.Fragment, null, h('button', {onClick: () => setOpen(true)}, 'File'),
+            new URLSearchParams(location.search).has('compare') && h(ProjectInfoMenu, {
+                locale: 'ja', version: '0.53.4', logo: 'data:image/svg+xml,%3Csvg/%3E', leading: true,
+                displaySettings: {open: true, onOpen() {}, onClose() {}, items: h('li', null,
+                    h('img', {className: 'settings-menu_expand-caret_fixture', alt: '', src: 'data:image/svg+xml,%3Csvg/%3E'}))},
+                renderRuntimeSettings: Item => h(Item, {}, 'test')
+            }),
             open && h('ul', {id: 'file-menu', className: 'host-menu'}, h(ProjectFileMenu, {
                 locale: 'en', MenuItem, MenuSection: React.Fragment, entries,
                 close() {calls.push('close'); setOpen(false);}
@@ -33,9 +39,12 @@ const bundle = await build({stdin: {resolveDir: fileURLToPath(new URL('..', impo
     }
     createRoot(document.querySelector('main')).render(h(App));`},
 bundle: true, write: false, format: 'iife', target: 'es2022'});
-const css = await readFile(new URL('../src/project-file-menu.css', import.meta.url), 'utf8');
+const css = (await build({entryPoints: [
+    fileURLToPath(new URL('../src/project-file-menu.css', import.meta.url)),
+    fileURLToPath(new URL('../src/info-menu.css', import.meta.url))
+], outdir: '.', bundle: true, write: false})).outputFiles.map(file => file.text).join('\n');
 
-async function openMenu(t: TestContext, narrow = false) {
+async function openMenu(t: TestContext, narrow = false, compare = false) {
     const args = process.platform === 'darwin' ? ['--single-process', '--no-zygote', '--disable-crash-reporter'] : [];
     const browser = await chromium.launch({headless: true, args});
     t.after(() => browser.close());
@@ -44,6 +53,11 @@ async function openMenu(t: TestContext, narrow = false) {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     t.after(() => assert.deepEqual(errors, []));
+    if (compare) {
+        await page.route('http://menu.test/**', route => route.fulfill({body: '<!doctype html><meta charset="utf-8"><main></main>',
+            contentType: 'text/html'}));
+        await page.goto('http://menu.test/?compare');
+    }
     await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><main></main>');
     // Match the dimensions and overflow of the host menu; Workbench supplies the cascade styles.
     await page.addStyleTag({content: `
@@ -144,4 +158,29 @@ test('tap and arrow keys operate a cascade that flips and fits within a narrow v
     await data.tap();
     await expect(page.locator('#file-menu')).toHaveCount(0);
     assert.deepEqual(await page.evaluate(() => (window as Window & {fileMenuCalls: string[]}).fileMenuCalls), ['close', 'data']);
+});
+
+test('File, project information and nested display settings share the same cascade glyph', async t => {
+    const page = await openMenu(t, false, true);
+    const file = page.getByRole('button', {name: 'Open from Another Location', exact: true});
+    await page.locator('.tw-info-menu summary').click();
+    const display = page.getByRole('button', {name: '表示設定', exact: true});
+    const info = display.locator('.tw-info-menu__caret');
+    await expect(info).toBeVisible();
+    await display.click();
+    const native = page.locator('.tw-info-menu__display img[class*="settings-menu_expand-caret_"]');
+    await expect(native).toBeVisible();
+    const shape = (node: Locator, pseudo?: string) => node.evaluate((element, p) => {
+        const style = getComputedStyle(element, p);
+        return [style.clipPath, style.width, style.height, style.transform];
+    }, pseudo);
+    const expected = await shape(file, '::after');
+    assert.notEqual(expected[0], 'none');
+    assert.deepEqual(await shape(info), expected);
+    assert.deepEqual(await shape(native), expected);
+    await page.locator('html').evaluate(node => node.setAttribute('dir', 'rtl'));
+    const rtl = await shape(file, '::after');
+    assert.notEqual(rtl[3], expected[3]);
+    assert.deepEqual(await shape(info), rtl);
+    assert.deepEqual(await shape(native), rtl);
 });

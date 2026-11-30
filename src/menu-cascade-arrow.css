@@ -1,0 +1,33 @@
+/* A filled, font-independent arrow for both menu-bar cascades. */
+.tw-project-file-menu__submenu-trigger::after,
+.tw-info-menu__caret,
+.tw-info-menu__display img[class*="settings-menu_expand-caret_"] {
+    flex: none;
+    inline-size: .625rem;
+    block-size: .625rem;
+    margin-inline-start: auto;
+    margin-inline-end: .25rem;
+    background: currentColor;
+    clip-path: polygon(30% 10%, 85% 50%, 30% 90%);
+    transform: scaleX(var(--tw-plus-cascade-direction, 1));
+    forced-color-adjust: none;
+}
+
+.tw-info-menu__caret:dir(rtl),
+.tw-info-menu__display img[class*="settings-menu_expand-caret_"]:dir(rtl) {
+    --tw-plus-cascade-direction: -1;
+}
+
+/* The host renders its rotated white SVG in this flyout. Keep the element,
+   but paint the shared arrow instead of the image. */
+.tw-info-menu__display img[class*="settings-menu_expand-caret_"] {
+    object-position: -2rem -2rem;
+}
+
+@media (forced-colors: active) {
+    .tw-project-file-menu__submenu-trigger::after,
+    .tw-info-menu__caret,
+    .tw-info-menu__display img[class*="settings-menu_expand-caret_"] {
+        background: CanvasText;
+    }
+}
