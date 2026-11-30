@@ -174,7 +174,7 @@ turbowarp-plus-editor の `packages/editor-ui` と `packages/editor-backpack` �
 
 **ダイアログ。** このパッケージのダイアログは、すべて `@kubohiroya/turbowarp-plus-editor-windows` の共通の枠（`createPlusDialog`・`PlusDialogFrame`・`confirmDialog`）で開く。形は GUI のモーダルと同じで、題名と右端の丸い×を持つ見出し帯、本文、下部の操作列（キャンセルが左、主操作が右）から成る。×は文字を出さず、翻訳した「閉じる」を名前にする。Esc は×と同じ動きをし、背景のクリックでは閉じない。workbench が整えるのは本文に置くものだけ（`project-file-menu.css` の `.tw-workbench-dialog`）で、枠は上書きしない。別のダイアログへ移るボタンは操作列ではなく本文（`.tw-workbench-dialog__links`）に置く。`window.confirm`・`alert`・`prompt` は使わない。閉じられないダイアログは、全画面の「作品を開けませんでした」（`showProjectLoadFailure`）だけにする。読み込みの最終結果なので、操作は前の画面に戻る・タブを閉じる・確認画面に戻るに限る。
 
-0.54.0 で CSS モジュール `./project-dialog.css` を削った。ホストはその import をやめる。`createProjectDialogService` は `styles` を読まず（`snackbarStyles` だけを使う）、`approveProjectPayloads` と `confirmLargeProject` の `className` は無視する。ホストのクラスで枠の見た目が変わらないようにするため。
+0.55.0 で CSS モジュール `./project-dialog.css` を削った。ホストはその import をやめる。`createProjectDialogService` は `styles` を読まず（`snackbarStyles` だけを使う）、`approveProjectPayloads` と `confirmLargeProject` の `className` は無視する。ホストのクラスで枠の見た目が変わらないようにするため。
 
 デバッガーのボタンは GUI のアドオンが作る。ホストは `setDebuggerButton` に渡すとき、アドオンのボタンに `data-tw-stage-button`、アイコンに `data-tw-stage-button-icon`、中身に `data-tw-stage-button-content` の印を付ける。スタイルシートとキーボードの扱いは、GUI のクラス名ではなくこの印を使う。
 
@@ -315,7 +315,7 @@ Editor のルートから、`site/source.json` の GUI を `npm run build:pages`
 
 ## ブロックを置かないブレークポイント
 
-`attachBreakpointMenu({vm, getBlockly, getLocale})` は、コード領域のコマンドブロックの右クリックメニューに「ブレークポイントを設定」「ブレークポイントを外す」を加え、編集中のスプライトで印を付けたブロックを赤い縁と左側の赤い点で示す（規則は `debugger-panel.css`）。`getBreakpoints(vm)` は VM ごとの印を返す。印は編集中のセッションだけに持ち、作品には書かない。作品を読み込むと消える。
+`attachBreakpointMenu({vm, getBlockly, getLocale})` は、コード領域のコマンドブロックの右クリックメニューに「このブロックにブレークポイントを設定」「このブロックのブレークポイントを外す」を加え（役割 `_twPlusMenuRole: 'breakpoint'` を付け、GUI のアドオンがメニューを並べる前に加える）、編集中のスプライトで印を付けたブロックを赤い縁と左側の赤い点で示す（規則は `debugger-panel.css`）。`getBreakpoints(vm)` は VM ごとの印を返す。印は編集中のセッションだけに持ち、作品には書かない。作品を読み込むと消える。
 
 印を付けたブロックが動く直前に、デバッガーアドオン自身の一時停止で止める。そのため、アドオンの Threads タブ・Step・再開は、ブレークポイントブロックのときと同じように使える。アドオンが無効なときは、メニューに項目を出さない。
 

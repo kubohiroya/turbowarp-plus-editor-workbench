@@ -265,6 +265,7 @@ function createBreakpoints (vm: VirtualMachineLike): Breakpoints {
 
 interface ScratchBlocksLike {
     ContextMenu: {show(event: unknown, items: MenuItem[], rtl: boolean): void};
+    BlockSvg?: {prototype: {showContextMenu_?(event: unknown): void}};
     getMainWorkspace?(): WorkspaceLike | null;
     mainWorkspace?: WorkspaceLike | null;
 }
@@ -276,6 +277,8 @@ interface MenuItem {
     separator?: boolean;
     /** The editor's menu icon for the item, by name. */
     twPlusMenuIcon?: string;
+    /** What the item acts on, by which the editor groups its block menu. */
+    _twPlusMenuRole?: string;
 }
 
 interface BlockSvgLike {
@@ -305,16 +308,17 @@ const japanese = (locale: string | undefined) => /^ja(?:-|$)/i.test(locale || ''
 
 export const breakpointMenuText = (locale: string | undefined, marked: boolean, runsCompiled: boolean) => {
     if (japanese(locale)) {
-        if (marked) return 'ブレークポイントを外す';
-        return runsCompiled ? 'ブレークポイントを設定（次に始めたときから止まる）' : 'ブレークポイントを設定';
+        if (marked) return 'このブロックのブレークポイントを外す';
+        return runsCompiled ? 'このブロックにブレークポイントを設定（次に始めたときから止まる）' :
+            'このブロックにブレークポイントを設定';
     }
-    if (marked) return 'Remove breakpoint';
-    return runsCompiled ? 'Add breakpoint (stops from the next start)' : 'Add breakpoint';
+    if (marked) return 'Remove Breakpoint from This Block';
+    return runsCompiled ? 'Add Breakpoint to This Block (stops from the next start)' : 'Add Breakpoint to This Block';
 };
 
 /**
- * Offer "Add breakpoint" on the context menu of a command block in the code area, and outline the
- * marked blocks of the sprite being edited.
+ * Offer "Add Breakpoint to This Block" on the context menu of a command block in the code area, and
+ * outline the marked blocks of the sprite being edited. The item carries `_twPlusMenuRole: 'breakpoint'`.
  * @param {object} options The VM, a way to get ScratchBlocks, and the GUI's language.
  * @returns {object} Something to dispose.
  */
@@ -331,28 +335,44 @@ export function attachBreakpointMenu (options: BreakpointMenuOptions) {
     const connect = (ScratchBlocks: ScratchBlocksLike) => {
         const workspace = () => ScratchBlocks.getMainWorkspace?.() || ScratchBlocks.mainWorkspace || null;
         const menu = ScratchBlocks.ContextMenu;
-        const show = menu.show;
         let active = true;
-        const patched = function (event, items, rtl) {
+        const addItem = (items: MenuItem[]) => {
             const main = workspace();
             const gesture = main?.currentGesture_;
             const block = gesture && !gesture.flyout_ ? gesture.targetBlock_ : null;
             const blocks = editingBlocks();
-            if (active && block && blocks && block.previousConnection && !block.isShadow?.() &&
-                block.workspace === main && breakpoints.canPause()) {
-                const on = breakpoints.has(blocks, block.id);
-                items = [...items, {
-                    text: breakpointMenuText(options.getLocale?.(), on, !on && breakpoints.runsCompiled(blocks)),
-                    enabled: true,
-                    separator: true,
-                    // The editor draws its ladybug before the text, as for its other block menu items.
-                    twPlusMenuIcon: 'debug',
-                    callback: () => breakpoints.toggle(blocks, block.id)
-                }];
-            }
-            return show.call(this, event, items, rtl);
+            if (!active || !block || !blocks || !block.previousConnection || block.isShadow?.() ||
+                block.workspace !== main || !breakpoints.canPause()) return items;
+            const on = breakpoints.has(blocks, block.id);
+            return [...items, {
+                text: breakpointMenuText(options.getLocale?.(), on, !on && breakpoints.runsCompiled(blocks)),
+                enabled: true,
+                // The editor groups its block menu by this role and draws its ladybug before the text.
+                _twPlusMenuRole: 'breakpoint',
+                twPlusMenuIcon: 'debug',
+                callback: () => breakpoints.toggle(blocks, block.id)
+            }];
         };
-        menu.show = patched;
+        // Add the item while a block opens its menu, before the GUI's add-ons order the items.
+        const prototype = ScratchBlocks.BlockSvg?.prototype;
+        const showBlockMenu = prototype?.showContextMenu_;
+        const wrapped = function (this: unknown, event: unknown) {
+            const show = menu.show;
+            menu.show = function (this: unknown, menuEvent, items, rtl) {
+                return show.call(this, menuEvent, addItem(items), rtl);
+            };
+            try {
+                return showBlockMenu!.call(this, event);
+            } finally {
+                menu.show = show;
+            }
+        };
+        const show = menu.show;
+        const patched = function (this: unknown, event: unknown, items: MenuItem[], rtl: boolean) {
+            return show.call(this, event, addItem(items), rtl);
+        };
+        if (showBlockMenu) prototype.showContextMenu_ = wrapped;
+        else menu.show = patched;
 
         let frame = 0;
         const refresh = () => {
@@ -394,6 +414,7 @@ export function attachBreakpointMenu (options: BreakpointMenuOptions) {
         detach = () => {
             // Another patch may have wrapped ours since. Then ours stays in the chain and passes everything through.
             active = false;
+            if (prototype?.showContextMenu_ === wrapped) prototype.showContextMenu_ = showBlockMenu;
             if (menu.show === patched) menu.show = show;
             unsubscribe();
             if (changeListener) main?.removeChangeListener?.(changeListener);

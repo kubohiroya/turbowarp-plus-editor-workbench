@@ -264,11 +264,6 @@ export function ProjectInfoMenu({
                 close();
                 openPrivacy();
             }}>{japanese ? 'プライバシー' : 'Privacy'}</button>}
-            {coursesUrl && <a className="tw-info-menu__entry tw-info-menu__indented" href={coursesUrl}
-                target="_blank" rel="noopener noreferrer" title={newTabLabel} onClick={closeAndFocus}>
-                {japanese ? 'プラとモコの講座' : 'Pura & Moko Courses'}
-                {newTabIcon}
-            </a>}
             {displaySettings && <div className="tw-info-menu__branch">
                 <button className={`tw-info-menu__entry tw-info-menu__indented`} type="button" ref={displayTrigger}
                     aria-expanded={submenu === 'display'} onClick={() => toggleSubmenu('display')}>
@@ -304,6 +299,11 @@ export function ProjectInfoMenu({
                     {aboutLabel}
                     {newTabIcon}
                 </a>}
+            {coursesUrl && <a className="tw-info-menu__entry tw-info-menu__indented" href={coursesUrl}
+                target="_blank" rel="noopener noreferrer" title={newTabLabel} onClick={closeAndFocus}>
+                {japanese ? 'TurboWarp Plus Editorチュートリアル' : 'TurboWarp Plus Editor tutorial'}
+                {newTabIcon}
+            </a>}
             <a className="tw-info-menu__entry" href={sourceUrl}
                 target="_blank" rel="noreferrer" title={newTabLabel} onClick={close}>
                 <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d={githubPath} /></svg>

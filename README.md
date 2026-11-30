@@ -156,7 +156,7 @@ Load those stylesheets as global stylesheets, together with the `styles.css` of 
 
 **Dialogs.** Every dialog of this package opens in the shared frame of `@kubohiroya/turbowarp-plus-editor-windows` (`createPlusDialog`, `PlusDialogFrame` and `confirmDialog`), the shape of the GUI's own modal: a header bar with the title and a round × at its end, the body, and the action row at the foot with Cancel on the left and the main action on the right. The × shows no text; its name is the translated "Close". Esc does what the × does, and a click on the backdrop does nothing. The workbench styles only what it puts in the body (`.tw-workbench-dialog` in `project-file-menu.css`); it never restyles the frame. Buttons that lead to another dialog sit in the body (`.tw-workbench-dialog__links`), not in the action row. No dialog uses `window.confirm`, `alert` or `prompt`. The one dialog that cannot be dismissed is the full-size "The project could not be opened" screen (`showProjectLoadFailure`), a terminal result whose actions go back, close the tab or return to the confirmation.
 
-From 0.54.0 the CSS module `./project-dialog.css` is gone. A host stops importing it: `createProjectDialogService` no longer reads `styles` (only `snackbarStyles`), and the `className` option of `approveProjectPayloads` and `confirmLargeProject` is ignored, so a host's class cannot restyle the frame.
+From 0.55.0 the CSS module `./project-dialog.css` is gone. A host stops importing it: `createProjectDialogService` no longer reads `styles` (only `snackbarStyles`), and the `className` option of `approveProjectPayloads` and `confirmLargeProject` is ignored, so a host's class cannot restyle the frame.
 
 The debugger button comes from a GUI add-on. When handing it to `setDebuggerButton`, the host marks the add-on's button with `data-tw-stage-button`, its icon with `data-tw-stage-button-icon` and its content with `data-tw-stage-button-content`; the stylesheet and the keyboard handling use those marks instead of the GUI's class names.
 
@@ -290,7 +290,7 @@ The run view launcher on the menu bar (`StageLauncher`, with the button that ope
 
 ## Breakpoints without breakpoint blocks
 
-`attachBreakpointMenu({vm, getBlockly, getLocale})` adds "Add breakpoint" and "Remove breakpoint" to the context menu of a command block in the code area, and marks the blocks of the sprite being edited with a red outline and a red dot on their left (the rules are in `debugger-panel.css`). `getBreakpoints(vm)` returns the marks of one VM. A mark lives in the editing session and is never written to the project; a project load clears it.
+`attachBreakpointMenu({vm, getBlockly, getLocale})` adds "Add Breakpoint to This Block" and "Remove Breakpoint from This Block" to the context menu of a command block in the code area (with `_twPlusMenuRole: 'breakpoint'`, added before the GUI's add-ons order the menu), and marks the blocks of the sprite being edited with a red outline and a red dot on their left (the rules are in `debugger-panel.css`). `getBreakpoints(vm)` returns the marks of one VM. A mark lives in the editing session and is never written to the project; a project load clears it.
 
 The project stops right before a marked block runs, through the debugger add-on's own pause, so the add-on's Threads tab, Step and Continue work as they do for its breakpoint block. Without the add-on the menu item is not offered.
 

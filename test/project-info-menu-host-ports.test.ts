@@ -97,7 +97,10 @@ for (const locale of ['en', 'ja'] as const) {
         click(summary);
         const courses = Array.from(nav.querySelectorAll('a')).find(link => link.href === coursesUrl);
         assert.ok(courses);
-        assert.equal(courses.textContent, locale === 'ja' ? 'プラとモコの講座' : 'Pura & Moko Courses');
+        assert.equal(courses.textContent, locale === 'ja' ? 'TurboWarp Plus Editorチュートリアル' : 'TurboWarp Plus Editor tutorial');
+        // The tutorial follows the About entry.
+        const links = Array.from(nav.querySelectorAll('.tw-info-menu__entry'));
+        assert.equal(links[links.indexOf(courses) - 1].textContent.includes(locale === 'ja' ? 'について' : 'About '), true);
         assert.equal(courses.target, '_blank');
         assert.equal(courses.rel, 'noopener noreferrer');
         courses.addEventListener('click', event => event.preventDefault(), {once: true});
