@@ -214,7 +214,7 @@ test('a command block gets a menu item, and a marked block is outlined', async (
     await settle();
 
     ScratchBlocks.ContextMenu.show({}, [], false);
-    assert.equal(shown[0].at(-1).text, 'ブレークポイントを設定');
+    assert.equal(shown[0].at(-1).text, 'このブロックにブレークポイントを設定');
     assert.equal((shown[0].at(-1) as {twPlusMenuIcon?: string}).twPlusMenuIcon, 'debug');
     shown[0].at(-1).callback();
     assert.equal(getBreakpoints(vm).has(target.blocks, 'b'), true);
@@ -223,7 +223,7 @@ test('a command block gets a menu item, and a marked block is outlined', async (
     assert.equal(element('b').querySelectorAll('.' + breakpointDotClass).length, 1);
 
     ScratchBlocks.ContextMenu.show({}, [], false);
-    assert.equal(shown[1].at(-1).text, 'ブレークポイントを外す');
+    assert.equal(shown[1].at(-1).text, 'このブロックのブレークポイントを外す');
 
     workspace.currentGesture_.targetBlock_ = hat;
     ScratchBlocks.ContextMenu.show({}, [], false);
@@ -231,5 +231,61 @@ test('a command block gets a menu item, and a marked block is outlined', async (
 
     attached.dispose();
     assert.equal(ScratchBlocks.ContextMenu.show, original);
+    getBreakpoints(vm).clear();
+});
+
+test('with BlockSvg, the item joins the menu while the block opens it, before the GUI orders it', async () => {
+    const {vm, target, installPause} = createVm();
+    installPause();
+    const {window} = new JSDOM('<svg><g id="b"></g><g id="c"></g></svg>');
+    const svg = window.document.querySelector('svg');
+    const element = (id: string) => window.document.getElementById(id);
+    const makeBlock = (id: string, command = true) => ({
+        id, workspace: null, previousConnection: command ? {} : null, isShadow: () => false, getSvgRoot: () => element(id)
+    });
+    const block = makeBlock('b');
+    const hat = makeBlock('c', false);
+    const shown: {text: string; callback(): void}[][] = [];
+    const workspace = {
+        currentGesture_: {targetBlock_: block as unknown, flyout_: null},
+        getBlockById: (id: string) => ({b: block, c: hat})[id],
+        getParentSvg: () => svg
+    };
+    block.workspace = workspace;
+    hat.workspace = workspace;
+    const ScratchBlocks = {
+        getMainWorkspace: () => workspace,
+        ContextMenu: {show: (_event: unknown, items: {text: string; callback(): void}[]) => {
+            shown.push(items);
+        }},
+        BlockSvg: {prototype: {showContextMenu_ (this: unknown) {
+            ScratchBlocks.ContextMenu.show({}, [], false);
+        }}}
+    };
+    const opening = ScratchBlocks.BlockSvg.prototype.showContextMenu_;
+    const original = ScratchBlocks.ContextMenu.show;
+    const attached = attachBreakpointMenu({vm, getBlockly: async () => ScratchBlocks, getLocale: () => 'ja'});
+    await settle();
+
+    ScratchBlocks.BlockSvg.prototype.showContextMenu_.call(block);
+    assert.equal(shown[0].at(-1).text, 'このブロックにブレークポイントを設定');
+    assert.equal((shown[0].at(-1) as {twPlusMenuIcon?: string}).twPlusMenuIcon, 'debug');
+    assert.equal((shown[0].at(-1) as {_twPlusMenuRole?: string})._twPlusMenuRole, 'breakpoint');
+    assert.equal(ScratchBlocks.ContextMenu.show, original, 'the menu is left as it was after the block opened it');
+    shown[0].at(-1).callback();
+    assert.equal(getBreakpoints(vm).has(target.blocks, 'b'), true);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.equal(element('b').classList.contains(breakpointClass), true);
+    assert.equal(element('b').querySelectorAll('.' + breakpointDotClass).length, 1);
+
+    ScratchBlocks.BlockSvg.prototype.showContextMenu_.call(block);
+    assert.equal(shown[1].at(-1).text, 'このブロックのブレークポイントを外す');
+
+    workspace.currentGesture_.targetBlock_ = hat;
+    ScratchBlocks.BlockSvg.prototype.showContextMenu_.call(block);
+    assert.equal(shown[2].length, 0, 'a hat block gets no item');
+
+    attached.dispose();
+    assert.equal(ScratchBlocks.BlockSvg.prototype.showContextMenu_, opening);
     getBreakpoints(vm).clear();
 });
