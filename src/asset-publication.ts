@@ -89,12 +89,13 @@ export function renderAssetPublicationForm(document: Document, source: AssetPubl
         prepared?.dispose();prepared = undefined;draft = undefined;receipt = undefined;ready = false;
         preview.hidden = true;status.textContent = '';error.textContent = '';refresh();
     });reset.dataset.assetReset = '';
-    const dismiss = button(text('閉じる', 'Close'), close);
     const stop = button(text('中止', 'Stop'), () => {
         if (busy) {operation?.abort();prepared?.dispose();}
     });
+    // The × in the dialog's header closes it. The action row has the secondary steps, Stop while a step runs,
+    // and the next step of the publication last; only one of plan, publish and apply shows at a time.
     form.append(outcome, status, error, dialogActions(document,
-        plan, publish, verify, reset, dialogAction(dismiss, 'close'), dialogAction(stop, 'cancel'),
+        reset, verify, dialogAction(stop, 'cancel'), dialogAction(plan, 'confirm'), dialogAction(publish, 'confirm'),
         dialogAction(apply, 'confirm')));
 
     function refresh() {
@@ -105,8 +106,9 @@ export function renderAssetPublicationForm(document: Document, source: AssetPubl
         verify.hidden = !receipt;verify.disabled = busy;
         apply.hidden = !receipt;apply.disabled = busy || !ready;
         reset.hidden = !draft;reset.disabled = busy;
-        dismiss.hidden = busy;
-        if (!busy && document.activeElement === stop) dismiss.focus();
+        if (!busy && document.activeElement === stop) {
+            [plan, publish, apply, verify, reset].find(control => !control.hidden && !control.disabled)?.focus();
+        }
         stop.hidden = !busy;
     }
     function explain(failure: unknown): string {

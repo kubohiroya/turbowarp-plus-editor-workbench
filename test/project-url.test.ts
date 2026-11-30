@@ -7,7 +7,12 @@ import {openProjectURL, projectFileURL, projectURLFilename} from '../dist/projec
 function fixture(t, overrides: Record<string, unknown> = {}, locale = 'ja') {
     const dom = new JSDOM('<button id="trigger">Open</button>', {url: 'https://editor.test'});
     dom.window.HTMLDialogElement.prototype.showModal = function () {this.open = true;};
-    dom.window.HTMLDialogElement.prototype.close = function () {this.open = false;};
+    // Like a browser, closing a dialog fires its close event, which the shared confirmation waits for.
+    dom.window.HTMLDialogElement.prototype.close = function () {
+        if (!this.open) return;
+        this.open = false;
+        this.dispatchEvent(new dom.window.Event('close'));
+    };
     const document = dom.window.document;
     const trigger = document.querySelector<HTMLButtonElement>('#trigger')!;
     trigger.focus();
@@ -22,7 +27,7 @@ function fixture(t, overrides: Record<string, unknown> = {}, locale = 'ja') {
     const form = dialog.querySelector<HTMLFormElement>('form')!;
     const input = dialog.querySelector<HTMLInputElement>('input')!;
     const error = dialog.querySelector<HTMLElement>('[role=alert]')!;
-    const cancel = dialog.querySelector<HTMLButtonElement>('button[type=button]')!;
+    const cancel = dialog.querySelector<HTMLButtonElement>('.tw-plus-dialog-actions [data-dialog-action="cancel"]')!;
     const submit = (value = 'https://samples.test/story.sb3') => {
         input.value = value;
         form.dispatchEvent(new dom.window.Event('submit', {bubbles: true, cancelable: true}));
@@ -107,13 +112,28 @@ test('checks dirty state after download and declining replacement preserves the 
     let dirty = false;
     let finishDownload;
     const f = fixture(t, {isDirty: () => dirty, fetch: async () => new Promise(resolve => {finishDownload = resolve;})});
-    let asked = false;
-    f.dom.window.confirm = () => {asked = true; return false;};
+    f.dom.window.confirm = () => assert.fail('window.confirm is not used');
     f.submit(); dirty = true;
     finishDownload(new Response('project bytes')); await setImmediate();
-    assert.equal(asked, true);
+    // The question opens in the shared frame over the URL dialog.
+    const question = [...f.dom.window.document.querySelectorAll('dialog')].find(dialog => dialog !== f.dialog)!;
+    assert.match(question.textContent!, /未保存の変更/);
+    question.querySelector<HTMLButtonElement>('[data-dialog-action="cancel"]')!.click();
+    await setImmediate();
+    assert.equal(question.isConnected, false);
     assert.deepEqual(f.calls, []);
     assert.equal(f.form.hasAttribute('aria-busy'), false);
+});
+
+test('the × in the header cancels like the Cancel button', async t => {
+    const f = fixture(t, {fetch: assert.fail}, 'en');
+    const close = f.dialog.querySelector<HTMLButtonElement>('.tw-plus-dialog__close')!;
+    assert.equal(close.getAttribute('aria-label'), 'Close');
+    assert.equal(close.textContent, '');
+    close.click();
+    assert.equal(await f.done, 'cancelled');
+    assert.equal(f.dialog.isConnected, false);
+    assert.equal(f.document.activeElement, f.trigger);
 });
 
 test('a failed SB3 load keeps the save target and permits another attempt; loading cannot be dismissed', async t => {

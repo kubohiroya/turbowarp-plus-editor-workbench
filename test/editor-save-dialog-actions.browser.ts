@@ -24,7 +24,7 @@ test('Save a Copy of the Project keeps the labelled dialog actions at the right 
     await page.route('http://save-dialog.test/**', route => route.fulfill({contentType: 'text/html',
         body: '<!doctype html><html lang="en"><body></body></html>'}));
     await page.goto('http://save-dialog.test/');
-    for (const url of [new URL('../src/project-dialog.css', import.meta.url),
+    for (const url of [new URL('../src/project-file-menu.css', import.meta.url),
         import.meta.resolve('@kubohiroya/turbowarp-plus-editor-windows/styles.css')]) {
         await page.addStyleTag({content: await readFile(new URL(url), 'utf8')});
     }
@@ -32,7 +32,7 @@ test('Save a Copy of the Project keeps the labelled dialog actions at the right 
     await page.evaluate(() => {
         const w = window as any;
         const {createProjectDialogService, renderSaveAsForm, projectFileDialogTitle} = w.saveDialog;
-        const {createProjectDialogs} = createProjectDialogService({styles: {dialog: 'dialog'}, snackbarStyles: {}});
+        const {createProjectDialogs} = createProjectDialogService({snackbarStyles: {}});
         const dialogs = createProjectDialogs(document, {subscribe() {return () => {};}});
         w.saveRequests = [];
         w.openSaveDialog = () => dialogs.showView(projectFileDialogTitle('save-as', 'en'), 'en', (document: Document, close: () => void) =>
@@ -43,6 +43,11 @@ test('Save a Copy of the Project keeps the labelled dialog actions at the right 
         w.openSaveDialog();
     });
     const dialog = page.getByRole('dialog', {name: 'Save a Copy of the Project', exact: true});
+    // The shared frame: the title in the header bar with a round × that shows no text.
+    const close = dialog.getByRole('button', {name: 'Close', exact: true});
+    await expect(close).toHaveClass('tw-plus-dialog__close');
+    await expect(close).toHaveText('');
+    await expect(dialog.locator('[data-dialog-action=close]')).toHaveCount(0);
     const cancel = dialog.getByRole('button', {name: 'Cancel', exact: true});
     const save = dialog.getByRole('button', {name: 'Save', exact: true});
     const actions = dialog.locator('.tw-plus-dialog-actions');
@@ -61,6 +66,9 @@ test('Save a Copy of the Project keeps the labelled dialog actions at the right 
     await cancel.click();
     await expect(dialog).toHaveCount(0);
     assert.deepEqual(await page.evaluate(() => (window as any).saveRequests), []);
+    await page.evaluate(() => (window as any).openSaveDialog());
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
     await page.evaluate(() => (window as any).openSaveDialog());
     await save.click();
     await expect(dialog).toHaveCount(0);

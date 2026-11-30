@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {showNotice} from './project-notice.js';
+import {createWorkbenchDialog, dialogButton, dialogTexts} from './workbench-dialog.js';
 import type {ProjectFileStorage} from './project-file-dialogs.js';
 import {canReturnToPreviousPage, closeProjectLoadFailure, projectStartURL as startURL,
     showProjectLoadFailure} from './project-load-failure.js';
@@ -138,18 +139,33 @@ function createService(host: object, ports: TabPorts) {
                     remote: ['Git のリモートリポジトリを選ぶ', 'Choose a Git remote repository'],
                     catalog: ['プロジェクト一覧を開く', 'Show projects']
                 };
-                prompt = ports.document.createElement('dialog');
-                prompt.setAttribute('data-project-tools', '');
+                // The picker needs a fresh click in this tab, so the tab asks for one.
+                const locale = ports.locale();
+                const frame = createWorkbenchDialog(ports.document, locale, {
+                    title: ja ? '別の作品を開く' : 'Open Another Project', size: 'small', onRequestClose: () => dismiss()});
+                const dialog = frame.dialog;
+                prompt = dialog;
+                dialog.setAttribute('data-project-tools', '');
+                const dismiss = () => {
+                    frame.close();
+                    dialog.remove();
+                    if (prompt === dialog) prompt = undefined;
+                };
                 const text = ports.document.createElement('p');
+                text.className = 'tw-plus-dialog__message';
                 text.textContent = ja ? '元のタブを残して、このタブで別の作品を開きます。' :
                     'Your original tab stays open. Open another project in this tab.';
-                const button = ports.document.createElement('button'); button.type = 'button';
-                button.textContent = names[request.command][ja ? 0 : 1];
+                const cancelButton = dialogButton(ports.document, dialogTexts(locale).cancel, 'cancel');
+                cancelButton.addEventListener('click', dismiss);
+                const button = dialogButton(ports.document, names[request.command][ja ? 0 : 1], 'confirm');
                 button.addEventListener('click', () => {
-                    prompt?.remove(); prompt = undefined;
+                    dismiss();
                     try {Promise.resolve(command()).catch(report);} catch (error) {report(error);}
                 });
-                prompt.append(text, button); ports.document.body.append(prompt); prompt.showModal();
+                frame.body.append(text);
+                frame.actions(cancelButton, button);
+                frame.showModal();
+                button.focus();
             }
         } catch (error) {
             if (ports.isCancelled(error)) cancel();
@@ -223,25 +239,31 @@ function createService(host: object, ports: TabPorts) {
         }, 1000);
         if (!child) {
             cleanup();
-            const ja = ports.locale().startsWith('ja');
-            const retry = ports.document.createElement('dialog');
+            const locale = ports.locale();
+            const ja = locale.startsWith('ja');
+            // The browser blocked the pop-up; a click in this dialog is the user activation it needs.
+            const frame = createWorkbenchDialog(ports.document, locale, {
+                title: ja ? '新しいタブで開く' : 'Open in a New Tab', size: 'small', onRequestClose: () => abandon()});
+            const retry = frame.dialog;
             retry.setAttribute('data-project-tools', '');
             const text = ports.document.createElement('p');
+            text.className = 'tw-plus-dialog__message';
             text.textContent = ja ? '新しいタブを開くには、下のボタンを押してください。元の作品はそのまま残ります。' :
                 'Use the button below to open a new tab. Your original project stays open.';
             const dismiss = () => {retry.remove(); receipt?.cleanups.delete(dismiss);};
             const abandon = () => {dismiss(); receipt?.settle(false);};
-            const button = ports.document.createElement('button'); button.type = 'button';
-            button.textContent = ja ? '新しいタブで開く' : 'Open in a new tab';
+            const button = dialogButton(ports.document, ja ? '新しいタブで開く' : 'Open in a new tab', 'confirm');
             button.addEventListener('click', () => {
                 dismiss();
                 try {launch(request, receipt);} catch (error) {receipt?.settle(false); report(error);}
             });
-            const close = ports.document.createElement('button'); close.type = 'button';
-            close.textContent = ja ? 'キャンセル' : 'Cancel'; close.addEventListener('click', abandon);
-            if (receipt) retry.addEventListener('cancel', event => {event.preventDefault(); abandon();});
-            retry.append(text, button, close); ports.document.body.append(retry); receipt?.cleanups.add(dismiss);
-            retry.showModal();
+            const close = dialogButton(ports.document, dialogTexts(locale).cancel, 'cancel');
+            close.addEventListener('click', abandon);
+            frame.body.append(text);
+            frame.actions(close, button);
+            receipt?.cleanups.add(dismiss);
+            frame.showModal();
+            button.focus();
         }
     };
 

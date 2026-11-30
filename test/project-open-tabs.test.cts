@@ -118,11 +118,19 @@ test('a blocked popup offers an explicit retry or cancel and never falls back to
         subscribe:()=>()=>{},isCancelled:()=>false});
     t.after(()=>{dispose();dom.window.close();});
     assert.equal(openProjectInNewTab(vm,{kind:'file',file:new File(['new'],'new.sb3')}),true);
-    const buttons=[...dom.window.document.querySelectorAll('dialog button')];
-    assert.deepEqual(buttons.map(button=>button.textContent),['新しいタブで開く','キャンセル']);
-    buttons[1].click();
+    const dialog=dom.window.document.querySelector('dialog');
+    assert.equal(dialog.querySelector('.tw-plus-dialog__title').textContent,'新しいタブで開く');
+    assert.equal(dialog.querySelector('.tw-plus-dialog__close').getAttribute('aria-label'),'閉じる');
+    const buttons=[...dialog.querySelectorAll('.tw-plus-dialog-actions button')];
+    assert.deepEqual(buttons.map(button=>[button.textContent,button.dataset.dialogAction]),
+        [['キャンセル','cancel'],['新しいタブで開く','confirm']]);
+    buttons[0].click();
     assert.equal(dom.window.document.querySelector('dialog'),null);
     assert.equal(dom.window.location.href,'https://editor.test/editor.html');
+    // The × does what Cancel does.
+    assert.equal(openProjectInNewTab(vm,{kind:'file',file:new File(['new'],'new.sb3')}),true);
+    dom.window.document.querySelector('dialog .tw-plus-dialog__close').click();
+    assert.equal(dom.window.document.querySelector('dialog'),null);
 });
 
 test('direct startup does not invent a preceding history entry and cancellation keeps its main result', async t => {

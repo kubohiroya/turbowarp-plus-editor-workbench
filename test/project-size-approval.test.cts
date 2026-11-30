@@ -19,7 +19,7 @@ test('the size question names the size, defaults to not opening, and answers no 
         const dialog = document.querySelector('dialog[data-project-size-approval]');
         assert.match(dialog.textContent, /約 100 MiB/);
         assert.match(dialog.textContent, /64 MiB/);
-        const [no] = dialog.querySelectorAll('button');
+        const [no] = dialog.querySelectorAll('.tw-plus-dialog-actions button');
         assert.equal(document.activeElement, no);
         no.click();
         assert.equal(await declined, false);
@@ -27,7 +27,7 @@ test('the size question names the size, defaults to not opening, and answers no 
 
         const agreed = confirmLargeProject(document, 'en', question);
         assert.match(document.querySelector('dialog').textContent, /about 100 MiB/);
-        document.querySelectorAll('button')[1].click();
+        document.querySelectorAll('.tw-plus-dialog-actions button')[1].click();
         assert.equal(await agreed, true);
 
         const controller = new AbortController();

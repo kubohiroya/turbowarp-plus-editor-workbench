@@ -1,4 +1,5 @@
-import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
+// SPDX-License-Identifier: MPL-2.0
+import {createWorkbenchDialog, dialogButton} from './workbench-dialog.js';
 /**
  * Ask before sending an SB3-provided URL any request, including for non-cacheable data.
  *
@@ -8,7 +9,7 @@ import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-win
  */
 
 export interface ProjectPayloadApprovalOptions {
-    /** The class of the Editor's themed dialog frame. */
+    /** @deprecated Ignored: the question opens in the shared dialog frame, which a host must not restyle. */
     className?: string;
     signal?: AbortSignal;
 }
@@ -17,19 +18,18 @@ export interface ProjectPayloadApprovalOptions {
  * @returns `true` to load and allow caching, `false` to load without caching, `undefined` to cancel.
  */
 export function approveProjectPayloads(document: Document | undefined, locale: string | undefined,
-    urls: readonly string[], cacheable: boolean, {className, signal}: ProjectPayloadApprovalOptions = {}):
+    urls: readonly string[], cacheable: boolean, {signal}: ProjectPayloadApprovalOptions = {}):
     Promise<boolean | undefined> {
     if (!document?.body || signal?.aborted) return Promise.resolve(undefined);
     const ja = (locale || document.documentElement.lang || '').startsWith('ja');
     return new Promise(resolve => {
-        const dialog = document.createElement('dialog');
-        const title = document.createElement('h2');
-        title.textContent = ja ? '作品のデータを取得する' : 'Load Project Data';
-        dialog.setAttribute('aria-label', title.textContent);
+        const frame = createWorkbenchDialog(document, locale || document.documentElement.lang, {
+            title: ja ? '作品のデータを取得する' : 'Load Project Data', onRequestClose: () => cancel()});
+        const {dialog} = frame;
         dialog.setAttribute('data-project-tools', '');
-        if (className) dialog.className = className;
-        dialog.style.overflowWrap = 'anywhere';
+        dialog.setAttribute('data-project-payload-approval', '');
         const list = document.createElement('ul');
+        list.className = 'tw-workbench-dialog__urls';
         for (const url of urls) {
             const row = document.createElement('li');
             row.textContent = url;
@@ -41,21 +41,20 @@ export function approveProjectPayloads(document: Document | undefined, locale: s
             resolve(answer);
         };
         const cancel = () => finish(undefined);
-        const button = (label: string, answer: boolean | undefined) => {
-            const node = document.createElement('button');
-            node.type = 'button';
-            node.textContent = label;
+        const button = (label: string, answer: boolean | undefined, action: 'cancel' | 'confirm' | undefined) => {
+            const node = dialogButton(document, label, action);
             node.addEventListener('click', () => finish(answer));
             return node;
         };
-        dialog.addEventListener('cancel', event => { event.preventDefault(); cancel(); });
         signal?.addEventListener('abort', cancel, {once: true});
         const openLabel = cacheable ? (ja ? 'キャッシュせずに開く' : 'Open without caching') : (ja ? '開く' : 'Open');
-        const actions = dialogActions(document, dialogAction(button(ja ? 'キャンセル' : 'Cancel', undefined), 'cancel'),
-            dialogAction(button(openLabel, false), 'confirm'));
-        if (cacheable) actions.append(dialogAction(button(ja ? 'キャッシュを許可して開く' : 'Allow caching and open', true), 'confirm'));
-        dialog.append(title, list, actions);
-        document.body.append(dialog);
-        dialog.showModal();
+        const cancelButton = button(ja ? 'キャンセル' : 'Cancel', undefined, 'cancel');
+        // With caching on offer, opening without it is the second choice and allowing it the main one.
+        frame.body.append(list);
+        frame.actions(cancelButton, ...cacheable ? [button(openLabel, false, undefined),
+            button(ja ? 'キャッシュを許可して開く' : 'Allow caching and open', true, 'confirm')] :
+            [button(openLabel, false, 'confirm')]);
+        frame.showModal();
+        cancelButton.focus();
     });
 }

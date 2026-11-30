@@ -880,40 +880,6 @@ details.layout-menu button {
     line-height: 1.4;
 }
 
-.ai-agent-dialog-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-    display: grid;
-    place-items: center;
-    padding: 1rem;
-    background: rgb(0 0 0 / 40%);
-}
-
-.ai-agent-dialog {
-    box-sizing: border-box;
-    inline-size: min(36rem, 100%);
-    max-block-size: calc(100vh - 2rem);
-    overflow: auto;
-    padding: 1rem 1.25rem;
-    border: 1px solid var(--ui-black-transparent);
-    border-radius: 0.5rem;
-    background: var(--ui-white, #fff);
-    color: var(--text-primary);
-    box-shadow: 0 0.25rem 1.5rem var(--ui-black-transparent);
-    font-size: 0.875rem;
-}
-
-.ai-agent-dialog h2 {
-    margin: 0 0 0.25rem;
-    font-size: 1.125rem;
-}
-
-.ai-agent-dialog > p {
-    margin: 0 0 0.75rem;
-    line-height: 1.5;
-}
-
 .ai-agent-dialog-section {
     margin: 0 0 0.75rem;
     padding: 0.5rem 0.75rem 0.75rem;
@@ -990,12 +956,6 @@ details.layout-menu button {
     opacity: 0.8;
 }
 
-.ai-agent-dialog-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-}
-
 .ai-agent-dialog-button {
     padding: 0.375rem 0.75rem;
     border: 1px solid var(--ui-black-transparent);
@@ -1008,12 +968,6 @@ details.layout-menu button {
 
 .ai-agent-dialog-row > .ai-agent-dialog-button {
     align-self: center;
-}
-
-.ai-agent-dialog-primary {
-    border-color: var(--looks-secondary, #855cd6);
-    background: var(--looks-secondary, #855cd6);
-    color: #fff;
 }
 
 .drawer-host-view {
@@ -1243,23 +1197,6 @@ details.layout-menu button {
 :global([data-fixed-project-tab] .dv-default-tab-action),
 :global([data-fixed-project-tab] img.tw-plus-sprite-tab-icon[hidden]) {
     display: none;
-}
-
-.sprite-tabs :global(.tw-plus-sprite-rename) {
-    border: 1px solid var(--ui-black-transparent);
-    border-radius: 0.5rem;
-    background: var(--ui-white);
-    color: var(--text-primary);
-}
-
-.sprite-tabs :global(.tw-plus-sprite-rename) form {
-    display: grid;
-    gap: 0.75rem;
-}
-
-.sprite-tabs :global(.tw-plus-sprite-rename) form > div {
-    display: flex;
-    gap: 0.5rem;
 }
 
 .sprite-tabs :global(.tw-plus-sprite-tab-editor) {

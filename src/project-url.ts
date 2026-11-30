@@ -2,6 +2,7 @@
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
 import type {ProjectFileStorage} from './project-file-dialogs.js';
 import {closeProjectLoadFailure} from './project-load-failure.js';
+import {askConfirmation, createWorkbenchDialog} from './workbench-dialog.js';
 
 export interface ProjectURLPorts {
     vm: {quit(): void; loadProject(input: ArrayBuffer): Promise<unknown>; renderer?: {draw(): void}};
@@ -35,13 +36,11 @@ export function openProjectURL(document: Document, locale: string, ports: Projec
     const view = document.defaultView!;
     const returnFocus = document.activeElement as HTMLElement | null;
     return new Promise(resolve => {
-        const dialog = document.createElement('dialog');
-        dialog.className = 'tw-project-file-dialog';
+        const frame = createWorkbenchDialog(document, locale, {title: label('SB3ファイルのURLを開く', 'Open SB3 File URL'),
+            onRequestClose: () => dismiss()});
+        const {dialog} = frame;
         dialog.setAttribute('data-project-tools', '');
         dialog.setAttribute('data-project-url-dialog', '');
-        const heading = document.createElement('h2');
-        heading.textContent = label('SB3ファイルのURLを開く', 'Open SB3 File URL');
-        dialog.setAttribute('aria-label', heading.textContent);
         const form = document.createElement('form');
         form.noValidate = true;
         const field = document.createElement('label');
@@ -72,7 +71,6 @@ export function openProjectURL(document: Document, locale: string, ports: Projec
         };
         const dismiss = () => {if (phase !== 'loading') finish('cancelled');};
         cancel.addEventListener('click', dismiss);
-        dialog.addEventListener('cancel', event => {event.preventDefault(); dismiss();});
         form.addEventListener('submit', async event => {
             event.preventDefault();
             if (phase !== 'idle') return;
@@ -97,8 +95,13 @@ export function openProjectURL(document: Document, locale: string, ports: Projec
                 const bytes = await response.arrayBuffer();
                 if (controller.signal.aborted) return;
                 // The project may have been edited while its replacement was downloading.
-                if (ports.isDirty() && !view.confirm(label('現在の作品に未保存の変更があります。選んだ作品を開きますか？',
-                    'The current project has unsaved changes. Open the selected project?'))) return;
+                if (ports.isDirty() && !await askConfirmation(document, locale, {
+                    title: label('SB3ファイルのURLを開く', 'Open SB3 File URL'),
+                    message: label('現在の作品に未保存の変更があります。選んだ作品を開きますか？',
+                        'The current project has unsaved changes. Open the selected project?'),
+                    confirmLabel: label('開く', 'Open')
+                })) return;
+                if (controller.signal.aborted) return;
                 phase = 'loading'; cancel.disabled = true;
                 status.textContent = label('作品を読み込んでいます…', 'Loading the project…');
                 // The loader's extension review is not a native modal. Release the top layer
@@ -131,9 +134,8 @@ export function openProjectURL(document: Document, locale: string, ports: Projec
             }
         });
         form.append(field, status, error, dialogActions(document, dialogAction(cancel, 'cancel'), dialogAction(open, 'confirm')));
-        dialog.append(heading, form); document.body.append(dialog);
-        if (typeof dialog.showModal === 'function') dialog.showModal();
-        else dialog.setAttribute('open', '');
+        frame.body.append(form);
+        frame.showModal();
         input.focus();
     });
 }

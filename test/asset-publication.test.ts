@@ -120,19 +120,16 @@ test('an uncertain push retains its receipt and can be verified without resendin
 
 test('Stop invalidates an outstanding upload without changing the project', async t => {
     const f = fixture(t);f.open();await f.review();
-    const dismiss = f.document.querySelector<HTMLButtonElement>('[data-dialog-action=close]')!;
-    assert.equal(dismiss.textContent, '×');
-    assert.equal(dismiss.getAttribute('aria-label'), 'Close');
+    // The form has no close button of its own; the dialog's header × closes it.
+    assert.equal(f.document.querySelector('[data-dialog-action=close]'), null);
     let finish!: () => void;f.beforePublish = () => new Promise(resolve => {finish = resolve;});
     f.button('publish').click();await settle(() => !!finish);
     const stop = f.document.querySelector<HTMLButtonElement>('[data-dialog-action=cancel]')!;
-    assert.equal(dismiss.hidden, true);
     assert.equal(stop.textContent, 'Stop');
     assert.equal(stop.hidden, false);
     stop.focus();stop.click();finish();await settle(() => !f.button('prepare').disabled);
-    assert.equal(dismiss.hidden, false);
     assert.equal(stop.hidden, true);
-    assert.equal(f.document.activeElement, dismiss);
+    assert.equal(f.document.activeElement, f.button('prepare'), 'focus moves to the next step');
     assert.match(f.document.querySelector('[role="status"]')!.textContent!, /Stopped/);
     assert.equal(f.published.size, 0);assert.equal(f.changed, 0);assert.equal(f.reads.length, 0);
     assert.equal(f.button('apply').hidden, true);

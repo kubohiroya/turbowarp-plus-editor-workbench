@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
+import {askConfirmation, createWorkbenchDialog} from './workbench-dialog.js';
 import {renameCatalogProject, sortCatalog} from './project-catalog.js';
 import type {CatalogHost, CatalogProject, CatalogSort} from './project-catalog.js';
 
@@ -7,15 +8,13 @@ import type {CatalogHost, CatalogProject, CatalogSort} from './project-catalog.j
 export function openProjectCatalog(document: Document, host: CatalogHost, locale = 'en'): () => void {
     const ja = locale.startsWith('ja');
     const label = (jp: string, en: string) => ja ? jp : en;
-    const view = document.defaultView!;
     const returnFocus = document.activeElement as HTMLElement | null;
-    const dialog = document.createElement('dialog');
-    dialog.className = 'tw-project-catalog';
+    // × and Esc close the list unless an operation is running.
+    const frame = createWorkbenchDialog(document, locale, {title: label('プロジェクト一覧', 'Projects'), size: 'large',
+        className: 'tw-project-catalog', onRequestClose: () => {if (!busy) {frame.close(); dispose();}}});
+    const {dialog} = frame;
     dialog.dataset.projectCatalog = '';
     dialog.dataset.projectTools = '';
-    dialog.setAttribute('aria-label', label('プロジェクト一覧', 'Projects'));
-    const heading = document.createElement('h2');
-    heading.textContent = label('プロジェクト一覧', 'Projects');
     const removalNote = document.createElement('p');
     removalNote.textContent = label('「一覧から除外」は参照だけを消し、保存データを残します。「保存データを削除」は保存先のファイルやフォルダを消します。',
         'Remove from List only forgets the reference and keeps the data. Delete Saved Data removes the saved file or folder.');
@@ -44,10 +43,6 @@ export function openProjectCatalog(document: Document, host: CatalogHost, locale
     const editor = document.createElement('form');
     editor.hidden = true;
     editor.className = 'tw-project-catalog__rename';
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.textContent = label('閉じる', 'Close');
-    close.dataset.catalogAction = 'close';
     let alive = true;
     let busy = false;
     let sort: CatalogSort = {by: 'lastOpenedAt', direction: 'desc'};
@@ -65,9 +60,7 @@ export function openProjectCatalog(document: Document, host: CatalogHost, locale
         dialog.remove();
         if (returnFocus?.isConnected) returnFocus.focus();
     };
-    close.addEventListener('click', () => {if (!busy) dialog.close();});
     dialog.addEventListener('close', dispose);
-    dialog.addEventListener('cancel', event => {if (busy) event.preventDefault();});
     const setBusy = (value: boolean) => {
         busy = value;
         dialog.setAttribute('aria-busy', String(value));
@@ -100,9 +93,9 @@ export function openProjectCatalog(document: Document, host: CatalogHost, locale
         if (action) element.addEventListener('click', action);
         return element;
     };
+    // Creating a project opens another dialog, so it sits in the body above the list.
     const header = document.createElement('div');
-    header.className = 'tw-project-catalog__header';
-    header.append(heading);
+    header.className = 'tw-project-catalog__header tw-workbench-dialog__links';
     if (host.createProject) header.append(button(label('新しいプロジェクトを作成…', 'Create New Project…'), 'create', () => {
         if (busy || !alive) return;
         dialog.close();
@@ -125,15 +118,15 @@ export function openProjectCatalog(document: Document, host: CatalogHost, locale
         const both = document.createElement('input'); both.type = 'checkbox'; both.name = 'both';
         both.disabled = !operations.renameProject || !operations.renameStorage;
         bothLabel.append(both, label('プロジェクト名と保存先の名前を揃える', 'Use this name for both project and storage'));
-        const save = document.createElement('button');
+        const save = dialogAction(document.createElement('button'), 'confirm');
         save.type = 'submit'; save.textContent = label('変更', 'Rename');
-        const cancel = button(label('キャンセル', 'Cancel'), 'cancel-rename', () => {editor.hidden = true;});
+        const cancel = dialogAction(button(label('キャンセル', 'Cancel'), 'cancel-rename', () => {editor.hidden = true;}), 'cancel');
         const targetNote = document.createElement('p');
         targetNote.textContent = target === 'title' ? label('作品を開いて作品情報を変更し、保存します。',
             'Opens the project, changes its project information, and saves it.') :
             label('保存先での名前を変更します。作品名はチェックした場合に変更します。',
                 'Renames the saved resource. The project title changes only when checked.');
-        editor.append(current, targetNote, nameLabel, bothLabel, save, cancel);
+        editor.append(current, targetNote, nameLabel, bothLabel, dialogActions(document, cancel, save));
         editor.onsubmit = event => {
             event.preventDefault();
             const value = input.value.trim();
@@ -179,7 +172,9 @@ export function openProjectCatalog(document: Document, host: CatalogHost, locale
                 button(label('保存データを削除…', 'Delete Saved Data…'), 'delete', actions.deleteData ? () => void run(async () => {
                     const text = label('次の保存データを削除します。元に戻せません。GitHub上のリポジトリは削除しません。',
                         'Delete the following saved data? This cannot be undone. The repository on GitHub is kept.');
-                    if (!view.confirm(`${text}\n\n${project.title}\n${place}: ${project.storageName}`)) return;
+                    if (!await askConfirmation(document, locale, {title: label('保存データを削除', 'Delete Saved Data'),
+                        message: `${text} ${project.title} (${place}: ${project.storageName})`,
+                        confirmLabel: label('削除', 'Delete'), destructive: true})) return;
                     // Keep the import tombstone so legacy workspace history cannot restore a deleted resource.
                     await actions.deleteData!(); await host.store.forget(project.id);
                 }) : undefined, actions.unavailable?.deleteData)
@@ -198,8 +193,9 @@ export function openProjectCatalog(document: Document, host: CatalogHost, locale
         const [by, direction] = order.value.split(':') as [CatalogSort['by'], CatalogSort['direction']];
         sort = await host.store.sort({by, direction});
     }));
-    dialog.append(header, removalNote, orderLabel, status, error, list, editor, dialogActions(document, dialogAction(close, 'close')));
-    document.body.append(dialog); dialog.showModal(); close.focus();
+    frame.body.append(header, removalNote, orderLabel, status, error, list, editor);
+    frame.showModal();
+    dialog.querySelector<HTMLButtonElement>('.tw-plus-dialog__close')?.focus();
     void run(async () => {
         await host.refresh(); sort = await host.store.sort(); order.value = `${sort.by}:${sort.direction}`;
     });

@@ -106,7 +106,12 @@ test('a cancelled project opens a main terminal screen with actions and no failu
     const main = f.document.querySelector('[data-testid="project-load-failure"]');
     assert.equal(main.getAttribute('role'), 'alertdialog');
     assert.equal(main.dataset.outcome, 'cancelled');
-    assert.equal(main.querySelector('h1').textContent, '作品を開けませんでした');
+    assert.equal(main.querySelector('.tw-plus-dialog__title').textContent, '作品を開けませんでした');
+    // A terminal result: the shared frame without a ×.
+    assert.equal(main.dataset.size, 'full');
+    assert.equal(main.querySelector('.tw-plus-dialog__close'), null);
+    assert.deepEqual([...main.querySelectorAll('.tw-plus-dialog-actions button:not([hidden])')].map(button => button.dataset.dialogAction),
+        [undefined, 'confirm']);
     assert.match(main.textContent, /読み込みを中止しました/);
     let reviews = 0;
     showProjectLoadFailure(f.document, {cancelled: true, onReview: () => {reviews++;}});

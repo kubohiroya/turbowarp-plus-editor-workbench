@@ -66,7 +66,7 @@ async function setup(t, locale = 'ja') {
     }, locale);
     await page.locator('#entry').click();
     await expect(page.locator('[data-project-id]')).toHaveCount(4);
-    await expect(page.locator('dialog')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('dialog[data-project-catalog]')).toHaveAttribute('aria-busy', 'false');
     const row = (name: string) => page.locator('[data-project-id]').filter({has: page.locator('strong', {hasText: name})});
     return {page, row};
 }
@@ -76,16 +76,19 @@ test('one catalog presents all four sources, keeps sorting, and forgets without 
     await page.locator('select[name=sort]').selectOption('title:asc');
     await expect(page.locator('[data-project-id] strong')).toHaveText(['Browser', 'File', 'Folder', 'Remote']);
     await page.emulateMedia({colorScheme: 'dark'});
-    assert.equal(await page.locator('dialog').evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    assert.equal(await page.locator('dialog[data-project-catalog]').evaluate(node => node.scrollWidth <= node.clientWidth), true);
     await expect(row('Remote').locator('[data-catalog-action=rename-storage]')).toBeDisabled();
     await expect(row('Remote').locator('small')).toContainText('Remote rename unavailable');
     await row('Browser').locator('[data-catalog-action=forget]').click();
     await expect(page.locator('[data-project-id]')).toHaveCount(3);
     assert.equal(await page.evaluate(() => (window as any).calls.length), 0);
+    // The only close control is the round × in the header bar of the shared frame; it shows no text.
     const dismiss = page.getByRole('button', {name: '閉じる', exact: true});
-    await expect(dismiss).toHaveText('×');
-    await expect(dismiss).toHaveCSS('border-top-width', '0px');
-    await expect(dismiss).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(dismiss).toHaveCount(1);
+    await expect(dismiss).toHaveClass('tw-plus-dialog__close');
+    await expect(dismiss).toHaveText('');
+    await expect(page.locator('[data-project-catalog] .tw-plus-dialog__header')).toContainText('プロジェクト一覧');
+    await expect(page.locator('[data-project-catalog] .tw-plus-dialog-actions')).toHaveCount(0);
     await dismiss.press('Enter');
     await expect(page.locator('#entry')).toBeFocused();
     await page.locator('#entry').click();
@@ -102,24 +105,33 @@ test('partial rename shows the successful title and actual storage name; cancell
     await page.locator('form button[type=submit]').click();
     await expect(page.getByRole('alert')).toContainText('Storage rename failed');
     await expect(row('Renamed')).toContainText('work.sb3');
+    // The rename row keeps Cancel on the left of the main action.
+    const [cancelBox, saveBox] = await Promise.all([page.locator('[data-catalog-action=cancel-rename]').boundingBox(),
+        page.locator('.tw-project-catalog__rename button[type=submit]').boundingBox()]);
+    assert.ok(cancelBox && saveBox && cancelBox.x < saveBox.x);
     await page.locator('[data-catalog-action=cancel-rename]').click();
     const before = await page.evaluate(async () => (await (window as any).store.list()).find(x => x.title === 'Renamed').lastOpenedAt);
     await page.evaluate(() => {(window as any).cancelOpen = true;});
     await row('Renamed').locator('[data-catalog-action=open]').click();
-    await expect(page.locator('dialog')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('dialog[data-project-catalog]')).toHaveAttribute('aria-busy', 'false');
     const after = await page.evaluate(async () => (await (window as any).store.list()).find(x => x.title === 'Renamed').lastOpenedAt);
     assert.equal(after, before);
-    await page.locator('[data-catalog-action=close]').click();
+    await page.locator('[data-project-catalog] .tw-plus-dialog__close').click();
 });
 
 test('deleting saved data requires confirmation and only removes the selected resource', async t => {
     const {page, row} = await setup(t);
-    page.once('dialog', dialog => dialog.dismiss());
+    // The question opens in the shared frame over the list, never as window.confirm.
+    page.on('dialog', dialog => assert.fail(`unexpected ${dialog.type()}`));
+    const question = page.locator('dialog.tw-plus-dialog:not([data-project-catalog])');
     await row('Browser').locator('[data-catalog-action=delete]').click();
-    await expect(page.locator('dialog')).toHaveAttribute('aria-busy', 'false');
+    await expect(question).toContainText('Browser');
+    await question.locator('[data-dialog-action=cancel]').click();
+    await expect(question).toHaveCount(0);
+    await expect(page.locator('dialog[data-project-catalog]')).toHaveAttribute('aria-busy', 'false');
     assert.deepEqual(await page.evaluate(() => (window as any).calls), []);
-    page.once('dialog', dialog => dialog.accept());
     await row('Browser').locator('[data-catalog-action=delete]').click();
+    await question.locator('[data-dialog-action=delete]').click();
     await expect(page.locator('[data-project-id]')).toHaveCount(3);
     const calls = await page.evaluate(() => (window as any).calls);
     assert.equal(calls.length, 1);

@@ -1,3 +1,4 @@
+import {createPlusDialog, dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {isJapanese} from './drawer-views.ts';
 import {desktopAgentSettings, type DesktopAiAgentsPort} from './desktop-ai-agents.ts';
 
@@ -155,6 +156,7 @@ const texts = {
     add: ['サービスを追加', 'Add a service'],
     remove: ['削除', 'Remove'],
     cancel: ['キャンセル', 'Cancel'],
+    close: ['閉じる', 'Close'],
     save: ['保存', 'Save'],
     nameEmpty: ['名前を入力してください。', 'Enter a name.'],
     urlEmpty: ['URL を入力してください。', 'Enter a URL.'],
@@ -303,47 +305,26 @@ export function openAgentSettingsDialog({document: doc = globalThis.document, lo
         make('legend', {}, text('custom')), customList, customEmpty, addButton);
 
     const status = make('p', {role: 'alert', class: styles.aiAgentDialogError, hidden: ''});
-    const cancel = make('button', {type: 'button', class: styles.aiAgentDialogButton}, text('cancel'));
-    const save = make('button', {type: 'submit', class: `${styles.aiAgentDialogButton ?? ''} ${styles.aiAgentDialogPrimary ?? ''}`.trim()},
-        text('save'));
+    const cancel = dialogAction(make('button', {type: 'button'}, text('cancel')) as HTMLButtonElement, 'cancel');
+    const save = dialogAction(make('button', {type: 'submit'}, text('save')) as HTMLButtonElement, 'confirm');
     const form = make('form', {novalidate: '', class: styles.aiAgentDialogForm}, presetGroup, customGroup,
         desktop && desktopAgentSettings(doc, desktop, locale, styles, onDesktopSave), status,
-        make('div', {class: styles.aiAgentDialogActions}, cancel, save));
-    const element = make('div', {
-        role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': `${prefix}-title`,
-        'aria-describedby': `${prefix}-description`, class: styles.aiAgentDialog
-    },
-    make('h2', {id: `${prefix}-title`}, text('title')),
-    make('p', {id: `${prefix}-description`}, text('description')),
-    form);
-    const backdrop = make('div', {class: styles.aiAgentDialogBackdrop}, element);
+        dialogActions(doc, cancel, save));
+    // The shared frame keeps focus inside the modal and makes Esc do what its × does.
+    const frame = createPlusDialog(doc, {title: text('title'), closeLabel: text('close'),
+        className: 'tw-workbench-dialog', onRequestClose: () => close()});
+    const element = frame.dialog;
+    element.setAttribute('aria-describedby', `${prefix}-description`);
+    frame.body.append(make('p', {id: `${prefix}-description`}, text('description')), form);
 
     const close = () => {
-        if (!backdrop.isConnected) return;
-        backdrop.remove();
+        if (!element.isConnected) return;
+        frame.close();
+        element.remove();
         if (openDialog?.element === element) openDialog = null;
         if (restore?.isConnected) restore.focus({preventScroll: true});
     };
     cancel.addEventListener('click', close);
-    element.addEventListener('keydown', event => {
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            close();
-            return;
-        }
-        if (event.key !== 'Tab') return;
-        const items = [...element.querySelectorAll<HTMLElement>(focusable)].filter(item => !item.matches(':disabled'));
-        const first = items[0];
-        const last = items[items.length - 1];
-        if (event.shiftKey && doc.activeElement === first) {
-            event.preventDefault();
-            last.focus();
-        } else if (!event.shiftKey && doc.activeElement === last) {
-            event.preventDefault();
-            first.focus();
-        }
-    });
     form.addEventListener('submit', event => {
         event.preventDefault();
         status.hidden = true;
@@ -379,7 +360,7 @@ export function openAgentSettingsDialog({document: doc = globalThis.document, lo
         onSave?.(saved);
     });
 
-    doc.body.append(backdrop);
+    frame.showModal();
     rows[0]?.enabled.focus();
     openDialog = {element, close};
     return openDialog;

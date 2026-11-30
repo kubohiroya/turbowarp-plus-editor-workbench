@@ -1,6 +1,7 @@
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
 import type {CreationInteraction, GitHubCreationAccount, GitHubRepositoryDraft, RepositoryCreationControls,
     RepositoryCreationProgress, RepositoryReceipt} from '@kubohiroya/turbowarp-plus-editor-git/project-repository-creation';
+import {createWorkbenchDialog} from './workbench-dialog.js';
 import {checkSaveNameInput, isValidSaveName, saveNameTexts, suggestSaveName} from './save-name.js';
 import type {ProjectSb3Format} from './project-tools/format.js';
 
@@ -386,15 +387,18 @@ export function renderSaveAsForm(document: Document, locale: string, storage: Pr
     const recoverAccess = document.createElement('button');
     recoverAccess.type = 'button';
     recoverAccess.textContent = label('ローカルフォルダへのアクセスを許可…', 'Grant Local Folder Access…');
-    const actions = dialogActions(document, back, recoverAccess, dialogAction(cancel, 'cancel'),
-        dialogAction(submit, 'confirm'));
-    form.append(fields, pending, review, device, status, actions);
+    const actions = dialogActions(document, back, dialogAction(cancel, 'cancel'), dialogAction(submit, 'confirm'));
+    // Buttons that lead elsewhere (another dialog, a permission prompt) sit in the body, not in the action row.
+    const links = document.createElement('div');
+    links.className = 'tw-workbench-dialog__links';
+    links.append(recoverAccess);
+    form.append(fields, pending, review, device, links, status, actions);
     const commit = document.createElement('button');
     if (openCommit) {
         commit.type = 'button';
         commit.textContent = label('保存してコミット…', 'Save and Commit…');
         commit.onclick = openCommit;
-        actions.prepend(commit);
+        links.prepend(commit);
     }
 
     type FolderReview = {name: string; format: 'folder'; git: GitHubRepositoryDraft};
@@ -637,7 +641,11 @@ export function renderExportView(document: Document, locale: string, close: Acti
     button.type = 'button';
     button.textContent = ja ? 'プロジェクトをパッケージ化する' : 'Package Project';
     button.onclick = () => {close(); run();};
-    view.append(explanation, dialogActions(document, dialogAction(button, 'confirm')));
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.textContent = ja ? 'キャンセル' : 'Cancel';
+    cancel.onclick = close;
+    view.append(explanation, dialogActions(document, dialogAction(cancel, 'cancel'), dialogAction(button, 'confirm')));
     return view;
 }
 
@@ -655,21 +663,25 @@ export function renderExtensionsForm(document: Document, locale: string, close: 
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
     status.textContent = ja ? '確認中…' : 'Inspecting…';
-    const done = document.createElement('button');
-    done.type = 'button';
-    done.textContent = ja ? '閉じる' : 'Close';
-    done.onclick = close;
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.textContent = ja ? 'キャンセル' : 'Cancel';
+    cancel.onclick = close;
     const apply = document.createElement('button');
     apply.textContent = ja ? '格納方式を適用' : 'Apply Storage Settings';
     apply.disabled = true;
-    const actions = dialogActions(document, dialogAction(done, 'close'), dialogAction(apply, 'confirm'));
+    const actions = dialogActions(document, dialogAction(cancel, 'cancel'), dialogAction(apply, 'confirm'));
     form.append(entries, status, actions);
     if (add) {
+        // Adding an extension opens the GUI's library, so it belongs to the body rather than the action row.
+        const links = document.createElement('div');
+        links.className = 'tw-workbench-dialog__links';
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = ja ? '機能拡張の追加' : 'Add Extension';
         button.onclick = () => {close(); add();};
-        actions.prepend(button);
+        links.append(button);
+        form.insertBefore(links, actions);
     }
     const labels = {
         'remote-non-cacheable': ja ? 'HTTPSから毎回取得' : 'Fetch from HTTPS each time',
@@ -1061,25 +1073,18 @@ export function openNewProjectDialog(document: Document, locale: string, options
     Promise<NewProjectResult> {
     if (!document?.body) return Promise.resolve('cancelled');
     return new Promise(resolve => {
-        const dialog = document.createElement('dialog');
-        dialog.className = 'tw-project-file-dialog';
+        // × and Esc do what Cancel does, so a running repository setup is aborted the same way.
+        const frame = createWorkbenchDialog(document, locale, {title: projectFileDialogTitle('new', locale),
+            onRequestClose: () => form.querySelector<HTMLButtonElement>('[data-new-project-cancel]')?.click()});
+        const {dialog} = frame;
         dialog.setAttribute('data-new-project-dialog', '');
-        const heading = document.createElement('h2');
-        heading.textContent = projectFileDialogTitle('new', locale);
-        dialog.setAttribute('aria-label', heading.textContent);
         const form = renderNewProjectForm(document, locale, options, result => {
-            if (dialog.open && typeof dialog.close === 'function') dialog.close();
+            frame.close();
             dialog.remove();
             resolve(result);
         });
-        dialog.addEventListener('cancel', event => {
-            event.preventDefault();
-            form.querySelector<HTMLButtonElement>('[data-new-project-cancel]')?.click();
-        });
-        dialog.append(heading, form);
-        document.body.append(dialog);
-        if (typeof dialog.showModal === 'function') dialog.showModal();
-        else dialog.setAttribute('open', '');
+        frame.body.append(form);
+        frame.showModal();
         form.querySelector<HTMLInputElement>('input[name="destination"]:checked')?.focus();
     });
 }

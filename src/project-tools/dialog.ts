@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
+import {createWorkbenchDialog, dialogButton} from '../workbench-dialog.js';
 import {contactLink, descriptionParts} from './links.js';
 import {diagnosticText} from './diagnostics.js';
 import {renderBundleAssetForm, renderPayloadForm} from '../project-payload-forms.js';
@@ -7,9 +8,13 @@ import {isValidSaveName, projectFileDialogTitle} from '../project-file-dialogs.j
 import {closeProjectLoadFailure, showProjectLoadFailure} from '../project-load-failure.js';
 import type {ProjectFormatStatus, ProjectSb3Format} from './format.js';
 
-/** Presentation is supplied by the host's CSS Modules build. */
-export function createProjectDialogService({styles, snackbarStyles, isCancelled = () => false}: {
-    styles: Record<string, string>; snackbarStyles: Record<string, string>;
+/**
+ * The snackbar's presentation is supplied by the host's CSS Modules build. The dialogs open in the shared frame of
+ * turbowarp-plus-editor-windows; `styles` is no longer read and stays only so older hosts keep compiling.
+ */
+export function createProjectDialogService({snackbarStyles, isCancelled = () => false}: {
+    /** @deprecated The dialogs use the shared frame; this is ignored. */
+    styles?: Record<string, string>; snackbarStyles: Record<string, string>;
     isCancelled?: (error: unknown) => boolean;
 }) {
     const element = <Tag extends keyof HTMLElementTagNameMap>(document: Document, tag: Tag, text?: string, attributes: Record<string, string> = {}) => {
@@ -36,24 +41,28 @@ export function createProjectDialogService({styles, snackbarStyles, isCancelled 
             active.remove(); active = null;
             if (returnFocus?.isConnected) returnFocus.focus();
         };
-        const open = (title, locale) => {
+        /** Every view opens in the shared frame: × and Esc close it, a backdrop click does not. */
+        const open = (title: string, locale: string, size: 'medium' | 'large' = 'medium') => {
             close();
             returnFocus = document.activeElement;
-            const dialog = element(document, 'dialog', undefined, {class: styles.dialog,
-                'data-project-tools': '', 'aria-labelledby': `project-tools-title-${++identity}`});
-            dialog.appendChild(element(document, 'h2', title, {id: `project-tools-title-${identity}`}));
-            dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+            ++identity;
+            // × and Esc close the view at once rather than waiting for the dialog's queued close event.
+            const frame = createWorkbenchDialog(document, locale, {title, size, onRequestClose: () => close()});
+            const {dialog} = frame;
+            dialog.setAttribute('data-project-tools', '');
             dialog.addEventListener('close', close);
             document.body.appendChild(dialog);
             active = dialog;
-            return {dialog, label: (ja, en) => locale.startsWith('ja') ? ja : en};
+            return {dialog, body: frame.body, label: (ja, en) => locale.startsWith('ja') ? ja : en};
         };
         const confirmStandardFormat = (locale: string, label: (ja: string, en: string) => string) =>
             new Promise<boolean>(resolve => {
                 const title = label('標準形式に変更しますか？', 'Change to Standard format?');
                 const messageId = `project-format-confirmation-message-${identity}`;
-                const confirmation = element(document, 'dialog', undefined, {class: styles.dialog,
-                    'data-project-tools': '', 'aria-label': title, 'aria-describedby': messageId});
+                const frame = createWorkbenchDialog(document, locale, {title, size: 'small', onRequestClose: () => dismiss()});
+                const confirmation = frame.dialog;
+                confirmation.setAttribute('data-project-tools', '');
+                confirmation.setAttribute('aria-describedby', messageId);
                 const message = element(document, 'p', label(
                     '標準形式で保存した SB3 には、Plus マニフェストの拡張機能の取得元、キャッシュ方針、実行モード、検証情報、作品の URI は引き継がれません。',
                     'An SB3 saved in Standard format will omit the Plus manifest, including extension sources, cache policies, execution modes, verification information and the project URI.'), {id: messageId});
@@ -61,8 +70,8 @@ export function createProjectDialogService({styles, snackbarStyles, isCancelled 
                 const advice = element(document, 'p', label(
                     `変更は次回の保存時に反映されます。元のファイルを残すには、適用後に「${copyLabel}…」を選んでください。`,
                     `The change takes effect on the next save. To keep the original file, choose “${copyLabel}…” after applying it.`));
-                const cancel = element(document, 'button', label('キャンセル', 'Cancel'), {type: 'button'});
-                const confirm = element(document, 'button', label('標準形式に変更', 'Change to Standard'), {type: 'button'});
+                const cancel = dialogButton(document, label('キャンセル', 'Cancel'), 'cancel');
+                const confirm = dialogButton(document, label('標準形式に変更', 'Change to Standard'), 'confirm');
                 const finish = (confirmed: boolean) => {
                     if (disposeView !== dismiss) return;
                     disposeView = null;
@@ -72,10 +81,9 @@ export function createProjectDialogService({styles, snackbarStyles, isCancelled 
                 const dismiss = () => finish(false);
                 cancel.addEventListener('click', dismiss);
                 confirm.addEventListener('click', () => finish(true));
-                confirmation.addEventListener('cancel', event => {event.preventDefault(); dismiss();});
                 confirmation.addEventListener('close', dismiss);
-                confirmation.append(element(document, 'h2', title), message, advice,
-                    dialogActions(document, dialogAction(cancel, 'cancel'), dialogAction(confirm, 'confirm')));
+                frame.body.append(message, advice);
+                frame.actions(cancel, confirm);
                 disposeView = dismiss;
                 document.body.append(confirmation);
                 try { confirmation.showModal(); }
@@ -125,17 +133,17 @@ export function createProjectDialogService({styles, snackbarStyles, isCancelled 
         const api = {
             showView(title: string, locale: string, render: (document: Document, close: () => void) =>
                 HTMLElement | {element: HTMLElement; dispose(): void}) {
-                const {dialog} = open(title, locale);
+                const {dialog, body} = open(title, locale);
                 const view = render(document, () => {if (active === dialog) close();});
                 if ('element' in view) {
-                    dialog.append(view.element);
+                    body.append(view.element);
                     disposeView = view.dispose;
-                } else dialog.append(view);
+                } else body.append(view);
                 dialog.showModal();
             },
             showProperties(locale = 'en', editURI, {offerSb3Formats = false, openExtensions}: {offerSb3Formats?: boolean;
                 openExtensions?: () => void} = {}) {
-                const {dialog, label} = open(locale.startsWith('ja') ? '作品のプロパティ' : 'Project Properties', locale);
+                const {dialog, body, label} = open(locale.startsWith('ja') ? '作品のプロパティ' : 'Project Properties', locale);
                 dialog.setAttribute('data-testid', 'project-properties');
                 const value = properties.snapshot();
                 const inputs: Record<string, HTMLInputElement | HTMLTextAreaElement> = {};
@@ -221,7 +229,7 @@ export function createProjectDialogService({styles, snackbarStyles, isCancelled 
                 if (history) {
                     const recent = history.snapshot();
                     const description = field('description', label('作品概要', 'Description'));
-                    const preview = element(document, 'div', undefined, {class: styles.preview,
+                    const preview = element(document, 'div', undefined, {class: 'tw-workbench-dialog__preview',
                         'aria-label': label('作品概要のプレビュー', 'Description preview')});
                     const renderPreview = () => {
                         preview.replaceChildren();
@@ -233,7 +241,7 @@ export function createProjectDialogService({styles, snackbarStyles, isCancelled 
                     description.addEventListener('input', renderPreview); renderPreview(); form.appendChild(preview);
                     field('author', label('作者名', 'Author name'), recent.names);
                     const contact = field('contact', label('連絡先', 'Contact'), recent.contacts);
-                    const contactView = element(document, 'div', undefined, {class: styles.preview});
+                    const contactView = element(document, 'div', undefined, {class: 'tw-workbench-dialog__preview'});
                     const renderContact = () => {
                         const href = contactLink(contact.value);
                         contactView.replaceChildren();
@@ -272,8 +280,10 @@ export function createProjectDialogService({styles, snackbarStyles, isCancelled 
                 const extensionsButton = openExtensions ? element(document, 'button', label('機能拡張…', 'Extensions…'),
                     {type: 'button', 'data-testid': 'project-properties-extensions'}) : undefined;
                 extensionsButton?.addEventListener('click', () => openExtensions());
-                form.append(dialogActions(document, ...(extensionsButton ? [extensionsButton] : []), diagnosticsButton,
-                    dialogAction(cancel, 'cancel'), dialogAction(apply, 'confirm')));
+                // Buttons that open another dialog belong to the body; the action row only applies or cancels.
+                const links = element(document, 'div', undefined, {class: 'tw-workbench-dialog__links'});
+                links.append(...(extensionsButton ? [extensionsButton] : []), diagnosticsButton);
+                form.append(links, dialogActions(document, dialogAction(cancel, 'cancel'), dialogAction(apply, 'confirm')));
                 form.addEventListener('submit', async event => {
                     event.preventDefault();
                     if (apply.disabled) return;
@@ -319,41 +329,40 @@ export function createProjectDialogService({styles, snackbarStyles, isCancelled 
                         if (failure.code === 'INVALID_PROJECT_URI' && active === dialog) uriInput.focus();
                     }
                 });
-                dialog.appendChild(form);
+                body.appendChild(form);
                 dialog.showModal(); (inputs.title || uriInput)?.focus();
             },
             showPayloadFormats(edit, locale = 'en', addAssets?: () => void, publishAssets?: () => void) {
-                const {dialog} = open(locale.startsWith('ja') ? '作品データの形式' : 'Project Data Formats', locale);
+                const {dialog, body} = open(locale.startsWith('ja') ? '作品データの形式' : 'Project Data Formats', locale);
                 const {form, dispose} = renderPayloadForm(document, edit, locale, close, publishAssets);
                 disposeView = dispose;
                 if (addAssets) {
                     const button = element(document, 'button', locale.startsWith('ja') ?
                         'バンドル素材を作品に追加…' : 'Add Bundle Material to Project…', {type: 'button'});
                     button.onclick = addAssets;
-                    form.prepend(button);
+                    form.querySelector('.tw-workbench-dialog__links')?.prepend(button);
                 }
-                dialog.append(form);
+                body.append(form);
                 dialog.showModal();
             },
             showBundleAssetConversion(conversion, locale = 'en') {
-                const {dialog} = open(locale.startsWith('ja') ? 'バンドル素材を作品に追加' : 'Add Bundle Material to Project', locale);
+                const {dialog, body} = open(locale.startsWith('ja') ? 'バンドル素材を作品に追加' : 'Add Bundle Material to Project', locale);
                 const {form, dispose} = renderBundleAssetForm(document, conversion, locale, close);
                 disposeView = dispose;
-                dialog.append(form);
+                body.append(form);
                 dialog.showModal();
             },
             showDiagnostics(locale = 'en', initialSession?: number) {
-                const {dialog, label} = open(locale.startsWith('ja') ? '作品の診断' : 'Project Diagnostics', locale);
+                const {dialog, body, label} = open(locale.startsWith('ja') ? '作品の診断' : 'Project Diagnostics', locale, 'large');
                 dialog.setAttribute('data-testid', 'project-diagnostics');
                 const selectorLabel = element(document, 'label', label('読み込みの記録', 'Load attempt'));
                 const selector = element(document, 'select', undefined, {'aria-label': label('読み込みの記録', 'Load attempt')});
-                selectorLabel.appendChild(selector); dialog.appendChild(selectorLabel);
-                const content = element(document, 'div'); dialog.appendChild(content);
-                const status = element(document, 'p', '', {role: 'status'}); dialog.appendChild(status);
-                const copy = element(document, 'button', label('診断をコピー', 'Copy diagnostics'), {type: 'button'});
-                const done = element(document, 'button', label('閉じる', 'Close'), {type: 'button'});
-                done.addEventListener('click', close);
-                dialog.append(dialogActions(document, copy, dialogAction(done, 'close')));
+                selectorLabel.appendChild(selector); body.appendChild(selectorLabel);
+                const content = element(document, 'div'); body.appendChild(content);
+                const status = element(document, 'p', '', {role: 'status'}); body.appendChild(status);
+                const copy = dialogButton(document, label('診断をコピー', 'Copy diagnostics'), 'confirm');
+                // The × in the header closes the log; the action row keeps only the copy.
+                body.append(dialogActions(document, copy));
                 let selected = initialSession;
                 let exported = '';
                 const states = {
@@ -409,7 +418,9 @@ export function createProjectDialogService({styles, snackbarStyles, isCancelled 
                     }
                 });
                 disposeView = diagnostics?.subscribe(render);
-                render(); dialog.showModal(); done.focus();
+                render(); dialog.showModal();
+                [copy, selector, dialog.querySelector<HTMLButtonElement>('.tw-plus-dialog__close')]
+                    .find(control => control && !control.disabled)?.focus();
             },
             ownsKeyEvent: event => Boolean(event.target?.closest?.('[data-project-tools]')),
             dispose () { unsubscribe(); stopNotice?.(); notice?.remove(); close(); closeProjectLoadFailure(document); }
