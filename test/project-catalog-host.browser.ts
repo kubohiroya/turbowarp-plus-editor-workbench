@@ -108,7 +108,7 @@ test('catalog adapters save project titles, rename browser storage and reuse a r
     await expect(page.locator('[data-project-id] strong')).toHaveText(['New title']);
     assert.equal(await page.evaluate(async () => (await (window as any).catalog.files.list())[0].title), 'New storage');
     const first = await page.evaluate(async () => (await (window as any).catalog.runtime.store.list())[0].id);
-    await page.locator('[data-catalog-action=close]').click();
+    await page.locator('[data-project-catalog] .tw-plus-dialog__close').click();
     await openList();
     assert.equal(await page.locator('[data-project-id]').getAttribute('data-project-id'), first);
     await expect(page.locator('[data-catalog-action=delete]')).toBeDisabled();
@@ -117,18 +117,18 @@ test('catalog adapters save project titles, rename browser storage and reuse a r
         state.disposable = await state.files.create('Disposable');
         await state.rememberLayout(2, state.disposable.root, state.disposable.title);
     });
-    await page.locator('[data-catalog-action=close]').click();
+    await page.locator('[data-project-catalog] .tw-plus-dialog__close').click();
     await openList();
     await expect(page.locator('[data-project-id]')).toHaveCount(2);
     const disposable = page.locator('[data-project-id]').filter({has: page.locator('strong', {hasText: 'Disposable'})});
-    page.once('dialog', dialog => dialog.accept());
     await disposable.locator('[data-catalog-action=delete]').click();
+    await page.locator('dialog.tw-plus-dialog:not([data-project-catalog]) [data-dialog-action=delete]').click();
     await expect(page.locator('[data-project-id]')).toHaveCount(1);
     assert.equal(await page.evaluate(async () => {
         const state = (window as any).catalog;
         return await state.files.root(state.disposable.id);
     }), null);
-    await page.locator('[data-catalog-action=close]').click();
+    await page.locator('[data-project-catalog] .tw-plus-dialog__close').click();
     await openList();
     await expect(page.locator('[data-project-id]')).toHaveCount(1);
     await page.locator('[data-catalog-action=forget]').click();
@@ -137,7 +137,7 @@ test('catalog adapters save project titles, rename browser storage and reuse a r
         const state = (window as any).catalog;
         return Boolean(await state.files.root(state.project.id));
     }), true);
-    await page.locator('[data-catalog-action=close]').click();
+    await page.locator('[data-project-catalog] .tw-plus-dialog__close').click();
     await openList();
     await expect(page.locator('[data-project-id]')).toHaveCount(0);
     assert.deepEqual(errors, []);

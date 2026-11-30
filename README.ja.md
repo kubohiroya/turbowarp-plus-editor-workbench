@@ -93,7 +93,7 @@ aiAgents.openSettings({locale, returnFocus: trigger});
 - Desktop のホストは `createAiAgents(React, {styles, desktop})` に `DesktopAiAgentsPort` を渡す。OS のアプリ選択、確認、設定の保存はホストが担当する。メニューと「試しに起動」は保存済み項目の ID を渡す。Web の設定を保存する際は、読み取った未知の起動種別の項目も保持する。
 - メニューは、メニューに出すことにしたサービスを、アイコンと名前で並べ、区切りのあとに「AI エージェント設定…」を置く。出すサービスがないときは、その項目と短い案内だけを出す。矢印キー、Home、End で項目を移る。サービスを選ぶと、`window.open(url, '_blank', 'noopener,noreferrer')` で開く。
 - 用意されたサービスは ChatGPT（`https://chatgpt.com/`）と Claude（`https://claude.ai/new`）。それぞれメニューから外せ、以前の会話などの URL に置き換えられる。URL を空にすると既定に戻る。利用者は、名前と URL で自分のサービスを足し、消せる。URL は `https:` で始まるものだけを受け付け、ほかは欄の下に誤りを出す。アイコンは汎用のもので、用意されたサービスは頭文字入りの吹き出し、自分のサービスは地球儀にする。各サービスのロゴは使わない。
-- ダイアログ（`role="dialog"`、`aria-modal`）は React を使わない DOM で、`openAgentSettingsDialog` で開ける。開くと最初の欄に移り、Tab はダイアログの中を回る。Escape かキャンセルで保存せずに閉じ、`returnFocus`、なければ開く前の要素に戻る。
+- ダイアログは `@kubohiroya/turbowarp-plus-editor-windows` の共通のモーダルの枠に載せた、React を使わない DOM で、`openAgentSettingsDialog` で開ける。開くと最初の欄に移る。×・Escape・キャンセルで保存せずに閉じ、`returnFocus`、なければ開く前の要素に戻る。
 - 設定は `localStorage` の `twPlusAiAgents` に `{"version": 1, "services": [...]}` で保存する。各サービスの `target` は `kind: "url"`。ほかの `kind` は後の段階のためにあけてあり、いまは読み飛ばす。ない・壊れた・誤ったデータは、項目ごとに既定に戻す。
 
 ## タブをすべて閉じた画面
@@ -170,7 +170,11 @@ turbowarp-plus-editor の `packages/editor-ui` と `packages/editor-backpack` �
 | `./backpack` | 別窓のバックパック。窓をまたぐコピーは `@kubohiroya/turbowarp-plus-editor-windows` を使う |
 | `./edit-menu.css`・`./info-menu.css`・`./project-file-menu.css`・`./project-load-progress.css`・`./project-search.css`・`./stage-controls.css` | 上のグローバルなスタイルシート |
 
-これらのスタイルシートはグローバルなスタイルシートとして読み込む。ダイアログの操作ボタンに使う `@kubohiroya/turbowarp-plus-editor-windows` の `styles.css` もあわせて読み込む。
+これらのスタイルシートはグローバルなスタイルシートとして読み込む。ダイアログの枠に使う `@kubohiroya/turbowarp-plus-editor-windows` の `styles.css` もあわせて読み込む。
+
+**ダイアログ。** このパッケージのダイアログは、すべて `@kubohiroya/turbowarp-plus-editor-windows` の共通の枠（`createPlusDialog`・`PlusDialogFrame`・`confirmDialog`）で開く。形は GUI のモーダルと同じで、題名と右端の丸い×を持つ見出し帯、本文、下部の操作列（キャンセルが左、主操作が右）から成る。×は文字を出さず、翻訳した「閉じる」を名前にする。Esc は×と同じ動きをし、背景のクリックでは閉じない。workbench が整えるのは本文に置くものだけ（`project-file-menu.css` の `.tw-workbench-dialog`）で、枠は上書きしない。別のダイアログへ移るボタンは操作列ではなく本文（`.tw-workbench-dialog__links`）に置く。`window.confirm`・`alert`・`prompt` は使わない。閉じられないダイアログは、全画面の「作品を開けませんでした」（`showProjectLoadFailure`）だけにする。読み込みの最終結果なので、操作は前の画面に戻る・タブを閉じる・確認画面に戻るに限る。
+
+0.55.0 で CSS モジュール `./project-dialog.css` を削った。ホストはその import をやめる。`createProjectDialogService` は `styles` を読まず（`snackbarStyles` だけを使う）、`approveProjectPayloads` と `confirmLargeProject` の `className` は無視する。ホストのクラスで枠の見た目が変わらないようにするため。
 
 デバッガーのボタンは GUI のアドオンが作る。ホストは `setDebuggerButton` に渡すとき、アドオンのボタンに `data-tw-stage-button`、アイコンに `data-tw-stage-button-icon`、中身に `data-tw-stage-button-content` の印を付ける。スタイルシートとキーボードの扱いは、GUI のクラス名ではなくこの印を使う。
 

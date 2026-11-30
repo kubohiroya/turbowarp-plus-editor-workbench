@@ -24,6 +24,12 @@ for (const entry of await readdir(built, {withFileTypes: true})) {
         files.set(`/dist/${entry.name}`, path.join(built, entry.name));
     }
 }
+// The dialog frame of the windows package, without its React components (see test/fixtures/windows-dialog.js).
+files.set('/test/fixtures/windows-dialog.js', fileURLToPath(new URL('./fixtures/windows-dialog.js', import.meta.url)));
+for (const name of ['dialog.js', 'dialog-actions.js']) {
+    files.set(`/node_modules/@kubohiroya/turbowarp-plus-editor-windows/dist/${name}`,
+        path.join(path.dirname(require.resolve('@kubohiroya/turbowarp-plus-editor-windows')), name));
+}
 const tileTitle = '@kubohiroya/turbowarp-plus-editor-sprite-panes/native-tile-title';
 files.set(`/node_modules/${tileTitle.replace('native-tile-title', 'dist/native-tile-title.js')}`, require.resolve(tileTitle));
 for (const name of ['react', 'react-dom']) {

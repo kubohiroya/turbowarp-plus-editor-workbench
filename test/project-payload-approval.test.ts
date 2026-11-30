@@ -12,20 +12,26 @@ function dom(t: TestContext) {
     return window.document;
 }
 
-const labels = (document: Document) => [...document.querySelectorAll('dialog button')].map(node => node.textContent);
+const actions = (document: Document) => [...document.querySelectorAll<HTMLButtonElement>('dialog .tw-plus-dialog-actions button')];
+const labels = (document: Document) => actions(document).map(node => node.textContent);
 
 test('cacheable data offers caching as a separate choice and lists every URL as text', async t => {
     const document = dom(t);
+    // The host's old frame class is ignored: the question opens in the shared frame.
     const answer = approveProjectPayloads(document, 'ja', ['https://example.test/<b>a</b>', 'https://example.test/b'], true,
         {className: 'frame'});
     const dialog = document.querySelector('dialog')!;
-    assert.equal(dialog.className, 'frame');
-    assert.equal(dialog.getAttribute('aria-label'), '作品のデータを取得する');
+    assert.equal(dialog.classList.contains('tw-plus-dialog'), true);
+    assert.equal(dialog.classList.contains('frame'), false);
+    assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent, '作品のデータを取得する');
+    assert.equal(dialog.querySelector('.tw-plus-dialog__close')!.getAttribute('aria-label'), '閉じる');
+    assert.equal(document.activeElement, actions(document)[0], 'the safe answer has the focus');
     assert.deepEqual([...dialog.querySelectorAll('li')].map(row => row.textContent),
         ['https://example.test/<b>a</b>', 'https://example.test/b']);
     assert.equal(dialog.querySelector('b'), null);
     assert.deepEqual(labels(document), ['キャンセル', 'キャッシュせずに開く', 'キャッシュを許可して開く']);
-    (dialog.querySelectorAll('button')[2] as HTMLButtonElement).click();
+    assert.deepEqual(actions(document).map(button => button.dataset.dialogAction), ['cancel', undefined, 'confirm']);
+    actions(document)[2].click();
     assert.equal(await answer, true);
     assert.equal(document.querySelector('dialog'), null);
 });
@@ -34,12 +40,16 @@ test('non-cacheable data is opened without a caching choice', async t => {
     const document = dom(t);
     const answer = approveProjectPayloads(document, 'en', ['https://example.test/a'], false);
     assert.deepEqual(labels(document), ['Cancel', 'Open']);
-    (document.querySelectorAll('dialog button')[1] as HTMLButtonElement).click();
+    actions(document)[1].click();
     assert.equal(await answer, false);
 });
 
-test('Escape and an aborted load answer cancel; nothing is asked without a document', async t => {
+test('Escape and the × answer cancel, as does an aborted load; nothing is asked without a document', async t => {
     const document = dom(t);
+    const closed = approveProjectPayloads(document, 'en', ['https://example.test/a'], true);
+    document.querySelector<HTMLButtonElement>('dialog .tw-plus-dialog__close')!.click();
+    assert.equal(await closed, undefined);
+    assert.equal(document.querySelector('dialog'), null);
     const escape = approveProjectPayloads(document, 'en', ['https://example.test/a'], true);
     document.querySelector('dialog')!.dispatchEvent(new document.defaultView!.Event('cancel', {cancelable: true}));
     assert.equal(await escape, undefined);

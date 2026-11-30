@@ -63,16 +63,25 @@ document.documentElement.dataset.ready = 'true';
 `;
 
 async function browserFixture(t: TestContext) {
-    const modules = new Set(['/project-open-tabs.js', '/project-notice.js', '/project-load-failure.js']);
+    const modules = new Set(['/project-open-tabs.js', '/project-notice.js', '/project-load-failure.js', '/workbench-dialog.js']);
+    // The dialog frame of the windows package, without its React components (see test/fixtures/windows-dialog.js).
+    const windows = new Map([
+        ['/windows/index.js', new URL('./fixtures/windows-dialog.js', import.meta.url)],
+        ...['dialog.js', 'dialog-actions.js'].map(name => [`/node_modules/@kubohiroya/turbowarp-plus-editor-windows/dist/${name}`,
+            new URL(`../node_modules/@kubohiroya/turbowarp-plus-editor-windows/dist/${name}`, import.meta.url)] as const)
+    ]);
     const server = createServer(async (req, res) => {
         try {
             const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
             if (pathname === '/editor.html') {
                 res.writeHead(200, {'Content-Type': 'text/html'}).end('<!doctype html><title>Handoff fixture</title>' +
+                    '<script type="importmap">{"imports": {"@kubohiroya/turbowarp-plus-editor-windows": "/windows/index.js"}}</script>' +
                     '<button id="open">Open selected project</button><p id="project">original project</p>' +
                     '<script type="module" src="/fixture.js"></script>');
             } else if (pathname === '/fixture.js') {
                 res.writeHead(200, {'Content-Type': 'text/javascript'}).end(entry);
+            } else if (windows.has(pathname)) {
+                res.writeHead(200, {'Content-Type': 'text/javascript'}).end(await readFile(windows.get(pathname)!));
             } else if (modules.has(pathname)) {
                 const body = await readFile(new URL('../dist' + pathname, import.meta.url));
                 res.writeHead(200, {'Content-Type': 'text/javascript'}).end(body);

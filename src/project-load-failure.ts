@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import {createWorkbenchDialog, dialogButton} from './workbench-dialog.js';
+
 interface FailureOptions {
     cancelled: boolean;
     locale?: string;
@@ -30,37 +32,26 @@ export function showProjectLoadFailure(document: Document, options: FailureOptio
     const existing = screens.get(document);
     if (existing) {existing.update(options); return existing.close;}
     const view = document.defaultView!;
-    const dialog = document.createElement('dialog');
+    // A terminal result: no × and Esc does nothing, so the stale loading screen never shows again.
+    const frame = createWorkbenchDialog(document, options.locale, {title: '', size: 'full', dismissible: false,
+        className: 'tw-project-load-failure'});
+    const {dialog, title} = frame;
     dialog.setAttribute('role', 'alertdialog');
     dialog.setAttribute('data-project-tools', '');
     dialog.setAttribute('data-testid', 'project-load-failure');
     const id = `project-load-failure-${++sequence}`;
-    dialog.setAttribute('aria-labelledby', `${id}-title`);
     dialog.setAttribute('aria-describedby', `${id}-reason`);
-    Object.assign(dialog.style, {position: 'fixed', inset: '0', margin: '0', width: '100vw', height: '100dvh',
-        maxWidth: 'none', maxHeight: 'none', boxSizing: 'border-box', border: 'none', overflow: 'auto',
-        padding: 'clamp(24px, 6vw, 80px)', background: 'var(--ui-modal-background, Canvas)',
-        color: 'var(--ui-modal-foreground, CanvasText)', font: 'inherit'});
-    const main = document.createElement('main');
-    Object.assign(main.style, {maxWidth: '680px', minHeight: '100%', margin: '0 auto',
-        display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '20px'});
-    const title = document.createElement('h1'); title.id = `${id}-title`; title.tabIndex = -1;
-    Object.assign(title.style, {fontSize: 'clamp(24px, 4vw, 36px)', margin: '0', lineHeight: '1.3'});
+    title.tabIndex = -1;
     const reason = document.createElement('p'); reason.id = `${id}-reason`;
-    Object.assign(reason.style, {margin: '0', fontSize: '18px', lineHeight: '1.7'});
-    const actions = document.createElement('div');
-    Object.assign(actions.style, {display: 'flex', flexWrap: 'wrap', gap: '12px'});
-    const button = (action: () => void) => {
-        const element = document.createElement('button'); element.type = 'button';
-        Object.assign(element.style, {font: 'inherit', padding: '12px 18px', minHeight: '44px', cursor: 'pointer',
-            border: '1px solid currentColor', borderRadius: '6px', background: 'transparent', color: 'inherit'});
-        element.addEventListener('click', action); actions.append(element); return element;
+    const button = (action: () => void, kind?: 'cancel' | 'confirm') => {
+        const element = dialogButton(document, '', kind);
+        element.addEventListener('click', action); return element;
     };
     const back = button(() => view.history.back());
     // Reopen the same requested project so the person can reconsider extension permissions.
     // Reload keeps its URL, including its project source, instead of opening a default project.
     let review = options.onReview ?? (() => view.location.reload());
-    const confirm = button(() => review());
+    const confirm = button(() => review(), 'confirm');
     let recoveryProject: FailureOptions['recoveryProject'];
     const download = button(() => {
         if (!recoveryProject) return;
@@ -73,16 +64,16 @@ export function showProjectLoadFailure(document: Document, options: FailureOptio
         link.click();
         link.remove();
         view.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    });
-    for (const primary of [confirm, download]) {
-        Object.assign(primary.style, {background: 'var(--looks-secondary, #1d4ed8)', color: '#fff', borderColor: 'transparent'});
-    }
-    const closeTab = button(() => view.close());
+    }, 'confirm');
+    const closeTab = button(() => view.close(), 'cancel');
     let details: (() => void) | undefined;
+    // The log opens another dialog, so its button sits in the body rather than in the action row.
     const log = button(() => details?.());
-    main.append(title, reason, actions); dialog.append(main);
-    // Escape must not expose the stale loading screen underneath the terminal result.
-    dialog.addEventListener('cancel', event => event.preventDefault());
+    const links = document.createElement('div');
+    links.className = 'tw-workbench-dialog__links';
+    links.append(log);
+    frame.body.append(reason, links);
+    frame.actions(back, closeTab, confirm, download);
     let locale = options.locale ?? new URL(view.location.href).searchParams.get('lang') ?? document.documentElement.lang ?? 'en';
     const screen = {
         update(value: FailureOptions) {
@@ -109,8 +100,6 @@ export function showProjectLoadFailure(document: Document, options: FailureOptio
             back.textContent = ja ? '前の画面に戻る' : 'Go back';
             back.hidden = Boolean(recoveryProject);
             back.disabled = !canReturnToPreviousPage(document);
-            Object.assign(back.style, {opacity: back.disabled ? '0.45' : '1',
-                cursor: back.disabled ? 'default' : 'pointer'});
             confirm.textContent = ja ? '確認画面に戻る' : 'Return to confirmation';
             confirm.hidden = Boolean(recoveryProject);
             download.textContent = ja ? '更新前の SB3 をダウンロード' : 'Download the pre-update SB3';
@@ -118,11 +107,12 @@ export function showProjectLoadFailure(document: Document, options: FailureOptio
             closeTab.textContent = ja ? 'このタブを閉じる' : 'Close this tab';
             closeTab.hidden = Boolean(recoveryProject) || !new URL(view.location.href).searchParams.has('twPlusOpenTab');
             log.textContent = ja ? '詳細ログを表示' : 'View detailed log'; log.hidden = !details;
+            links.hidden = !details;
         },
         close() {dialog.remove(); screens.delete(document);}
     };
     screens.set(document, screen); screen.update(options);
-    document.body.append(dialog); dialog.showModal(); title.focus();
+    frame.showModal(); title.focus();
     return screen.close;
 }
 

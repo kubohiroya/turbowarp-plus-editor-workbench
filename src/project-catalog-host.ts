@@ -4,6 +4,7 @@ import {flushPendingSurfaceEdits} from '@kubohiroya/turbowarp-plus-editor-window
 import {createProjectCatalogStore} from './project-catalog.js';
 import type {CatalogHost, CatalogOperations, CatalogProject, CatalogSource, ProjectCatalogStore} from './project-catalog.js';
 import {openProjectCatalog} from './project-catalog-dialog.js';
+import {askConfirmation} from './workbench-dialog.js';
 import {importWorkspaceProjectHistory} from './project-catalog-migration.js';
 import type {ProjectFileStorage} from './project-file-dialogs.js';
 import {withProjectSerialization} from '@kubohiroya/turbowarp-extension-loader/scratch-vm';
@@ -71,9 +72,16 @@ export function createProjectCatalogRuntime(ports: CatalogRuntimePorts) {
     let tracking = Promise.resolve();
     const report = (error: unknown) => ports.report?.(error);
     const title = () => properties.snapshot().title;
-    const askReplace = (locale: string) => !ports.isDirty() || view.confirm(locale.startsWith('ja') ?
-        '現在の作品に未保存の変更があります。選んだ作品を開きますか？' :
-        'The current project has unsaved changes. Open the selected project?');
+    const askReplace = async (locale: string) => {
+        if (!ports.isDirty()) return true;
+        const ja = locale.startsWith('ja');
+        return askConfirmation(document, locale, {
+            title: ja ? '作品を開く' : 'Open Project',
+            message: ja ? '現在の作品に未保存の変更があります。選んだ作品を開きますか？' :
+                'The current project has unsaved changes. Open the selected project?',
+            confirmLabel: ja ? '開く' : 'Open'
+        });
+    };
     const source = async (fallback?: CatalogProject): Promise<CatalogSource | null> => {
         const folder = folders?.folder;
         const handle = folder?.directory ?? ports.readFile();
@@ -143,10 +151,13 @@ export function createProjectCatalogRuntime(ports: CatalogRuntimePorts) {
             }
             await permission(directory, 'read');
             if (project.browserId) await folder.browserProjects!.moveProjectToRoot(project.browserId);
-            if (await folder.openDirectory(directory as FileSystemDirectoryHandle, () => askReplace(locale),
+            // The folder asks only while the project is dirty, and synchronously; ask first in the shared dialog.
+            const replace = await askReplace(locale);
+            if (!replace) return null;
+            if (await folder.openDirectory(directory as FileSystemDirectoryHandle, () => replace,
                 project.repositoryRoot) !== 'opened') return null;
         } else {
-            if (!askReplace(locale)) return null;
+            if (!await askReplace(locale)) return null;
             let handle = project.handle as FileSystemFileHandle | undefined;
             let file: File;
             if (handle) {

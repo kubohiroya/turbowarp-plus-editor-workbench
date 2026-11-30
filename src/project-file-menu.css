@@ -167,59 +167,120 @@ li:has(> .tw-project-file-menu__submenu) {
     white-space: nowrap;
 }
 
-/* The modal dialogs of the File menu: Create New Project… and the save name. */
-.tw-project-file-dialog {
-    box-sizing: border-box;
-    inline-size: min(32rem, calc(100vw - 2rem));
-    max-block-size: calc(100vh - 2rem);
-    padding: 1rem 1.25rem;
-    border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
-    border-radius: 0.5rem;
-    background-color: var(--ui-modal-background, var(--ui-white, #fff));
-    color: var(--text-primary, #575e75);
-    overflow: auto;
+/*
+ * What the workbench puts in the body of the shared dialog frame (createPlusDialog from
+ * turbowarp-plus-editor-windows). The frame itself (header, ×, border, corners, padding, backdrop) is not
+ * restyled here.
+ */
+.tw-workbench-dialog .tw-plus-dialog__body {
+    font-size: 0.875rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
 }
 
-.tw-project-file-dialog::backdrop {
-    background-color: rgba(0, 0, 0, 0.4);
+.tw-workbench-dialog .tw-plus-dialog__body h3 {
+    margin: 0.75rem 0 0.5rem;
+    font-size: 1rem;
 }
 
-.tw-project-file-dialog h2 {
-    margin: 0 0 0.75rem;
-    font-size: 1.125rem;
+.tw-workbench-dialog .tw-plus-dialog__body p {
+    margin-block: 0.5rem;
 }
 
-.tw-project-file-dialog fieldset {
+.tw-workbench-dialog .tw-plus-dialog__body fieldset {
     margin: 0 0 0.75rem;
     border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
     border-radius: 0.25rem;
 }
 
-.tw-project-file-dialog label {
+.tw-workbench-dialog .tw-plus-dialog__body label:not([hidden]) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.25rem 0.5rem;
-    margin-block: 0.25rem;
+    margin-block: 0.5rem;
+    font-weight: 600;
 }
 
-.tw-project-file-dialog input:not([type="radio"]),
-.tw-project-file-dialog select {
+.tw-workbench-dialog .tw-plus-dialog__body :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
     flex: 1 1 12rem;
     min-inline-size: 0;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
+    border-radius: 0.25rem;
+    color: inherit;
+    background: var(--input-background, var(--ui-white, #fff));
+    font: inherit;
+    font-weight: normal;
 }
 
-.tw-project-file-dialog input[aria-invalid="true"] {
+.tw-workbench-dialog .tw-plus-dialog__body textarea {
+    flex-basis: 100%;
+    resize: vertical;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body input[aria-invalid="true"] {
     outline: 2px solid var(--error-primary, #ff8c1a);
 }
 
-.tw-project-file-dialog p {
-    margin-block: 0.25rem;
+.tw-workbench-dialog .tw-plus-dialog__body dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.25rem 1rem;
 }
 
-.tw-project-file-dialog [role="alert"]:empty,
-.tw-project-file-dialog [role="status"]:empty {
+.tw-workbench-dialog .tw-plus-dialog__body dd {
+    margin: 0;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body pre {
+    white-space: pre-wrap;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body summary {
+    cursor: pointer;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body a {
+    color: var(--link-color, var(--looks-secondary, #855cd6));
+    text-decoration: underline;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body :is([role="alert"], [role="status"]):empty {
     display: none;
+}
+
+/* The buttons in the body: steps that open another dialog, and controls inside a form. */
+.tw-workbench-dialog .tw-plus-dialog__body button:not(.tw-plus-dialog-actions > button) {
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
+    border-radius: 0.25rem;
+    color: inherit;
+    background: var(--ui-secondary, #f3f3f6);
+    font: inherit;
+    cursor: pointer;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* Buttons that lead to another dialog, kept apart from the action row at the foot. */
+.tw-workbench-dialog__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-block: 0.75rem;
+}
+
+.tw-workbench-dialog__preview {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.tw-workbench-dialog__urls {
+    overflow-wrap: anywhere;
 }
 
 /* A notice that does not block the editor (showNotice), anchored like the editor's other snackbars. */

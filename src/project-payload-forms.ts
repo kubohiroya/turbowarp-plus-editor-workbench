@@ -28,7 +28,11 @@ export function renderPayloadForm(document, edit, locale, close, publishAssets?:
     const publish = make('button', label('GitHub Pages に公開して参照にする…', 'Publish to GitHub Pages and reference…'));
     publish.type = 'button';publish.disabled = !publishAssets;
     if (publishAssets) publish.addEventListener('click', publishAssets);
-    form.append(publish);
+    // Buttons that open another dialog sit in the body, apart from the action row.
+    const links = make('div');
+    links.className = 'tw-workbench-dialog__links';
+    links.append(publish);
+    form.append(links);
     if (!publishAssets) form.append(make('p', label(
         'GitHub リポジトリの作品フォルダーを開くと、対応データを公開してリモート参照にできます。',
         'Open a project folder in a GitHub repository to publish supported data and reference it remotely.')));
@@ -138,12 +142,12 @@ export function renderBundleAssetForm(document, conversion, locale, close) {
     status.setAttribute('role', 'status');
     const error = make('p');
     error.setAttribute('role', 'alert');
-    const cancel = make('button', label('閉じる', 'Close'));
+    const cancel = make('button', label('キャンセル', 'Cancel'));
     cancel.type = 'button';
     cancel.addEventListener('click', close);
     const add = make('button', label('作品に追加', 'Add to project'));
     add.type = 'submit';
-    form.append(status, error, dialogActions(document, dialogAction(cancel, 'close'), dialogAction(add, 'confirm')));
+    form.append(status, error, dialogActions(document, dialogAction(cancel, 'cancel'), dialogAction(add, 'confirm')));
     const showTargets = () => {
         fill(target, targetsFor(kind.value).map(item => [item.id, item.stage ? label('ステージ', 'Stage') : item.name]));
         add.disabled = !target.value;

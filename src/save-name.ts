@@ -1,4 +1,5 @@
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
+import {createWorkbenchDialog} from './workbench-dialog.js';
 
 /**
  * The save name is the name a project is saved under where a project title cannot be used as is: a folder in the
@@ -64,13 +65,11 @@ export function askSaveName({document, locale, title, current}: {
     const text = saveNameTexts(locale);
     const ja = locale.startsWith('ja');
     return new Promise(resolve => {
-        const dialog = document.createElement('dialog');
-        dialog.className = 'tw-project-file-dialog';
-        dialog.setAttribute('aria-label', text.title);
+        const frame = createWorkbenchDialog(document, locale, {title: text.title, size: 'small',
+            onRequestClose: () => finish(null)});
+        const {dialog} = frame;
         dialog.setAttribute('data-save-name-dialog', '');
         const form = document.createElement('form');
-        const heading = document.createElement('h2');
-        heading.textContent = text.title;
         const explanation = document.createElement('p');
         explanation.textContent = text.explanation;
         const projectTitle = document.createElement('p');
@@ -95,9 +94,9 @@ export function askSaveName({document, locale, title, current}: {
         const ok = document.createElement('button');
         ok.type = 'submit';
         ok.textContent = 'OK';
-        form.append(heading, explanation, projectTitle, label, allowed, error,
+        form.append(explanation, projectTitle, label, allowed, error,
             dialogActions(document, dialogAction(cancel, 'cancel'), dialogAction(ok, 'confirm')));
-        dialog.append(form);
+        frame.body.append(form);
         const check = () => {
             const valid = checkSaveNameInput(input, error, locale);
             ok.disabled = !valid;
@@ -113,7 +112,6 @@ export function askSaveName({document, locale, title, current}: {
         };
         input.addEventListener('input', check);
         cancel.addEventListener('click', () => finish(null));
-        dialog.addEventListener('cancel', event => {event.preventDefault(); finish(null);});
         form.addEventListener('submit', event => {
             event.preventDefault();
             if (check()) finish(input.value.trim());
@@ -121,9 +119,7 @@ export function askSaveName({document, locale, title, current}: {
         // The first check shows nothing for an empty suggestion; the disabled OK is enough until the person types.
         ok.disabled = !isValidSaveName(input.value.trim());
         if (input.value) check();
-        document.body.append(dialog);
-        if (typeof dialog.showModal === 'function') dialog.showModal();
-        else dialog.setAttribute('open', '');
+        frame.showModal();
         input.focus();
         input.select?.();
     });

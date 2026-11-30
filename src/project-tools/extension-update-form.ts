@@ -83,17 +83,21 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
     form.append(notes);
     const list = make('ul', undefined, {'data-extension-list': ''});
     const status = make('p', label('確認中…', 'Inspecting…'), {role: 'status'});
-    const done = make('button', label('閉じる', 'Close'), {type: 'button'});
-    done.onclick = close;
+    const cancel = make('button', label('キャンセル', 'Cancel'), {type: 'button'});
+    cancel.onclick = close;
     const check = make('button', label('変更内容を確認', 'Check Changes'), {type: 'button'});
     const apply = make('button', label('適用', 'Apply'), {type: 'submit'});
     check.disabled = true;
     apply.disabled = true;
-    const actions = dialogActions(document, dialogAction(done, 'close'), check, dialogAction(apply, 'confirm'));
+    // The dialog closes from the × in its header; the action row cancels, checks, then applies.
+    const actions = dialogActions(document, dialogAction(cancel, 'cancel'), check, dialogAction(apply, 'confirm'));
     if (add) {
+        // Adding an extension opens the GUI's library, so it belongs to the body rather than the action row.
+        const links = make('div', undefined, {class: 'tw-workbench-dialog__links'});
         const button = make('button', label('機能拡張の追加', 'Add Extension'), {type: 'button'});
         button.onclick = () => {close(); add();};
-        actions.prepend(button);
+        links.append(button);
+        form.append(links);
     }
     form.append(list, status, actions);
 

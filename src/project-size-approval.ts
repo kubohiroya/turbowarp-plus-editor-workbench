@@ -1,4 +1,5 @@
-import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
+// SPDX-License-Identifier: MPL-2.0
+import {createWorkbenchDialog, dialogButton} from './workbench-dialog.js';
 /**
  * Ask whether to open a project larger than the Editor's standard limit (issue #428).
  *
@@ -22,21 +23,24 @@ export interface ProjectSizeQuestion {
 }
 
 export function confirmLargeProject(document: Document | undefined, locale: string | undefined,
-    {bytes, limit}: ProjectSizeQuestion, {className, signal}: {className?: string; signal?: AbortSignal} = {}):
+    {bytes, limit}: ProjectSizeQuestion, {signal}: {
+        /** @deprecated Ignored: the question opens in the shared dialog frame, which a host must not restyle. */
+        className?: string;
+        signal?: AbortSignal;
+    } = {}):
     Promise<boolean> {
     if (!document?.body || signal?.aborted) return Promise.resolve(false);
     const ja = (locale || document.documentElement.lang || '').startsWith('ja');
     return new Promise(resolve => {
-        const dialog = document.createElement('dialog');
-        if (typeof dialog.showModal !== 'function') {
+        if (typeof document.createElement('dialog').showModal !== 'function') {
             resolve(false);
             return;
         }
-        const title = document.createElement('h2');
-        title.textContent = ja ? '大きな作品を開く' : 'Open a Large Project';
-        dialog.setAttribute('aria-label', title.textContent);
+        const frame = createWorkbenchDialog(document, locale || document.documentElement.lang, {
+            title: ja ? '大きな作品を開く' : 'Open a Large Project', size: 'small',
+            onRequestClose: () => cancel()});
+        const {dialog} = frame;
         dialog.setAttribute('data-project-size-approval', '');
-        if (className) dialog.className = className;
         const message = document.createElement('p');
         message.textContent = ja ?
             `この作品は展開すると約 ${formatMiB(bytes)} MiB になり、標準の上限（${formatMiB(limit)} MiB）を超えています。` +
@@ -54,20 +58,16 @@ export function confirmLargeProject(document: Document | undefined, locale: stri
             resolve(answer);
         };
         const cancel = () => finish(false);
-        const button = (label: string, answer: boolean) => {
-            const node = document.createElement('button');
-            node.type = 'button';
-            node.textContent = label;
+        const button = (label: string, answer: boolean, action: 'cancel' | 'confirm') => {
+            const node = dialogButton(document, label, action);
             node.addEventListener('click', () => finish(answer));
             return node;
         };
-        const decline = button(ja ? '開かない' : 'Don’t Open', false);
-        dialog.addEventListener('cancel', event => { event.preventDefault(); cancel(); });
+        const decline = button(ja ? '開かない' : 'Don’t Open', false, 'cancel');
         signal?.addEventListener('abort', cancel, {once: true});
-        dialog.append(title, message, advice, dialogActions(document, dialogAction(decline, 'cancel'),
-            dialogAction(button(ja ? '開く' : 'Open', true), 'confirm')));
-        document.body.append(dialog);
-        dialog.showModal();
+        frame.body.append(message, advice);
+        frame.actions(decline, button(ja ? '開く' : 'Open', true, 'confirm'));
+        frame.showModal();
         // The safe answer has the focus, so Enter alone does not open the project.
         decline.focus();
     });

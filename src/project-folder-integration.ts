@@ -31,6 +31,7 @@ import {followProjectTitleCommits, reflectProjectTitle, type DeviceFolderRenameO
     type RepositoryRenameOutcome}
     from './project-title.ts';
 import {showNotice} from './project-notice.ts';
+import {askConfirmation, showMessage} from './workbench-dialog.ts';
 import {bindProjectOpenTabActions, openBrowserProjectInNewTab, openProjectInNewTab} from './project-open-tabs.ts';
 import {flushPendingSurfaceEdits} from '@kubohiroya/turbowarp-plus-editor-windows/surfaces';
 import {getDocumentWorkspace} from './sprite-tabs.ts';
@@ -172,6 +173,10 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
             locale: host.locale,
             attachNavigation
         });
+        // In place of window.confirm: asks only while the project has unsaved changes.
+        const confirmReplace = async (language: string, message: string) => !host.isProjectDirty() ||
+            askConfirmation(document, language, {title: language.startsWith('ja') ? '作品を開く' : 'Open Project', message,
+                confirmLabel: language.startsWith('ja') ? '開く' : 'Open'});
         const folderHost: FolderHost & {saveWithLock?: typeof saveWithLock} = {
             describeBrowserRepository: readBrowserRepositoryInfo,
             blockReload: {
@@ -252,7 +257,10 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                     return openBrowserProjectInNewTab(vm, browserProjectId);
                 }
                 if (openProjectInNewTab(vm, {kind: 'folder', directory: project, root})) return false;
-                if (await folder.openDirectory(project, () => view.confirm(openSavedFolderQuestion(locale))) !== 'opened') return false;
+                // The folder asks synchronously and only while the project is dirty; ask first in the shared dialog.
+                const replace = await confirmReplace(locale, openSavedFolderQuestion(locale));
+                if (!replace) return false;
+                if (await folder.openDirectory(project, () => replace) !== 'opened') return false;
                 await gitPanel?.selectRepository?.(root, project);
                 return true;
             },
@@ -344,7 +352,9 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                         throw error;
                     }
                     for await (const _entry of (directory as unknown as {values(): AsyncIterable<unknown>}).values()) {
-                        view.alert(folderNotEmptyMessage(language));
+                        await showMessage(document, language, {
+                            title: language.startsWith('ja') ? 'フォルダを選び直してください' : 'Choose Another Folder',
+                            message: folderNotEmptyMessage(language)});
                         return null;
                     }
                     return directory;
@@ -360,8 +370,10 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                         if (id) await projects.remove(id);
                     }
                 },
-                openProject: (root: FileSystemDirectoryHandle) => folder.openDirectory(root, () => view.confirm(
-                    openRepositoryProjectQuestion(language)), root, {locale: language})
+                openProject: async (root: FileSystemDirectoryHandle) => {
+                    const replace = await confirmReplace(language, openRepositoryProjectQuestion(language));
+                    return replace ? folder.openDirectory(root, () => replace, root, {locale: language}) : 'cancelled';
+                }
             });
         } : undefined;
         folders.set(vm, {folder, workflows, openRemote});

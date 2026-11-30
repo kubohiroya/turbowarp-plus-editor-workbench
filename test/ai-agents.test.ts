@@ -91,7 +91,7 @@ async function mountMenu(t, {locale = 'ja', storage = memoryStorage(), desktop =
     const root = createRoot(document.getElementById('menu')!);
     t.after(() => {
         act(() => root.unmount());
-        document.querySelector('[role="dialog"]')?.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+        document.querySelector('dialog.tw-plus-dialog')?.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
         dom.window.close();
         for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key);
     });
@@ -153,13 +153,15 @@ test('the settings dialog edits presets and the user\'s own services', async t =
     const {dom, document, show, key, items, storage, act, trigger} = await mountMenu(t);
     show();
     act(() => items().at(-1)!.click());
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const dialog = document.querySelector<HTMLElement>('dialog.tw-plus-dialog')!;
     assert.ok(dialog, 'the settings item opens the dialog');
     assert.equal(document.querySelector('[role="menu"]'), null, 'and closes the menu');
-    assert.equal(dialog.getAttribute('aria-modal'), 'true');
+    assert.equal(dialog.querySelector('.tw-plus-dialog__close')!.getAttribute('aria-label'), '閉じる');
+    assert.deepEqual([...dialog.querySelectorAll<HTMLButtonElement>('.tw-plus-dialog-actions button')]
+        .map(item => [item.textContent, item.dataset.dialogAction]), [['キャンセル', 'cancel'], ['保存', 'confirm']]);
     assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent, 'AI エージェント設定');
     const field = (group: string, label: string) => {
-        const scope = [...document.querySelectorAll('[role="dialog"] [role="group"]')].find(item => item.getAttribute('aria-label') === group)!;
+        const scope = [...document.querySelectorAll('dialog.tw-plus-dialog [role="group"]')].find(item => item.getAttribute('aria-label') === group)!;
         const labelElement = [...scope.querySelectorAll('label')].find(item => item.textContent === label)!;
         return document.getElementById(labelElement.htmlFor) as HTMLInputElement;
     };
@@ -193,7 +195,7 @@ test('the settings dialog edits presets and the user\'s own services', async t =
     name.value = 'Old chat';
     field('追加したサービス 1', 'URL').value = 'https://chatgpt.com/c/1';
     act(() => button('保存').click());
-    assert.equal(document.querySelector('[role="dialog"]'), null);
+    assert.equal(document.querySelector('dialog.tw-plus-dialog'), null);
     assert.equal(document.activeElement, trigger, 'focus returns to where the menu was opened');
     assert.deepEqual(summary(readAgentSettings(storage)), [
         ['chatgpt', 'ChatGPT', false, 'https://chatgpt.com/'],
@@ -205,18 +207,13 @@ test('the settings dialog edits presets and the user\'s own services', async t =
     assert.deepEqual(items().map(item => item.textContent), ['Claude', 'Old chat', 'AI エージェント設定…'],
         'the menu reads the saved settings when it opens');
     act(() => items().at(-1)!.click());
-    const again = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const again = document.querySelector<HTMLElement>('dialog.tw-plus-dialog')!;
     assert.equal(field('Claude', 'Claude URL').value, 'https://claude.ai/chat/1');
     assert.equal(field('追加したサービス 1', '名前').value, 'Old chat');
-    const focusables = [...again.querySelectorAll<HTMLElement>('button, input')];
-    act(() => focusables.at(-1)!.focus());
-    key(focusables.at(-1)!, 'Tab');
-    assert.equal(document.activeElement, focusables[0], 'Tab stays inside the dialog');
-    key(focusables[0], 'Tab', {shiftKey: true});
-    assert.equal(document.activeElement, focusables.at(-1));
     field('Claude', 'Claude URL').value = '';
-    key(again, 'Escape');
-    assert.equal(document.querySelector('[role="dialog"]'), null, 'Escape closes without saving');
+    // Esc reaches a native modal dialog as its cancel event; the shared frame treats it as the ×.
+    act(() => {again.dispatchEvent(new dom.window.Event('cancel', {cancelable: true}));});
+    assert.equal(document.querySelector('dialog.tw-plus-dialog'), null, 'Escape closes without saving');
     assert.equal(document.activeElement, trigger);
     assert.equal(readAgentSettings(storage).services[1].target.url, 'https://claude.ai/chat/1');
 });
@@ -230,7 +227,7 @@ test('an emptied preset address goes back to the default, and a refused save kee
     const returnFocus = document.querySelector('button')!;
     let result;
     openAgentSettingsDialog({document, locale: 'en', storage, returnFocus, onSave: settings => { result = settings; }});
-    const dialog = document.querySelector('[role="dialog"]')!;
+    const dialog = document.querySelector('dialog.tw-plus-dialog')!;
     assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent, 'AI agent settings');
     const url = dialog.querySelector<HTMLInputElement>('input[type="url"]')!;
     assert.equal(url.value, 'https://chatgpt.com/c/9');
@@ -247,7 +244,7 @@ test('an emptied preset address goes back to the default, and a refused save kee
     assert.equal(alert.hasAttribute('hidden'), false);
     assert.match(alert.textContent!, /could not be saved/);
     [...opened.element.querySelectorAll('button')].find(item => item.textContent === 'Cancel')!.click();
-    assert.equal(document.querySelector('[role="dialog"]'), null);
+    assert.equal(document.querySelector('dialog.tw-plus-dialog'), null);
 });
 
 test('saving web settings preserves unknown target kinds without listing them', async t => {
@@ -257,7 +254,7 @@ test('saving web settings preserves unknown target kinds without listing them', 
     show();
     assert.deepEqual(items().map(item => item.textContent), ['ChatGPT', 'Claude', 'AI agent settings…']);
     act(() => items().at(-1)!.click());
-    const dialog = document.querySelector('[role="dialog"]')!;
+    const dialog = document.querySelector('dialog.tw-plus-dialog')!;
     act(() => dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
     assert.deepEqual(JSON.parse(storage.values.get(agentSettingsKey)!).services.at(-1), opaque);
 });

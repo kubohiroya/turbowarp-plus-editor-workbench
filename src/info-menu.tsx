@@ -1,4 +1,5 @@
 import React from 'react';
+import {PlusDialogActions, PlusDialogFrame} from '@kubohiroya/turbowarp-plus-editor-windows';
 import type {ProjectFormatSource} from './project-tools/format-source.js';
 import {useLayoutPreference, type LayoutPreference} from './layout-preference.js';
 
@@ -79,8 +80,6 @@ export function ProjectInfoMenu({
     const [changingLayout, setChangingLayout] = React.useState(false);
     // The layout the person is asked to switch to, while the confirmation is open.
     const [layoutQuestion, setLayoutQuestion] = React.useState<boolean | null>(null);
-    const layoutDialog = React.useRef<HTMLDialogElement>(null);
-    const layoutCancel = React.useRef<HTMLButtonElement>(null);
     const menu = React.useRef<HTMLDetailsElement>(null);
     const trigger = React.useRef<HTMLElement>(null);
     const displayTrigger = React.useRef<HTMLButtonElement>(null);
@@ -155,18 +154,19 @@ export function ProjectInfoMenu({
         if (submenu === 'display' && !displaySettings?.open) closeAndFocus();
     }, [submenu, displaySettings?.open, closeAndFocus]);
 
-    React.useLayoutEffect(() => {
-        const dialog = layoutDialog.current;
-        if (layoutQuestion === null || !dialog || dialog.open) return;
-        dialog.showModal?.();
-        // The safe answer has the focus, so Enter alone does not change the layout.
-        layoutCancel.current?.focus();
+    // Closing a modal dialog puts focus back where it was when the dialog opened, so the trigger takes the focus
+    // only after the frame has unmounted.
+    const focusTriggerAfterDialog = React.useRef(false);
+    React.useEffect(() => {
+        if (layoutQuestion !== null || !focusTriggerAfterDialog.current) return;
+        focusTriggerAfterDialog.current = false;
+        trigger.current?.focus({preventScroll: true});
     }, [layoutQuestion]);
 
     const answerLayoutQuestion = async (confirmed: boolean) => {
         const enabled = layoutQuestion;
         if (enabled === null || changingLayout) return;
-        layoutDialog.current?.close();
+        focusTriggerAfterDialog.current = true;
         setLayoutQuestion(null);
         if (confirmed) {
             setChangingLayout(true);
@@ -318,16 +318,16 @@ export function ProjectInfoMenu({
             </a>
         </nav>
     </details>
-    {layoutText && <dialog className="tw-info-menu__layout-dialog" ref={layoutDialog} aria-labelledby={`${formatDescriptionId}-layout`}
-        onCancel={event => { event.preventDefault(); void answerLayoutQuestion(false); }}>
-        <h2 id={`${formatDescriptionId}-layout`}>{layoutText.title}</h2>
-        <p>{layoutText.message}</p>
-        <div className="tw-plus-dialog-actions">
-            <button type="button" data-dialog-action="cancel" ref={layoutCancel}
+    {layoutText && <PlusDialogFrame title={layoutText.title} size="small" className="tw-info-menu__layout-dialog"
+        closeLabel={japanese ? '閉じる' : 'Close'} onRequestClose={() => void answerLayoutQuestion(false)}
+        actions={<PlusDialogActions>
+            {/* The safe answer has the focus, so Enter alone does not change the layout. */}
+            <button type="button" data-dialog-action="cancel" data-initial-focus=""
                 onClick={() => void answerLayoutQuestion(false)}>{japanese ? 'キャンセル' : 'Cancel'}</button>
             <button type="button" data-dialog-action="confirm"
                 onClick={() => void answerLayoutQuestion(true)}>{layoutText.confirm}</button>
-        </div>
-    </dialog>}
+        </PlusDialogActions>}>
+        <p className="tw-plus-dialog__message">{layoutText.message}</p>
+    </PlusDialogFrame>}
     </>;
 }

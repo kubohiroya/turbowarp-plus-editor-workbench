@@ -3,6 +3,8 @@ import {createPortal} from 'react-dom';
 import {createDockview, DefaultTab, themeLight} from 'dockview';
 import type {DockviewGroupPanel, GroupPanelPartInitParameters, IDockviewPanel, SerializedDockview} from 'dockview';
 import {connectOpenerDocument} from '@kubohiroya/turbowarp-plus-editor-windows/opener-document';
+import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
+import {createWorkbenchDialog} from './workbench-dialog.ts';
 import {createSpriteLayoutMenu} from './sprite-layout-menu.ts';
 import {createPanelDisplay} from './panel-display.ts';
 import {NativeAssetPanel, SpriteAssetPane} from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-asset-pane';
@@ -626,27 +628,25 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
 
     function openRenameDialog(target: Target) {
         if (renameDialog || !canRename(target)) return;
-        const dialog = document.createElement('dialog');
-        dialog.className = 'tw-plus-sprite-rename';
-        dialog.setAttribute('aria-label', text.title);
+        const frame = createWorkbenchDialog(document, japanese ? 'ja' : 'en', {title: text.title, size: 'small',
+            className: 'tw-plus-sprite-rename'});
+        const {dialog} = frame;
         const form = document.createElement('form');
         form.method = 'dialog';
-        const title = document.createElement('strong');
-        title.textContent = text.title;
         const input = document.createElement('input');
         input.type = 'text';
         input.setAttribute('aria-label', text.name);
         input.value = target.getName();
-        const save = document.createElement('button');
+        const save = dialogAction(document.createElement('button'), 'confirm');
         save.value = 'save';
         save.textContent = text.save;
-        const cancel = document.createElement('button');
-        cancel.value = 'cancel';
+        // Enter submits with the form's first submit button, so Cancel, though first in the row, is a plain button.
+        const cancel = dialogAction(document.createElement('button'), 'cancel');
+        cancel.type = 'button';
+        cancel.addEventListener('click', () => frame.close());
         cancel.textContent = text.cancel;
-        const actions = document.createElement('div');
-        actions.append(save, cancel);
-        form.append(title, input, actions);
-        dialog.append(form);
+        form.append(input, dialogActions(document, cancel, save));
+        frame.body.append(form);
         dialog.addEventListener('close', () => {
             dialog.remove();
             if (renameDialog !== dialog) return;
@@ -665,33 +665,30 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         const panel = dockview.getPanel(id);
         if (renameDialog || !item?.request.renameTab || !panel) return;
         const title = japanese ? 'タブの名前を変更' : 'Rename tab';
-        const dialog = document.createElement('dialog');
-        dialog.className = 'tw-plus-sprite-rename';
-        dialog.setAttribute('aria-label', title);
+        const frame = createWorkbenchDialog(document, japanese ? 'ja' : 'en', {title, size: 'small',
+            className: 'tw-plus-sprite-rename'});
+        const {dialog} = frame;
         const form = document.createElement('form');
         form.method = 'dialog';
-        const heading = document.createElement('strong');
-        heading.textContent = title;
         const input = document.createElement('input');
         input.type = 'text';
         input.required = true;
         input.setAttribute('aria-label', japanese ? 'タブの名前' : 'Tab name');
         input.value = panel.title;
-        const save = document.createElement('button');
+        const save = dialogAction(document.createElement('button'), 'confirm');
         save.value = 'save';
         save.textContent = japanese ? '変更' : 'Rename';
         input.addEventListener('input', () => {save.disabled = !input.value.trim();});
-        const cancel = document.createElement('button');
-        cancel.value = 'cancel';
+        // Enter submits with the form's first submit button, so Cancel, though first in the row, is a plain button.
+        const cancel = dialogAction(document.createElement('button'), 'cancel');
+        cancel.type = 'button';
+        cancel.addEventListener('click', () => frame.close());
         cancel.textContent = japanese ? 'キャンセル' : 'Cancel';
-        cancel.formNoValidate = true;
-        const actions = document.createElement('div');
-        actions.append(save, cancel);
-        form.append(heading, input, actions);
+        form.append(input, dialogActions(document, cancel, save));
         form.addEventListener('submit', event => {
-            if (event.submitter !== cancel && !input.value.trim()) event.preventDefault();
+            if (!input.value.trim()) event.preventDefault();
         });
-        dialog.append(form);
+        frame.body.append(form);
         dialog.addEventListener('close', () => {
             dialog.remove();
             if (renameDialog !== dialog) return;
