@@ -161,7 +161,8 @@ turbowarp-plus-editor の `packages/editor-ui` と `packages/editor-backpack` �
 | --- | --- |
 | `./project-info-menu` | 作品と設定のメニュー。作品名の欄と、ホストが渡す GUI の表示設定を含む |
 | `./edit-menu` | 編集メニューのワークスペースの操作、復元、置換のショートカット |
-| `./code-menu` | メニューバーの「コード」メニュー。きれいにする・コードブロックの再配置・意味に応じた再配置、見え方の切り替えと折りたたみ、ハットにつながっていないブロックと使われていない変数・リストの削除。操作はコードエリア（Code Views の `getDockedScriptLayout(vm)`）から `getCode` で受け取り、GUI の `MenuLabel` などのメニュー部品を受け取って描く（`renderCodeMenu`） |
+| `./code-menu` | メニューバーの「コード」メニュー。きれいにする・コードブロックの再配置・意味に応じた再配置、見え方の切り替えと折りたたみ、ハットにつながっていないブロックと使われていない変数・リストの削除。操作はコードエリア（Code Views の `getDockedScriptLayout(vm)`）から `getCode` で受け取り、GUI の `MenuLabel` などのメニュー部品を受け取って描く（`renderCodeMenu`）。「重複コードの検索…」は `./duplicate-code` が `vm.runtime` ごとにつないだ口を開く |
+| `./duplicate-code` | 重複コードの検索。条件のダイアログ（一致の厳しさ・最小ブロック数・範囲・結果の表示先。表示先は次回の既定として覚える）、進捗、見つかった分を残すキャンセル、作品が変わった後の古い結果の表示、該当箇所への移動。エディタのタブが `DuplicateCodeHost` を置き、作品ごとに開く口をつなぐ。検索は project-model の `findDuplicateCode`。スタイルは `project-search.css` |
 | `./project-file-menu`・`./project-file-dialogs` | ファイルメニュー、新しいプロジェクトを作成…（メモリ上・フォルダ・GitHub の新しいリポジトリ）、プロジェクトのコピーを保存（現在の形式・埋め込み・フォルダ、GitHub の新しいリポジトリ）、保存用の名前、書き出しの表示、拡張の置き場所のフォーム |
 | `./project-search` | 作品全体の検索と置換のボックス（検索そのものは `@kubohiroya/turbowarp-plus-editor-project-model` にある） |
 | `./project-load-progress`・`./project-load-progress-view`・`./project-size-approval` | 読み込みの進み具合と、標準の上限を超える作品を開く前の確認 |

@@ -35,7 +35,8 @@ async function render(t, locale = 'ja', overrides: Record<string, unknown> = {})
         dom.window.close();
         for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key);
     });
-    act(() => root.render(h(CodeMenu, {locale, getCode: () => commands, MenuLabel, MenuBarMenu, MenuSection, MenuItem,
+    const vm = overrides.vm as object | undefined;
+    act(() => root.render(h(CodeMenu, {locale, vm, getCode: () => commands, MenuLabel, MenuBarMenu, MenuSection, MenuItem,
         renderIcon: icon => h('i', {'data-icon': icon})})));
     const document = dom.window.document;
     const openMenu = () => act(() => (document.querySelector('[data-label]') as HTMLElement).click());
@@ -52,11 +53,13 @@ test('the Code menu lists layout, view and tidying in three groups, with the cou
         .map(button => button.textContent)), [
         ['きれいにする', 'コードブロックの再配置…', 'スクリプトを意味に応じて再配置する…'],
         ['✓通常配置の見え方', 'Z配置の見え方', 'N配置の見え方', 'すべて折りたたむ', '折りたたみをすべて解除'],
-        ['ハットにつながっていないブロックを削除（3個）', '使われていない変数とリストを削除（2個）']
+        ['ハットにつながっていないブロックを削除（3個）', '使われていない変数とリストを削除（2個）'],
+        ['重複コードの検索…']
     ]);
     // Folding works only in a serial layout.
+    // Without a project whose editor tabs connected the duplicate search, it cannot open.
     assert.deepEqual(buttons().filter(button => button.disabled).map(button => button.textContent),
-        ['すべて折りたたむ', '折りたたみをすべて解除']);
+        ['すべて折りたたむ', '折りたたみをすべて解除', '重複コードの検索…']);
 });
 
 test('choosing a command closes the menu and runs it in the code area', async t => {
@@ -77,4 +80,20 @@ test('nothing to delete and a code area that cannot be changed leave the command
     const enabled = buttons().filter(button => !button.disabled).map(button => button.textContent);
     assert.deepEqual(enabled, ['✓Normal layout view', 'Z layout view', 'N layout view']);
     assert.ok(buttons().some(button => button.textContent === 'Delete 0 blocks not under a hat'));
+});
+
+test('Find Duplicate Code opens what the editor tabs connected for the project, even when the code area is busy', async t => {
+    const {connectDuplicateCodeOpener} = await import('../dist/duplicate-code.js');
+    const project = {targets: []};
+    const opened: string[] = [];
+    const disconnect = connectDuplicateCodeOpener(project, () => opened.push('open'));
+    t.after(disconnect);
+    const {document, openMenu, buttons, press} = await render(t, 'en', {vm: {runtime: project}, canArrange: () => false});
+    openMenu();
+    const item = buttons().find(button => button.textContent === 'Find Duplicate Code…')!;
+    assert.equal(item.disabled, false);
+    assert.equal(item.querySelector('[data-icon]')!.getAttribute('data-icon'), 'findAndReplace');
+    press('Find Duplicate Code');
+    assert.deepEqual(opened, ['open']);
+    assert.equal(document.querySelector('ul'), null);
 });

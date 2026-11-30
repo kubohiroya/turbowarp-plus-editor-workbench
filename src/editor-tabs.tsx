@@ -9,6 +9,7 @@ import {SpriteEditorToolbar, spriteEditorSections} from '@kubohiroya/turbowarp-p
 import {editClonedSpriteVariable, SpriteCloneInspector, SpriteClonePagination, SpriteCloneVariables}
     from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-clone-inspector';
 import {centerProjectComment} from './project-search-box.js';
+import {DuplicateCodeHost} from './duplicate-code.js';
 import {activateTargetView, connectProjectSearchNavigation, openVariableSearch,
     type SearchNavigation} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
 import {countVariableAccesses} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search';
@@ -583,6 +584,7 @@ export function createEditorTabLayout({welcomeBrand, desktopCodeEnabled, openDes
         const editorCommands = selection && code ? {...selection, open: code.context.open} : selection ?? code?.context ?? null;
         return <SpriteTargetTabsContext.Provider value={spriteTabs.listTabs}><SpriteCodeProvider value={editorCommands}>
             <SpriteCloneInspector vm={vm}>{content}</SpriteCloneInspector>
+            {multiView && <DuplicateCodeHost vm={vm} locale={locale} getScratchBlocks={getScratchBlocks} />}
             {code && <BackCodeWindows vm={vm} windows={code.windows} front={code.front}
                 attachBackpackDrop={attachBackpackDrop} />}
         </SpriteCodeProvider></SpriteTargetTabsContext.Provider>;
