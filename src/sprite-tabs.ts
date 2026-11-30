@@ -392,7 +392,11 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             }}
         ],
         getTabContextMenuItems: ({panel}) => {
-            if (documents.get(panel.id)?.request.openInNewTab) return [{component: 'duplicate-document'}];
+            const utility = documents.get(panel.id)?.request;
+            if (utility?.openInNewTab || utility?.renameTab) return [
+                ...utility.openInNewTab ? [{component: 'duplicate-document'}] : [],
+                ...utility.renameTab ? [{component: 'rename-document'}] : []
+            ];
             const view = views.get(panel.id);
             if (!view) return [];
             const items = [];
@@ -403,6 +407,9 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             return items;
         },
         createContextMenuItemComponent: ({component}) => {
+            if (component === 'rename-document') {
+                return createTargetTabMenuItem(document, japanese ? 'タブの名前を変更' : 'Rename tab', 'rename', openDocumentRenameDialog);
+            }
             if (component === 'duplicate-document') {
                 const label = japanese ? '新しいタブで開く' : 'Open in new tab';
                 return createTargetTabMenuItem(document, label, 'new-tab', id => documents.get(id)?.request.openInNewTab?.());
@@ -646,6 +653,55 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             renameDialog = undefined;
             if (dialog.returnValue === 'save' && input.value.trim() && canRename(target) &&
                 input.value !== target.getName()) vm.renameSprite?.(target.id, input.value);
+        }, {once: true});
+        renameDialog = dialog;
+        root.append(dialog);
+        dialog.showModal();
+        input.select();
+    }
+
+    function openDocumentRenameDialog(id: string) {
+        const item = documents.get(id);
+        const panel = dockview.getPanel(id);
+        if (renameDialog || !item?.request.renameTab || !panel) return;
+        const title = japanese ? 'タブの名前を変更' : 'Rename tab';
+        const dialog = document.createElement('dialog');
+        dialog.className = 'tw-plus-sprite-rename';
+        dialog.setAttribute('aria-label', title);
+        const form = document.createElement('form');
+        form.method = 'dialog';
+        const heading = document.createElement('strong');
+        heading.textContent = title;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.required = true;
+        input.setAttribute('aria-label', japanese ? 'タブの名前' : 'Tab name');
+        input.value = panel.title;
+        const save = document.createElement('button');
+        save.value = 'save';
+        save.textContent = japanese ? '変更' : 'Rename';
+        input.addEventListener('input', () => {save.disabled = !input.value.trim();});
+        const cancel = document.createElement('button');
+        cancel.value = 'cancel';
+        cancel.textContent = japanese ? 'キャンセル' : 'Cancel';
+        cancel.formNoValidate = true;
+        const actions = document.createElement('div');
+        actions.append(save, cancel);
+        form.append(heading, input, actions);
+        form.addEventListener('submit', event => {
+            if (event.submitter !== cancel && !input.value.trim()) event.preventDefault();
+        });
+        dialog.append(form);
+        dialog.addEventListener('close', () => {
+            dialog.remove();
+            if (renameDialog !== dialog) return;
+            renameDialog = undefined;
+            const name = input.value.trim();
+            if (dialog.returnValue === 'save' && name && documents.get(id) === item && dockview.getPanel(id) === panel) {
+                item.request.renameTab?.(name);
+                item.request.title = name;
+                panel.api.setTitle(name);
+            }
         }, {once: true});
         renameDialog = dialog;
         root.append(dialog);
