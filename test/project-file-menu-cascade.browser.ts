@@ -42,7 +42,7 @@ bundle: true, write: false, format: 'iife', target: 'es2022'});
 const css = (await build({entryPoints: [
     fileURLToPath(new URL('../src/project-file-menu.css', import.meta.url)),
     fileURLToPath(new URL('../src/info-menu.css', import.meta.url))
-], outdir: '.', bundle: true, write: false})).outputFiles.map(file => file.text).join('\n');
+], outdir: '.', bundle: true, write: false, loader: {'.png': 'dataurl'}})).outputFiles.map(file => file.text).join('\n');
 
 async function openMenu(t: TestContext, narrow = false, compare = false) {
     const args = process.platform === 'darwin' ? ['--single-process', '--no-zygote', '--disable-crash-reporter'] : [];

@@ -1,5 +1,10 @@
 TurboWarp Plus Editor Workbench is licensed under MPL-2.0. See LICENSE.
 
+The Pura thumbnail in src/assets/pura-thumbnail.png is cropped from the Pura
+artwork in the TurboWarp Plus Editor introductory course:
+https://github.com/kubohiroya/turbowarp-plus-guides-intro/blob/569d02bc4a4eb2b982b22cefbe047bbbc02f60cd/story/assets/pura.png
+Copyright 2026 Hiroya Kubo. Licensed under MPL-2.0. See LICENSE.
+
 The Mark GitHub and Law icons in src/info-menu.tsx are from GitHub Octicons
 (https://github.com/primer/octicons).
 
