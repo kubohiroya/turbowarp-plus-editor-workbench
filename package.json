@@ -52,6 +52,10 @@
       "types": "./dist/code-menu.d.ts",
       "default": "./dist/code-menu.js"
     },
+    "./duplicate-code": {
+      "types": "./dist/duplicate-code.d.ts",
+      "default": "./dist/duplicate-code.js"
+    },
     "./editor.css": "./src/editor.css",
     "./extension-file-menu": {
       "types": "./dist/extension-file-menu.d.ts",
@@ -277,7 +281,7 @@
     "url": "git+https://github.com/kubohiroya/turbowarp-plus-editor-workbench.git"
   },
   "dependencies": {
-    "@kubohiroya/turbowarp-plus-editor-project-model": "0.2.1",
+    "@kubohiroya/turbowarp-plus-editor-project-model": "0.3.0",
     "@kubohiroya/turbowarp-plus-editor-sprite-panes": "0.13.0",
     "@kubohiroya/turbowarp-script-transfer": "0.2.0",
     "@kubohiroya/turbowarp-title-menu": "0.11.0",

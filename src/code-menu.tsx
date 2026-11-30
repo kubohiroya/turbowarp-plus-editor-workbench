@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 /**
- * The Code menu of the menu bar: how the scripts of the code area are laid out, how they are shown, and the
- * clean-up of blocks and variables that do nothing. The commands come from the code area (`getCode`), so this
- * menu holds only the labels and their order. It keeps its own open state: clicking elsewhere, another menu
+ * The Code menu of the menu bar: how the scripts of the code area are laid out, how they are shown, the
+ * clean-up of blocks and variables that do nothing, and the search for code written more than once. The
+ * commands come from the code area (`getCode`) and from the project (`./duplicate-code`), so this menu holds
+ * only the labels and their order. It keeps its own open state: clicking elsewhere, another menu
  * included, closes it through the GUI's `MenuLabel`.
  */
 import React from 'react';
+import type {SearchProject} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search';
+import {duplicateCodeOpener} from './duplicate-code.js';
 
 export type CodeLayoutView = 'free' | 'z' | 'n';
 
@@ -29,10 +32,12 @@ export interface CodeCommands {
     deleteUnusedVariables(): number;
 }
 
-export type CodeMenuIcon = 'cleanup' | 'calls' | 'collapse' | 'expand' | 'delete';
+export type CodeMenuIcon = 'cleanup' | 'calls' | 'collapse' | 'expand' | 'delete' | 'findAndReplace';
 
 export interface CodeMenuProps {
     locale: string;
+    /** The project's VM. "Find Duplicate Code…" opens what the editor tabs connected for `vm.runtime`. */
+    vm?: {runtime?: SearchProject};
     getCode(): CodeCommands | undefined;
     MenuLabel: React.ComponentType<{open: boolean; onOpen(): void; onClose(): void; children: React.ReactNode}>;
     MenuBarMenu: React.ComponentType<{className?: string; open: boolean; place?: 'left' | 'right'; children: React.ReactNode}>;
@@ -53,7 +58,8 @@ const text = {
         free: 'Normal layout view', z: 'Z layout view', n: 'N layout view',
         foldAll: 'Fold all', unfoldAll: 'Unfold all',
         unattached: (count: number) => count === 1 ? 'Delete 1 block not under a hat' : `Delete ${count} blocks not under a hat`,
-        unused: (count: number) => count === 1 ? 'Delete 1 unused variable or list' : `Delete ${count} unused variables and lists`
+        unused: (count: number) => count === 1 ? 'Delete 1 unused variable or list' : `Delete ${count} unused variables and lists`,
+        duplicates: 'Find Duplicate Code…'
     },
     ja: {
         menu: 'コード', cleanUp: 'きれいにする', rearrange: 'コードブロックの再配置…',
@@ -61,7 +67,8 @@ const text = {
         free: '通常配置の見え方', z: 'Z配置の見え方', n: 'N配置の見え方',
         foldAll: 'すべて折りたたむ', unfoldAll: '折りたたみをすべて解除',
         unattached: (count: number) => `ハットにつながっていないブロックを削除（${count}個）`,
-        unused: (count: number) => `使われていない変数とリストを削除（${count}個）`
+        unused: (count: number) => `使われていない変数とリストを削除（${count}個）`,
+        duplicates: '重複コードの検索…'
     }
 };
 
@@ -76,7 +83,7 @@ const codeIcon = (
 );
 
 export function CodeMenu(props: CodeMenuProps) {
-    const {locale, getCode, MenuLabel, MenuBarMenu, MenuSection, MenuItem, renderIcon,
+    const {locale, vm, getCode, MenuLabel, MenuBarMenu, MenuSection, MenuItem, renderIcon,
         menuClassName, labelClassName, caret, place = 'right'} = props;
     const [open, setOpen] = React.useState(false);
     const t = /^ja(?:-|$)/i.test(locale) ? text.ja : text.en;
@@ -100,6 +107,7 @@ export function CodeMenu(props: CodeMenuProps) {
     const unattached = usable ? code!.unattachedBlocks() : 0;
     const unused = usable ? code!.unusedVariables().length : 0;
     const view = code?.view.view;
+    const openDuplicates = open ? duplicateCodeOpener(vm?.runtime) : undefined;
     return <MenuLabel open={open} onOpen={() => setOpen(true)} onClose={close}>
         {codeIcon}
         <span className={labelClassName}>{t.menu}</span>
@@ -127,6 +135,13 @@ export function CodeMenu(props: CodeMenuProps) {
                     run(commands => commands.deleteUnattachedBlocks()), 'delete')}
                 {item('unused', t.unused(unused), unused > 0,
                     run(commands => commands.deleteUnusedVariables()), 'delete')}
+            </MenuSection>
+            <MenuSection>
+                {item('duplicates', t.duplicates, Boolean(openDuplicates), () => {
+                    const current = duplicateCodeOpener(vm?.runtime);
+                    close();
+                    current?.();
+                }, 'findAndReplace')}
             </MenuSection>
         </MenuBarMenu>
     </MenuLabel>;
