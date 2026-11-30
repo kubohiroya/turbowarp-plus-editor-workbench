@@ -469,6 +469,8 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             pickDeviceFolder: folderWorkflows?.pickEmptyFolder && (() => folderWorkflows.pickEmptyFolder(locale)),
             createFolder: async (destination, title) => Boolean(createFolder && await createFolderFromCurrentProject(vm,
                 (serialize, current) => createFolder(serialize, current, title, destination))),
+            initializeRepository: folderWorkflows?.initializeRepository &&
+                (signal => folderWorkflows.initializeRepository!(signal)),
             repositoryCreation: folderWorkflows?.repositoryCreation,
             serialize: title => serializeProjectFolder(vm, payloads, title),
             trackProject() {

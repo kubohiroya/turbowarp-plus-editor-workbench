@@ -36,6 +36,7 @@ import {flushPendingSurfaceEdits} from '@kubohiroya/turbowarp-plus-editor-window
 import {getDocumentWorkspace} from './sprite-tabs.ts';
 import {activateTargetView, connectionFor} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
 import {bindProjectRepositoryCreation} from '@kubohiroya/turbowarp-plus-editor-git/project-repository-host';
+import {initializeLocalRepository} from '@kubohiroya/turbowarp-plus-editor-git/local-repository';
 import type {BrowserRepositoryFolders, DesktopRepositoryCreation, ProjectRepositoryHostServices}
     from '@kubohiroya/turbowarp-plus-editor-git/project-repository-host';
 
@@ -291,8 +292,16 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
             };
         };
         const stopAssetPublication = services.tools.bindAssetPublication?.(vm, assetPublication);
+        // A new project folder created with Git enabled: the folder is its own repository root.
+        const initializeRepository = localGit ? async (signal?: AbortSignal) => {
+            const root = folder.directory;
+            if (!root) throw new Error(locale.startsWith('ja') ? 'プロジェクトフォルダが開いていません。' : 'No project folder is open.');
+            await initializeLocalRepository(root, {signal});
+            if (folder.directory === root) await gitPanel?.selectRepository?.(root, root);
+        } : undefined;
         const workflows = (): ProjectFolderWorkflows => ({
             createFolder, copyFolder, pickEmptyFolder, locations, markSaved: host.markSaved, folderLocation, repositoryCreation,
+            initializeRepository,
             ...saveCommitWorkflows(), assetPublication: assetPublication()
         });
         // Open Remote Git Repository…: a read session clones the repository into an empty folder on the device or in the

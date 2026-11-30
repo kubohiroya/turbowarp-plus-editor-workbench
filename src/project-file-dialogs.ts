@@ -723,11 +723,12 @@ export type NewProjectDestination = 'memory' | 'browser' | 'device' | 'github';
 /**
  * What the new project dialog asks the host to create. `title` is the project title; `saveName` is the name of the
  * folder (and, for GitHub, of the repository: it equals `draft.name`), always a valid save name
- * ({@link isValidSaveName}). For GitHub, `workingCopy` says where the working copy is kept.
+ * ({@link isValidSaveName}). `git` makes the new folder a Git repository (see {@link NewProjectChoices.gitFolders}).
+ * For GitHub, `workingCopy` says where the working copy is kept.
  */
 export type NewProjectRequest =
     | {destination: 'memory'; format?: ProjectSb3Format}
-    | {destination: 'browser' | 'device'; title: string; saveName: string}
+    | {destination: 'browser' | 'device'; title: string; saveName: string; git?: boolean}
     | {destination: 'github'; title: string; saveName: string; draft: GitHubRepositoryDraft; workingCopy: 'browser' | 'device'};
 
 /** `created` closes the dialog; `cancelled` (the person cancelled a picker, say) keeps it open with its entries. */
@@ -752,6 +753,11 @@ export interface NewProjectChoices {
      * Firefox), and leaving it out hides it.
      */
     deviceFolders?: boolean;
+    /**
+     * Offers each project folder choice a second time with Git enabled: the new folder becomes an empty Git
+     * repository, recorded from the Git panel.
+     */
+    gitFolders?: boolean;
     /** Offers a new GitHub repository, with its working copy in the browser or on the device. */
     github?: NewProjectGitHub;
 }
@@ -784,7 +790,7 @@ export function renderNewProjectForm(document: Document, locale: string, options
     close: (result: NewProjectResult) => void) {
     const label = (ja: string, en: string) => locale.startsWith('ja') ? ja : en;
     const id = `tw-new-project-${++newProjectForms}`;
-    const {browserFolders, deviceFolders, github: githubProvider} = options;
+    const {browserFolders, deviceFolders, gitFolders, github: githubProvider} = options;
     const workingCopies = [...(deviceFolders !== undefined ? ['device'] : []), ...(browserFolders ? ['browser'] : [])];
     const form = document.createElement('form');
     form.setAttribute('data-new-project-form', '');
@@ -805,22 +811,34 @@ export function renderNewProjectForm(document: Document, locale: string, options
         if (reason) {
             input.disabled = true;
             row.title = reason;
-            const note = document.createElement('p');
-            note.id = `${id}-${group}-${value}-reason`;
-            note.textContent = reason;
+            // Choices that share a reason, such as a device folder with and without Git, share its note.
+            let note = [...parent.querySelectorAll<HTMLElement>(`p[id^="${id}-${group}-"]`)]
+                .find(shown => shown.textContent === reason);
+            if (!note) {
+                note = document.createElement('p');
+                note.id = `${id}-${group}-${value}-reason`;
+                note.textContent = reason;
+                parent.append(note);
+            }
             input.setAttribute('aria-describedby', note.id);
-            parent.append(note);
         }
         return input;
     };
     const unavailable = deviceFolders === false ? deviceFolderReason(label) : undefined;
+    const browserFolder = label('ブラウザー内のプロジェクトフォルダ', 'Project folder in this browser');
+    const deviceFolder = label('デバイス内のプロジェクトフォルダ', 'Project folder on this device');
+    const withGit = (text: string) => text + label('（Git 有効化）', ' (Git enabled)');
     radio(destinations, 'destination', 'memory', label('メモリ上の SB3', 'In memory (SB3)')).checked = true;
-    if (browserFolders) radio(destinations, 'destination', 'browser',
-        label('ブラウザー内のプロジェクトフォルダ', 'Project folder in this browser'));
-    if (deviceFolders !== undefined) radio(destinations, 'destination', 'device',
-        label('手元のプロジェクトフォルダ', 'Project folder on this device'), unavailable);
+    if (browserFolders) {
+        radio(destinations, 'destination', 'browser', browserFolder);
+        if (gitFolders) radio(destinations, 'destination', 'browser-git', withGit(browserFolder));
+    }
+    if (deviceFolders !== undefined) {
+        radio(destinations, 'destination', 'device', deviceFolder, unavailable);
+        if (gitFolders) radio(destinations, 'destination', 'device-git', withGit(deviceFolder), unavailable);
+    }
     if (githubProvider && workingCopies.length) radio(destinations, 'destination', 'github',
-        label('Git のリモートリポジトリ', 'Git remote repository (GitHub)'));
+        label('Git のリモートリポジトリ（Git 有効化）', 'Git remote repository on GitHub (Git enabled)'));
     fields.append(destinations);
 
     const formats = document.createElement('fieldset');
@@ -871,10 +889,8 @@ export function renderNewProjectForm(document: Document, locale: string, options
         const legend = document.createElement('legend');
         legend.textContent = label('作業用の写しの置き場所', 'Keep the working copy');
         workingCopy.append(legend);
-        if (deviceFolders !== undefined) radio(workingCopy, 'working-copy', 'device',
-            label('手元のプロジェクトフォルダ', 'Project folder on this device'), unavailable);
-        if (browserFolders) radio(workingCopy, 'working-copy', 'browser',
-            label('ブラウザー内のプロジェクトフォルダ', 'Project folder in this browser'));
+        if (deviceFolders !== undefined) radio(workingCopy, 'working-copy', 'device', deviceFolder, unavailable);
+        if (browserFolders) radio(workingCopy, 'working-copy', 'browser', browserFolder);
         const preferred = [...workingCopy.querySelectorAll<HTMLInputElement>('input')].find(input => !input.disabled);
         if (preferred) preferred.checked = true;
         github.panel.append(workingCopy);
@@ -921,8 +937,9 @@ export function renderNewProjectForm(document: Document, locale: string, options
         close(result);
     };
     cancel.onclick = () => finish('cancelled');
-    const destination = () => (form.querySelector<HTMLInputElement>('input[name="destination"]:checked')?.value ??
-        'memory') as NewProjectDestination;
+    const choice = () => form.querySelector<HTMLInputElement>('input[name="destination"]:checked')?.value ?? 'memory';
+    // `browser-git` and `device-git` are the folder destinations with Git enabled.
+    const destination = () => choice().replace(/-git$/u, '') as NewProjectDestination;
     const selectedWorkingCopy = () => workingCopy.querySelector<HTMLInputElement>('input:checked')?.value as
         'browser' | 'device' | undefined;
     const titleValue = () => title.value.trim();
@@ -1023,7 +1040,8 @@ export function renderNewProjectForm(document: Document, locale: string, options
                     focus = saveName;
                     return;
                 }
-                await run({destination: selected, title: projectTitle, saveName: name});
+                await run({destination: selected, title: projectTitle, saveName: name,
+                    ...choice().endsWith('-git') ? {git: true} : {}});
                 return;
             }
             if (!reviewed) {

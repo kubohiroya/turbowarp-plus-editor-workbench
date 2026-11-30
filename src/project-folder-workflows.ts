@@ -27,6 +27,11 @@ export interface ProjectFolderWorkflows {
     markSaved?(): void;
     /** `browser` when new project folders go to the browser's own storage, where there is no folder picker. */
     folderLocation?: 'device' | 'browser';
+    /**
+     * Makes the open project folder an empty Git repository (branch `main`, no commits) and binds the Git panel to it,
+     * for a new project folder created with Git enabled.
+     */
+    initializeRepository?(signal?: AbortSignal): Promise<void>;
     repositoryCreation?: ProjectRepositoryCreation;
     commit?: ProjectCommitPort;
     publication?: ProjectPublicationPort;

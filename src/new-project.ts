@@ -42,6 +42,11 @@ export interface NewProjectHost {
     pickDeviceFolder?(): Promise<FileSystemDirectoryHandle | null>;
     /** Creates a project folder at `destination` from the open (new default) project and opens it. */
     createFolder(destination: NewProjectFolderDestination, title: string, signal: AbortSignal): Promise<boolean>;
+    /**
+     * Makes the project folder just opened by {@link NewProjectHost.createFolder} an empty Git repository and shows it
+     * in the Git panel. With it, the dialog offers each folder choice with Git enabled as well.
+     */
+    initializeRepository?(signal: AbortSignal): Promise<void>;
     /** Offers a new GitHub repository. Needs {@link NewProjectHost.serialize}. */
     repositoryCreation?: NewProjectRepositoryCreation;
     /** Serializes the open project as a project folder titled `title`, for the repository's first commit. */
@@ -65,7 +70,8 @@ export interface NewProjectHost {
 
 /**
  * Create New Project…: the new project dialog's choices and its `createIn`. The in-memory project is the GUI's own
- * `create`. A folder or a GitHub repository starts from the same default project, named by the dialog. The device
+ * `create`. A folder or a GitHub repository starts from the same default project, named by the dialog. A folder with
+ * Git enabled is created as a folder first and then made an empty Git repository. The device
  * folder is picked before anything else, while the click still allows the picker. A GitHub repository is created,
  * its first commit pushed and its root opened as the project folder; pressing Create again after a stopped setup
  * resumes it instead of making another repository. Pass both to `openNewProjectDialog` or the host's new project
@@ -144,13 +150,27 @@ export function createNewProjectHandler(host: NewProjectHost): {
         const target = request.destination === 'device' ? await host.pickDeviceFolder?.() : 'browser';
         if (!target || !await host.openDefaultProject(signal)) return 'cancelled';
         host.nameProject(title, saveName);
-        return await host.createFolder(target, title, signal) ? 'created' : 'cancelled';
+        if (!await host.createFolder(target, title, signal)) return 'cancelled';
+        if (request.git && host.initializeRepository) {
+            // The folder is already created and open, so a failure here is reported without keeping the dialog open:
+            // creating again would make a second folder.
+            try {
+                await host.initializeRepository(signal);
+            } catch (error) {
+                host.notify(label(
+                    `プロジェクトフォルダは作成しましたが、Git を有効にできませんでした：${(error as Error)?.message ?? error}`,
+                    `The project folder was created, but Git could not be enabled: ${(error as Error)?.message ?? error}`));
+            }
+        }
+        return 'created';
     };
     return {createIn, newProject: {
         ...(host.offerSb3Formats ? {offerSb3Formats: true} : {}),
         defaultTitle: host.defaultTitle,
         browserFolders: host.browserFolders,
         deviceFolders: host.deviceFolders,
+        ...(host.initializeRepository && (host.browserFolders || host.deviceFolders !== undefined) ?
+            {gitFolders: true} : {}),
         github: repositoryCreation && {
             connectForCreation: interaction => repositoryCreation.connect(interaction),
             licenses: repositoryCreation.licenses
