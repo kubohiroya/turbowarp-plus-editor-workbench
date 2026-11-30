@@ -317,9 +317,29 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                         if (format === 'folder') {
                             const serialize = () => serializeProjectFolder(vm, payloads, name);
                             // A new repository is opened only when the person chooses to open it at the end of the setup.
-                            if (request.git) return await folderWorkflows?.repositoryCreation?.start(request.git, serialize, current, signal);
-                            return mode === 'copy' ? await folderWorkflows?.copyFolder?.(serialize, current, name) :
-                                await folderWorkflows?.createFolder?.(serialize, current, name);
+                            if (request.git) {
+                                // A working copy on the device is picked first, while the click still allows the picker.
+                                const target = request.workingCopy === 'device' ?
+                                    await folderWorkflows?.pickEmptyFolder?.(locale) : request.workingCopy;
+                                if (target === null) return false;
+                                return await folderWorkflows?.repositoryCreation?.start(request.git, serialize, current, signal,
+                                    target);
+                            }
+                            const {location, initializeGit} = request;
+                            if (mode === 'copy') return await folderWorkflows?.copyFolder?.(serialize, current, name, {location, initializeGit});
+                            // A folder on the device is picked by createFolder itself, which asks before overwriting.
+                            const created = await folderWorkflows?.createFolder?.(serialize, current, name,
+                                location === 'browser' ? 'browser' : undefined);
+                            if (created && initializeGit) {
+                                try {
+                                    await folderWorkflows.initializeRepository?.(signal);
+                                } catch (error) {
+                                    showNotice(document, label(
+                                        `プロジェクトフォルダは保存しましたが、Git を有効にできませんでした：${(error as Error)?.message ?? error}`,
+                                        `The project folder was saved, but Git could not be enabled: ${(error as Error)?.message ?? error}`), {locale});
+                                }
+                            }
+                            return created;
                         }
                         let embed: (() => void) | undefined;
                         let commitMetadata: (() => void) | undefined;
@@ -349,6 +369,8 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                 }, close, {
                     folder: folderWorkflows?.createFolder ? {
                         location: folderWorkflows.folderLocation,
+                        ...folderWorkflows.locations && {locations: folderWorkflows.locations},
+                        ...folderWorkflows.initializeRepository && {gitFolders: true},
                         overwriteWarning: projectFolderOverwriteWarning(locale),
                         github: folderWorkflows.repositoryCreation && {
                             connectForCreation: folderWorkflows.repositoryCreation.connect,
