@@ -193,6 +193,10 @@ test('the dialog offers the conditions with their defaults and a × to close it'
 test('results list the sprites, the first block, the size and the count, and a place moves the editor there', async t => {
     const {open, dialog, submit, moves, selected, storage, act, settle} = await mountHost(t, 'en');
     open();
+    // The search button sits in the shared action row as the main action.
+    const searchButton = dialog()!.querySelector('button[type="submit"]') as HTMLButtonElement;
+    assert.equal(searchButton.dataset.dialogAction, 'confirm');
+    assert.ok(searchButton.parentElement!.classList.contains('tw-plus-dialog-actions'));
     await submit();
     await settle(() => Boolean(dialog()?.querySelector('.tw-duplicate-code__group')));
     assert.equal(storage.get('tw-plus-duplicate-code-display'), 'dialog');

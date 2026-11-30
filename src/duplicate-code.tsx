@@ -395,9 +395,9 @@ function DuplicateCodePanel({search, texts, place, notice, project, getMessages,
                     {texts[display]}
                 </label>)}
             </fieldset>}
-            <div className="tw-duplicate-code__buttons">
-                {searching && <button type="button" onClick={() => search.cancel()}>{texts.cancel}</button>}
-                <button type="submit" data-initial-focus="">
+            <div className="tw-duplicate-code__buttons tw-plus-dialog-actions">
+                {searching && <button type="button" data-dialog-action="cancel" onClick={() => search.cancel()}>{texts.cancel}</button>}
+                <button type="submit" data-dialog-action="confirm" data-initial-focus="">
                     {state.status === 'idle' ? texts.search : texts.searchAgain}
                 </button>
             </div>
