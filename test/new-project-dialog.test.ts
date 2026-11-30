@@ -154,9 +154,46 @@ test('only the destinations the host offers are listed, with Japanese labels', t
         [input.value, input.closest('label').textContent]), [
         ['memory', 'メモリ上の SB3'],
         ['browser', 'ブラウザー内のプロジェクトフォルダ'],
-        ['device', '手元のプロジェクトフォルダ'],
-        ['github', 'Git のリモートリポジトリ']
+        ['device', 'デバイス内のプロジェクトフォルダ'],
+        ['github', 'Git のリモートリポジトリ（Git 有効化）']
     ]);
+    const withGit = fixture(t, {browserFolders: true, deviceFolders: true, gitFolders: true,
+        github: {async connectForCreation() {return account;}}}, 'ja');
+    assert.deepEqual([...withGit.form.querySelectorAll<HTMLInputElement>('input[name="destination"]')].map(input =>
+        [input.value, input.closest('label').textContent]), [
+        ['memory', 'メモリ上の SB3'],
+        ['browser', 'ブラウザー内のプロジェクトフォルダ'],
+        ['browser-git', 'ブラウザー内のプロジェクトフォルダ（Git 有効化）'],
+        ['device', 'デバイス内のプロジェクトフォルダ'],
+        ['device-git', 'デバイス内のプロジェクトフォルダ（Git 有効化）'],
+        ['github', 'Git のリモートリポジトリ（Git 有効化）']
+    ]);
+    assert.equal([...withGit.form.querySelectorAll('label')].some(row => row.textContent.includes('手元')), false);
+});
+
+test('a Git-enabled folder asks for the same folder with git, and shares the folder fields', async t => {
+    const dialog = fixture(t, {browserFolders: true, deviceFolders: true, gitFolders: true});
+    dialog.choose('browser-git');
+    assert.equal(dialog.field('title').closest('label').hidden, false);
+    assert.equal(dialog.submit.textContent, 'Create');
+    dialog.type('title', 'Cat');
+    await dialog.next();
+    assert.deepEqual(dialog.requests, [{destination: 'browser', title: 'Cat', saveName: 'Cat', git: true}]);
+    const device = fixture(t, {deviceFolders: true, gitFolders: true});
+    device.choose('device-git');
+    assert.equal(device.submit.textContent, 'Choose a Folder and Create…');
+    device.type('title', 'Dog');
+    await device.next();
+    assert.deepEqual(device.requests, [{destination: 'device', title: 'Dog', saveName: 'Dog', git: true}]);
+});
+
+test('an unavailable device folder disables its Git-enabled choice too', t => {
+    const dialog = fixture(t, {deviceFolders: false, gitFolders: true});
+    assert.equal(dialog.radio('destination', 'device').disabled, true);
+    assert.equal(dialog.radio('destination', 'device-git').disabled, true);
+    assert.equal(dialog.radio('destination', 'device-git').getAttribute('aria-describedby'),
+        dialog.radio('destination', 'device').getAttribute('aria-describedby'));
+    assert.equal(dialog.form.querySelectorAll('fieldset p[id$="-reason"]').length, 1);
 });
 
 test('a folder in the browser takes the title, prefilled with the default title, as its save name', async t => {

@@ -153,3 +153,34 @@ test('the dialog choices come from the host', () => {
     const {newProject} = createNewProjectHandler(host([], {defaultTitle: 'Project', browserFolders: true, deviceFolders: false}));
     assert.deepEqual(newProject, {defaultTitle: 'Project', browserFolders: true, deviceFolders: false, github: undefined});
 });
+
+test('a Git-enabled folder is created and opened first, then made a Git repository', async () => {
+    const log: string[] = [];
+    const initializeRepository = async () => {log.push('git');};
+    const {createIn} = createNewProjectHandler(host(log, {initializeRepository}));
+    assert.equal(await createIn({destination: 'device', title: 'Cat', saveName: 'cat', git: true}, signal()), 'created');
+    assert.deepEqual(log, ['pick', 'default', 'name:Cat:cat', 'folder:picked:Cat', 'git']);
+    log.length = 0;
+    assert.equal(await createIn({destination: 'browser', title: 'Cat', saveName: 'cat'}, signal()), 'created');
+    assert.deepEqual(log, ['default', 'name:Cat:cat', 'folder:browser:Cat']);
+    log.length = 0;
+    assert.equal(await createNewProjectHandler(host(log, {initializeRepository, async createFolder() {return false;}}))
+        .createIn({destination: 'browser', title: 'Cat', saveName: 'cat', git: true}, signal()), 'cancelled');
+    assert.deepEqual(log, ['default', 'name:Cat:cat']);
+});
+
+test('a folder whose Git setup fails is still created, with a notice', async () => {
+    const log: string[] = [];
+    const {createIn} = createNewProjectHandler(host(log, {async initializeRepository() {throw new Error('exists');}}));
+    assert.equal(await createIn({destination: 'browser', title: 'Cat', saveName: 'cat', git: true}, signal()), 'created');
+    assert.deepEqual(log, ['default', 'name:Cat:cat', 'folder:browser:Cat',
+        'notify:The project folder was created, but Git could not be enabled: exists']);
+});
+
+test('the Git-enabled folder choices are offered only with a folder and a way to initialize Git', () => {
+    const initializeRepository = async () => {};
+    assert.equal(createNewProjectHandler(host([], {browserFolders: true, initializeRepository})).newProject.gitFolders, true);
+    assert.equal(createNewProjectHandler(host([], {deviceFolders: false, initializeRepository})).newProject.gitFolders, true);
+    assert.equal(createNewProjectHandler(host([], {initializeRepository})).newProject.gitFolders, undefined);
+    assert.equal(createNewProjectHandler(host([], {browserFolders: true})).newProject.gitFolders, undefined);
+});
