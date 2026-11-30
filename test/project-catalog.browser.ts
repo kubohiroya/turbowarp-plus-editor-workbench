@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
 import {chromium, expect} from '@playwright/test';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const bundle = await build({stdin: {resolveDir: root, contents: `
+    export {createProjectCatalogStore} from './dist/project-catalog.js';
+    export {openProjectCatalog} from './dist/project-catalog-dialog.js';
+`}, bundle: true, write: false, format: 'esm'});
+const sharedStyles = await readFile(new URL(import.meta.resolve('@kubohiroya/turbowarp-plus-editor-windows/styles.css')), 'utf8');
 
 async function setup(t, locale = 'ja') {
     const browser = await chromium.launch({headless: true});
@@ -14,15 +23,16 @@ async function setup(t, locale = 'ja') {
     await page.route('http://localhost:41223/**', async route => {
         const name = new URL(route.request().url()).pathname.slice(1);
         if (!name) return route.fulfill({contentType: 'text/html', body: '<!doctype html><button id="entry">Projects</button>'});
-        if (!['project-catalog.js', 'project-catalog-dialog.js', 'project-catalog.css'].includes(name)) return route.abort();
+        if (name === 'catalog.mjs') return route.fulfill({contentType: 'application/javascript', body: bundle.outputFiles[0].text});
+        if (!['project-catalog.css'].includes(name)) return route.abort();
         await route.fulfill({contentType: name.endsWith('.css') ? 'text/css' : 'application/javascript',
             body: await readFile(new URL(`../${name.endsWith('.css') ? 'src' : 'dist'}/${name}`, import.meta.url), 'utf8')});
     });
     await page.goto('http://localhost:41223/');
+    await page.addStyleTag({content: sharedStyles});
     await page.evaluate(async locale => {
         const w = window as any;
-        const {createProjectCatalogStore} = await import('http://localhost:41223/project-catalog.js');
-        const {openProjectCatalog} = await import('http://localhost:41223/project-catalog-dialog.js');
+        const {createProjectCatalogStore, openProjectCatalog} = await import('http://localhost:41223/catalog.mjs');
         document.head.append(Object.assign(document.createElement('link'), {rel: 'stylesheet', href: '/project-catalog.css'}));
         const root = await navigator.storage.getDirectory();
         const file = await root.getFileHandle('work.sb3', {create: true});
@@ -72,7 +82,11 @@ test('one catalog presents all four sources, keeps sorting, and forgets without 
     await row('Browser').locator('[data-catalog-action=forget]').click();
     await expect(page.locator('[data-project-id]')).toHaveCount(3);
     assert.equal(await page.evaluate(() => (window as any).calls.length), 0);
-    await page.locator('[data-catalog-action=close]').click();
+    const dismiss = page.getByRole('button', {name: '閉じる', exact: true});
+    await expect(dismiss).toHaveText('×');
+    await expect(dismiss).toHaveCSS('border-top-width', '0px');
+    await expect(dismiss).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await dismiss.press('Enter');
     await expect(page.locator('#entry')).toBeFocused();
     await page.locator('#entry').click();
     await expect(page.locator('select[name=sort]')).toHaveValue('title:asc');

@@ -89,12 +89,13 @@ export function renderAssetPublicationForm(document: Document, source: AssetPubl
         prepared?.dispose();prepared = undefined;draft = undefined;receipt = undefined;ready = false;
         preview.hidden = true;status.textContent = '';error.textContent = '';refresh();
     });reset.dataset.assetReset = '';
-    const cancel = button(text('閉じる', 'Close'), () => {
+    const dismiss = button(text('閉じる', 'Close'), close);
+    const stop = button(text('中止', 'Stop'), () => {
         if (busy) {operation?.abort();prepared?.dispose();}
-        else close();
     });
     form.append(outcome, status, error, dialogActions(document,
-        plan, publish, verify, reset, dialogAction(cancel, 'cancel'), dialogAction(apply, 'confirm')));
+        plan, publish, verify, reset, dialogAction(dismiss, 'close'), dialogAction(stop, 'cancel'),
+        dialogAction(apply, 'confirm')));
 
     function refresh() {
         const locked = busy || !!draft;
@@ -104,7 +105,9 @@ export function renderAssetPublicationForm(document: Document, source: AssetPubl
         verify.hidden = !receipt;verify.disabled = busy;
         apply.hidden = !receipt;apply.disabled = busy || !ready;
         reset.hidden = !draft;reset.disabled = busy;
-        cancel.textContent = busy ? text('中止', 'Stop') : text('閉じる', 'Close');
+        dismiss.hidden = busy;
+        if (!busy && document.activeElement === stop) dismiss.focus();
+        stop.hidden = !busy;
     }
     function explain(failure: unknown): string {
         const code = (failure as {code?: string})?.code;

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {renameCatalogProject, sortCatalog} from './project-catalog.js';
 import type {CatalogHost, CatalogProject, CatalogSort} from './project-catalog.js';
 
@@ -197,7 +198,7 @@ export function openProjectCatalog(document: Document, host: CatalogHost, locale
         const [by, direction] = order.value.split(':') as [CatalogSort['by'], CatalogSort['direction']];
         sort = await host.store.sort({by, direction});
     }));
-    dialog.append(header, removalNote, orderLabel, status, error, list, editor, close);
+    dialog.append(header, removalNote, orderLabel, status, error, list, editor, dialogActions(document, dialogAction(close, 'close')));
     document.body.append(dialog); dialog.showModal(); close.focus();
     void run(async () => {
         await host.refresh(); sort = await host.store.sort(); order.value = `${sort.by}:${sort.direction}`;
