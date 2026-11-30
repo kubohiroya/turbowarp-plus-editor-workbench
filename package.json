@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-plus-editor-workbench",
-  "version": "0.53.6",
+  "version": "0.54.0",
   "description": "The TurboWarp Plus Editor workbench: layout, dockable sprite tabs, stage, debugger tab and file menu",
   "type": "module",
   "license": "MPL-2.0",
@@ -247,7 +247,7 @@
     "test:browser": "npm run build && node --test test/*.browser.ts"
   },
   "devDependencies": {
-    "@kubohiroya/turbowarp-plus-editor-git": "0.35.14",
+    "@kubohiroya/turbowarp-plus-editor-git": "0.36.0",
     "@kubohiroya/turbowarp-plus-editor-windows": "0.2.4",
     "@playwright/test": "1.65.1",
     "@types/react": "18.3.32",
@@ -281,7 +281,7 @@
     "dockview": "8.10.0"
   },
   "peerDependencies": {
-    "@kubohiroya/turbowarp-plus-editor-git": ">=0.35.14 <0.36.0",
+    "@kubohiroya/turbowarp-plus-editor-git": ">=0.36.0 <0.37.0",
     "@kubohiroya/turbowarp-plus-editor-windows": ">=0.2.4 <0.3.0",
     "react": ">=16.14",
     "react-dom": ">=16.14",

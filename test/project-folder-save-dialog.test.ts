@@ -40,14 +40,21 @@ function fixture(t: TestContext, options: SaveAsFormOptions = {}, hasPicker = tr
         format.value = value;
         change(format);
     };
-    const enableGit = () => {
-        chooseFormat('folder');
-        const git = field<HTMLInputElement>('git');
-        git.checked = true;
-        change(git);
+    const radio = (value: string, group = 'destination') =>
+        form.querySelector<HTMLInputElement>(`input[name="${group}"][value="${value}"]`);
+    const choose = (value: string) => {
+        radio(value).checked = true;
+        // A radio's change bubbles to its fieldset, as in a browser.
+        radio(value).dispatchEvent(new dom.window.Event('change', {bubbles: true}));
     };
+    // The only folder place a single-location host offers.
+    const chooseFolder = () => choose(form.querySelector<HTMLInputElement>(
+        'input[name="destination"][value="browser"], input[name="destination"][value="device"]').value);
+    const enableGit = () => choose('github');
+    const destinations = () => [...form.querySelectorAll<HTMLInputElement>('input[name="destination"]')]
+        .map(input => [input.value, input.closest('label').textContent, input.disabled]);
     const next = async () => {submit.click(); await setImmediate();};
-    return {form, requests, field, chooseFormat, enableGit, next, submit,
+    return {form, requests, field, chooseFormat, choose, chooseFolder, radio, destinations, enableGit, next, submit,
         message: () => form.querySelector('[role="alert"]').textContent};
 }
 
@@ -56,7 +63,7 @@ test('folder format requires both the host and picker, and the current SB3 form 
     const withoutHost = fixture(t);
     for (const dialog of [withoutPicker, withoutHost]) {
         assert.deepEqual([...dialog.field<HTMLSelectElement>('format').options].map(option => option.value), ['current', 'embedded']);
-        assert.equal(dialog.field('git'), null);
+        assert.deepEqual(dialog.destinations(), [['file', 'SB3 file', false]]);
     }
     await withoutPicker.next();
     assert.deepEqual(withoutPicker.requests, [{name: 'Project', format: 'current'}]);
@@ -68,9 +75,9 @@ test('folder format requires both the host and picker, and the current SB3 form 
 
 test('a folder kept in the browser needs no picker, keeps the name, and has no overwrite warning', async t => {
     const dialog = fixture(t, {folder: {location: 'browser', overwriteWarning: 'Contents will be overwritten.'}}, false);
-    assert.deepEqual([...dialog.field<HTMLSelectElement>('format').options].map(option => option.value),
-        ['current', 'embedded', 'folder']);
-    dialog.chooseFormat('folder');
+    assert.deepEqual(dialog.destinations(), [['file', 'SB3 file', false], ['browser', 'Project folder in this browser', false]]);
+    dialog.choose('browser');
+    assert.equal(dialog.field('format').closest('label').hidden, true);
     const title = dialog.field<HTMLInputElement>('title');
     assert.equal(title.closest('label, div').hidden, false);
     assert.equal(title.disabled, false);
@@ -84,7 +91,7 @@ test('a folder kept in the browser needs no picker, keeps the name, and has no o
 
 test('a folder on the device still hides the name and shows the overwrite warning', async t => {
     const dialog = fixture(t, {folder: {overwriteWarning: 'Contents will be overwritten.'}});
-    dialog.chooseFormat('folder');
+    dialog.choose('device');
     assert.equal(dialog.field<HTMLInputElement>('title').disabled, true);
     const warning = [...dialog.form.querySelectorAll('p')].find(element => element.textContent === 'Contents will be overwritten.');
     assert.equal(warning.hidden, false);
@@ -94,10 +101,8 @@ test('a folder on the device still hides the name and shows the overwrite warnin
 test('saving a local folder has no authentication step', async t => {
     let auth = 0;
     const dialog = fixture(t, {folder: {github: {async connectForCreation() {auth++; return account;}}}});
-    assert.equal(dialog.field('git').closest('div').hidden, true);
-    dialog.chooseFormat('folder');
-    assert.equal(dialog.field('git').closest('div').hidden, false);
-    assert.equal(dialog.field<HTMLInputElement>('git').checked, false);
+    assert.deepEqual(dialog.destinations().map(([value]) => value), ['file', 'device', 'github']);
+    dialog.chooseFolder();
     assert.equal(dialog.field('github-name').closest('fieldset').disabled, true);
     await dialog.next();
     assert.deepEqual(dialog.requests, [{name: 'Project', format: 'folder'}]);
@@ -166,4 +171,70 @@ test('rejects unsafe URLs, unavailable owners, and invalid topics before confirm
     await dialog.next();
     assert.match(dialog.form.querySelector('dl').textContent, /https:\/\/github\.com\/Team\/app/);
     assert.match(dialog.form.querySelector('dl').textContent, /Public/);
+});
+
+test('a host with both places lists the same destinations as Create New Project, in Japanese', async t => {
+    const dom = new JSDOM('<body></body>');
+    t.after(() => dom.window.close());
+    Object.assign(dom.window, {showDirectoryPicker() {throw new Error('unused');}});
+    const storage = {filename: 'Project.sb3', canSave: true} as unknown as ProjectFileStorage;
+    const form = renderSaveAsForm(dom.window.document, 'ja', storage, async () => true, () => {}, {folder: {
+        locations: {browser: true, device: true}, gitFolders: true,
+        github: {async connectForCreation() {return account;}}}});
+    assert.deepEqual([...form.querySelectorAll<HTMLInputElement>('input[name="destination"]')]
+        .map(input => [input.value, input.closest('label').textContent]), [
+        ['file', 'SB3 ファイル'],
+        ['browser', 'ブラウザー内のプロジェクトフォルダ'],
+        ['browser-git', 'ブラウザー内のプロジェクトフォルダ（Git 有効化）'],
+        ['device', 'デバイス内のプロジェクトフォルダ'],
+        ['device-git', 'デバイス内のプロジェクトフォルダ（Git 有効化）'],
+        ['github', 'Git のリモートリポジトリ（Git 有効化）']
+    ]);
+    assert.equal(form.querySelector('[name="git"]'), null);
+    assert.equal(form.textContent.includes('手元'), false);
+});
+
+test('each folder destination asks for its place, and Git-enabled ones for an empty repository', async t => {
+    const save = async (value: string, check?: (dialog: ReturnType<typeof fixture>) => void) => {
+        const dialog = fixture(t, {folder: {locations: {browser: true, device: true}, gitFolders: true}});
+        dialog.choose(value);
+        dialog.field('title').value = 'Cat';
+        check?.(dialog);
+        await dialog.next();
+        return dialog.requests;
+    };
+    assert.deepEqual(await save('browser-git', dialog => {
+        assert.equal(dialog.field('format').closest('label').hidden, true);
+        assert.equal(dialog.submit.textContent, 'Save in This Browser…');
+    }), [{name: 'Cat', format: 'folder', location: 'browser', initializeGit: true}]);
+    assert.deepEqual(await save('device-git', dialog => {
+        assert.equal(dialog.submit.textContent, 'Choose Where to Save…');
+    }), [{name: 'Cat', format: 'folder', location: 'device', initializeGit: true}]);
+    assert.deepEqual(await save('device'), [{name: 'Cat', format: 'folder', location: 'device'}]);
+    assert.deepEqual(await save('file', dialog => {
+        assert.equal(dialog.field('format').closest('label').hidden, false);
+    }), [{name: 'Cat', format: 'current'}]);
+});
+
+test('without the folder picker, the device destinations a host lists are disabled with one shared reason', t => {
+    const dialog = fixture(t, {folder: {locations: {browser: true, device: true}, gitFolders: true}}, false);
+    assert.deepEqual(dialog.destinations().map(([value, , disabled]) => [value, disabled]), [
+        ['file', false], ['browser', false], ['browser-git', false], ['device', true], ['device-git', true]]);
+    assert.equal(dialog.radio('device-git').getAttribute('aria-describedby'),
+        dialog.radio('device').getAttribute('aria-describedby'));
+});
+
+test('a GitHub repository from a host with both places asks where its working copy goes', async t => {
+    const dialog = fixture(t, {folder: {locations: {browser: true, device: true},
+        github: {async connectForCreation() {return account;}}}});
+    dialog.choose('github');
+    assert.equal(dialog.radio('device', 'working-copy').checked, true);
+    dialog.radio('browser', 'working-copy').checked = true;
+    dialog.field('title').value = 'Cat';
+    dialog.field('github-url').value = 'https://github.com/octocat/cat';
+    await dialog.next();
+    await dialog.next();
+    await dialog.next();
+    assert.equal(dialog.requests.length, 1);
+    assert.equal(dialog.requests[0].format === 'folder' && dialog.requests[0].workingCopy, 'browser');
 });

@@ -17,8 +17,13 @@ export interface ProjectFolderWorkflows {
      */
     createFolder?(serialize: () => Promise<Uint8Array>, current: () => boolean, title?: string,
         destination?: 'browser' | FileSystemDirectoryHandle): Promise<boolean>;
-    /** Writes the current project into a new folder and leaves the open project as it is (Save a Copy, #679). */
-    copyFolder?(serialize: () => Promise<Uint8Array>, current: () => boolean, title?: string): Promise<boolean>;
+    /**
+     * Writes the current project into a new folder and leaves the open project as it is (Save a Copy, #679). `location`
+     * picks the browser's storage or a folder on the device (by default `folderLocation`); `initializeGit` makes the
+     * copy an empty Git repository.
+     */
+    copyFolder?(serialize: () => Promise<Uint8Array>, current: () => boolean, title?: string,
+        options?: {location?: 'browser' | 'device'; initializeGit?: boolean}): Promise<boolean>;
     /** Picks an empty folder on the device for a new project; `null` when the person cancelled or it was not empty. */
     pickEmptyFolder?(language: string): Promise<FileSystemDirectoryHandle | null>;
     /** Where new project folders can be made: the browser's own storage, and folders picked on the device. */
@@ -27,6 +32,11 @@ export interface ProjectFolderWorkflows {
     markSaved?(): void;
     /** `browser` when new project folders go to the browser's own storage, where there is no folder picker. */
     folderLocation?: 'device' | 'browser';
+    /**
+     * Makes the open project folder an empty Git repository (branch `main`, no commits) and binds the Git panel to it,
+     * for a new project folder created with Git enabled.
+     */
+    initializeRepository?(signal?: AbortSignal): Promise<void>;
     repositoryCreation?: ProjectRepositoryCreation;
     commit?: ProjectCommitPort;
     publication?: ProjectPublicationPort;

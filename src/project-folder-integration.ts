@@ -36,6 +36,7 @@ import {flushPendingSurfaceEdits} from '@kubohiroya/turbowarp-plus-editor-window
 import {getDocumentWorkspace} from './sprite-tabs.ts';
 import {activateTargetView, connectionFor} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
 import {bindProjectRepositoryCreation} from '@kubohiroya/turbowarp-plus-editor-git/project-repository-host';
+import {initializeLocalRepository} from '@kubohiroya/turbowarp-plus-editor-git/local-repository';
 import type {BrowserRepositoryFolders, DesktopRepositoryCreation, ProjectRepositoryHostServices}
     from '@kubohiroya/turbowarp-plus-editor-git/project-repository-host';
 
@@ -207,7 +208,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
         const folder = mountProjectFolder({vm: host.vm, document, locale: host.locale, host: folderHost,
             browserStorage: 'always'}) as LocalFolderMount | null;
         if (!folder) return null;
-        const {unpackProject, createFolder, copyFolder, folderLocation, locations, pickEmptyFolder} =
+        const {unpackProject, createFolder, folderLocation, locations, pickEmptyFolder} =
             createFolderSnapshotWorkflows({folder, view, locale, unpackProject: services.unpackProject, flushEdits: flushPendingSurfaceEdits});
         const browserStorage = folder.browserProjects;
         // Without the folder picker, repositories live in the browser's storage, with the project folder inside (#660).
@@ -291,8 +292,39 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
             };
         };
         const stopAssetPublication = services.tools.bindAssetPublication?.(vm, assetPublication);
+        // Save a Copy: the copy goes to the chosen place and is left closed; with Git it becomes its own repository.
+        const copyFolder: ProjectFolderWorkflows['copyFolder'] = unpackProject ? async (serialize, current, title, options = {}) => {
+            try {
+                const destination = (options.location ?? folderLocation) === 'browser' ? 'browser' as const :
+                    await view.showDirectoryPicker!({id: 'turbowarp-plus-project-folder', mode: 'readwrite'});
+                const written = await folder.copyToFolder({destination, title, current, collectEdits: flushPendingSurfaceEdits,
+                    prepareFiles: () => unpackProject(serialize, current)});
+                if (!written) return false;
+                if (options.initializeGit && localGit) {
+                    try {
+                        await initializeLocalRepository(written);
+                    } catch (error) {
+                        throw new Error(locale.startsWith('ja') ?
+                            `コピーは保存しましたが、Git を有効にできませんでした：${(error as Error)?.message ?? error}` :
+                            `The copy was saved, but Git could not be enabled: ${(error as Error)?.message ?? error}`);
+                    }
+                }
+                return true;
+            } catch (error) {
+                if ((error as DOMException).name === 'AbortError') return false;
+                throw error;
+            }
+        } : undefined;
+        // A new project folder created with Git enabled: the folder is its own repository root.
+        const initializeRepository = localGit ? async (signal?: AbortSignal) => {
+            const root = folder.directory;
+            if (!root) throw new Error(locale.startsWith('ja') ? 'プロジェクトフォルダが開いていません。' : 'No project folder is open.');
+            await initializeLocalRepository(root, {signal});
+            if (folder.directory === root) await gitPanel?.selectRepository?.(root, root);
+        } : undefined;
         const workflows = (): ProjectFolderWorkflows => ({
             createFolder, copyFolder, pickEmptyFolder, locations, markSaved: host.markSaved, folderLocation, repositoryCreation,
+            initializeRepository,
             ...saveCommitWorkflows(), assetPublication: assetPublication()
         });
         // Open Remote Git Repository…: a read session clones the repository into an empty folder on the device or in the
