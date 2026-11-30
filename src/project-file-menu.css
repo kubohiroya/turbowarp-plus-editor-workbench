@@ -202,8 +202,13 @@ li:has(> .tw-project-file-menu__submenu) {
     font-weight: 600;
 }
 
-.tw-workbench-dialog .tw-plus-dialog__body :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+/* A field grows along the row only inside a label (a row flex box). In a column box, such as the AI
+   agent settings fields, a flex basis would set its height instead. */
+.tw-workbench-dialog .tw-plus-dialog__body label:not([hidden]) > :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
     flex: 1 1 12rem;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
     min-inline-size: 0;
     padding: 0.375rem 0.5rem;
     border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
