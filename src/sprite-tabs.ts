@@ -1663,7 +1663,7 @@ type SpriteTabsProps<Snapshot> = Omit<TabOptions<Snapshot>, 'activateSection' | 
     selectedScript?: {targetId: string; id: string; focusRequest?: number};
     /**
      * Make a new function of this name in the target: a standard custom block, whose block text is the name,
-     * or a TurboWarp-Plus named function. Resolves with the id of the new hat, or with nothing when nothing
+     * or a TurboWarp Plus named function. Resolves with the id of the new hat, or with nothing when nothing
      * was made; a rejection may carry a `code` the pane explains. Without it, the functions sections have
      * no add button.
      */

@@ -16,7 +16,7 @@ test('the welcome groups Editor branding above the current target action and rel
     const group = welcome.element.firstElementChild;
     const button = group.querySelector('button');
     assert.equal(group.lastElementChild, button);
-    assert.equal(group.querySelector('h1').textContent, 'TurboWarp-Plus-Editor');
+    assert.equal(group.querySelector('h1').textContent, 'TurboWarp Plus Editor');
     assert.equal(group.querySelector('img').getAttribute('src'), '/editor-logo.svg');
     assert.match(group.textContent, /Version 0\.4\.1/);
     assert.match(group.textContent, /© 2026 Hiroya Kubo/);

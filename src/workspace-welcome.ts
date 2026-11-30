@@ -27,7 +27,7 @@ export function createWorkspaceWelcome(document: Document, options: {
     element.append(group);
 
     if (options.brand) {
-        const title = 'TurboWarp-Plus-Editor';
+        const title = 'TurboWarp Plus Editor';
         element.setAttribute('aria-label', title);
         const logo = document.createElement('img');
         logo.className = 'tw-plus-workspace-welcome__logo';

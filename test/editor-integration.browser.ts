@@ -24,7 +24,7 @@ test('the closed workspace shows Editor branding and reopens the selected sprite
             while (await tabs.count()) await tabs.first().locator('.dv-default-tab-action').click();
         };
         await closeAll();
-        await expect(brand.getByRole('heading', {name: 'TurboWarp-Plus-Editor', exact: true})).toBeVisible();
+        await expect(brand.getByRole('heading', {name: 'TurboWarp Plus Editor', exact: true})).toBeVisible();
         await expect(brand.locator('img')).toHaveJSProperty('naturalWidth', 328);
         const openSprite = brand.getByRole('button', {name: 'スプライトを開く', exact: true});
         await expect(openSprite).toBeVisible();
