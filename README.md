@@ -143,6 +143,7 @@ These moved here from `packages/editor-ui` and `packages/editor-backpack` in tur
 | --- | --- |
 | `./project-info-menu` | The project and settings menu, with the project title field and the GUI's display settings the host passes in |
 | `./edit-menu` | The Edit menu's workspace commands, restore and the replace shortcut |
+| `./code-menu` | The menu bar's Code menu: clean up, rearrange code blocks, rearrange by relationships, the layout view and folding, and deleting blocks not under a hat and unused variables and lists. It takes the commands from the code area (Code Views' `getDockedScriptLayout(vm)`) through `getCode` and draws with the GUI's menu parts (`renderCodeMenu`) |
 | `./project-file-menu`, `./project-file-dialogs` | The File menu, Create New Project… (in memory, a folder, or a new GitHub repository), Save a Copy of the Project (current, embedded or folder, and a new GitHub repository), save names, the export view and the extension storage form |
 | `./project-search` | The project-wide search and replace box (the search itself is in `@kubohiroya/turbowarp-plus-editor-project-model`) |
 | `./project-load-progress`, `./project-load-progress-view`, `./project-size-approval` | Loading progress, and asking before opening a project over the standard size limit |
