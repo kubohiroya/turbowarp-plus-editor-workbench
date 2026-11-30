@@ -18,6 +18,8 @@ const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
         const vm = {editingTarget: target, runtime: {targets: [target]}, on() {}, removeListener() {}, setEditingTarget() {}};
         const workspace = getDocumentWorkspace(vm);
         const sessions = new Map(); let next = 0, required = true;
+        window.utilityRenames = [];
+        window.utilityTargetName = () => target.getName();
         const props = {vm, multiView: true, locale, enabled: true, available: true, activeSection: 0,
             className: styles['sprite-tabs'], resize() {},
             viewAdapter: {capture: () => '', restore() {}, renderInactive() {}}};
@@ -32,6 +34,7 @@ const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
             const id = String(++next);
             workspace.open({reference: {providerId: 'test-utility', documentId: id}, title: 'Local Git', filename: 'Git', transient: true,
                 openInNewTab: open, canClose: () => !required || sessions.size > 1,
+                renameTab: name => window.utilityRenames.push({id, name}),
                 subscribeCloseState(listener) {listeners.add(listener);return () => listeners.delete(listener);},
                 mount(element, close) {
                     const draft = document.createElement('textarea');draft.value = 'view ' + id;element.append(draft);
@@ -50,7 +53,7 @@ plugins: [{name: 'css-modules', setup(build) {
     build.onLoad({filter: /\/src\/editor\.css$/}, async args => ({contents: await readFile(args.path, 'utf8'), loader: 'local-css'}));
 }}]});
 
-for (const locale of ['ja', 'en']) test(`utility tabs offer only duplication and dynamically protect their last required view (${locale})`, async t => {
+for (const locale of ['ja', 'en']) test(`utility tabs offer duplication and view-only renaming while protecting their last required view (${locale})`, async t => {
     const browser = await chromium.launch({headless: true});t.after(() => browser.close());
     const page = await browser.newPage({viewport: {width: 1100, height: 760}});
     const errors: string[] = [];page.on('pageerror', error => errors.push(error.message));
@@ -58,18 +61,42 @@ for (const locale of ['ja', 'en']) test(`utility tabs offer only duplication and
     await page.addStyleTag({content: bundle.outputFiles.find(file => file.path.endsWith('.css'))!.text});
     await page.addScriptTag({content: bundle.outputFiles.find(file => file.path.endsWith('.js'))!.text});
     await page.evaluate(locale => (window as any).mount(locale), locale);
-    const tabs = page.locator('.dv-tab').filter({hasText: 'Local Git'});
+    const tabs = page.locator('.dv-tab').filter({hasText: /Local Git|Send view/});
     await expect(tabs).toHaveCount(1);
     await expect(tabs.first().locator('.dv-default-tab-action')).toBeHidden();
     await tabs.first().click({button: 'right'});
     const duplicate = locale === 'ja' ? '新しいタブで開く' : 'Open in new tab';
-    assert.deepEqual(await page.getByRole('menuitem').allTextContents(), [duplicate]);
+    const rename = locale === 'ja' ? 'タブの名前を変更' : 'Rename tab';
+    assert.deepEqual(await page.getByRole('menuitem').allTextContents(), [duplicate, rename]);
     await page.getByRole('menuitem', {name: duplicate, exact: true}).click();
     await expect(tabs).toHaveCount(2);
     await tabs.first().hover();
     await expect(tabs.first().locator('.dv-default-tab-action')).toBeVisible();
     await tabs.nth(1).hover();
     await expect(tabs.nth(1).locator('.dv-default-tab-action')).toBeVisible();
+    const openRename = async () => {
+        await tabs.nth(1).click({button: 'right'});
+        await page.getByRole('menuitem', {name: rename, exact: true}).click();
+        return page.getByRole('dialog', {name: rename, exact: true});
+    };
+    let dialog = await openRename();
+    const field = locale === 'ja' ? 'タブの名前' : 'Tab name';
+    await expect(dialog.getByRole('textbox', {name: field})).toHaveValue('Local Git');
+    await dialog.getByRole('textbox', {name: field}).fill('   ');
+    await expect(dialog.getByRole('button', {name: locale === 'ja' ? '変更' : 'Rename', exact: true})).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(tabs.nth(1)).toContainText('Local Git');
+    dialog = await openRename();
+    await dialog.getByRole('textbox', {name: field}).fill('Cancelled name');
+    await dialog.getByRole('button', {name: locale === 'ja' ? 'キャンセル' : 'Cancel', exact: true}).click();
+    await expect(tabs.nth(1)).toContainText('Local Git');
+    dialog = await openRename();
+    await dialog.getByRole('textbox', {name: field}).fill(' Send view ');
+    await dialog.getByRole('textbox', {name: field}).press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(tabs.nth(1)).toContainText('Send view');
+    assert.deepEqual(await page.evaluate(() => (window as any).utilityRenames), [{id: '2', name: 'Send view'}]);
+    assert.equal(await page.evaluate(() => (window as any).utilityTargetName()), 'Sprite');
     await tabs.first().hover();
     await tabs.first().locator('.dv-default-tab-action').click();
     await expect(tabs).toHaveCount(1);

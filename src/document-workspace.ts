@@ -35,6 +35,8 @@ export interface DocumentPanelRequest {
     inactive?: boolean;
     /** Utilities can provide another independent view of the same backing document. */
     openInNewTab?(): void;
+    /** Stores a user-supplied caption for this view, without changing its backing document. */
+    renameTab?(title: string): void;
     /** Dynamic close protection, including the utility's last required view. */
     canClose?(): boolean;
     subscribeCloseState?(listener: () => void): () => void;
