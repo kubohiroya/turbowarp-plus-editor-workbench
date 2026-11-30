@@ -572,6 +572,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                 if (boundDirectory !== directory) return;
                 gitProject = !!repository && !!directory;
                 if (repository && directory) {
+                    gitPanel?.open(locale, true);
                     const accepted = await gitPanel?.selectRepository?.(repository, directory);
                     if (!disposed && boundDirectory === directory && accepted) ensureProjectTab();
                 } else gitPanel?.clearRepository?.();
@@ -585,7 +586,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
             scheduled = true;
             queueMicrotask(() => {
                 scheduled = false;
-                if (!disposed && gitProject) gitPanel?.open(document.documentElement.lang || locale, true);
+                if (!disposed && gitProject) gitPanel?.open(locale, true);
             });
         };
         const stopProjectTab = workspace.subscribeSave(ensureProjectTab);
