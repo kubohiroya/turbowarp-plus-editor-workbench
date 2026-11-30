@@ -33,6 +33,11 @@ export interface DocumentPanelRequest {
     tabGroup?: {id: string; label: string; color?: string; collapsed?: boolean};
     /** Opens the tab behind the active one, as when many tabs are opened at once. */
     inactive?: boolean;
+    /** Utilities can provide another independent view of the same backing document. */
+    openInNewTab?(): void;
+    /** Dynamic close protection, including the utility's last required view. */
+    canClose?(): boolean;
+    subscribeCloseState?(listener: () => void): () => void;
     mount(element: HTMLElement, close: () => void, onSaveAvailable?: () => void): DocumentPanelSession;
 }
 
