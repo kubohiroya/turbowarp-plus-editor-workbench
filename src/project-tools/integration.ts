@@ -22,6 +22,7 @@ import type {NewProjectChoices, NewProjectRequest, NewProjectResult, ProjectFile
     from '../project-file-dialogs.js';
 import {createNewProjectHandler} from '../new-project.js';
 import {showNotice} from '../project-notice.js';
+import {installProjectFocus} from '../project-focus.js';
 import {renderProjectCommitDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-commit-dialog';
 import {renderProjectPublicationDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-publication-dialog';
 import type {PublicationCommit} from '@kubohiroya/turbowarp-plus-editor-git/project-publication';
@@ -153,6 +154,17 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                 diagnostics.finish(state, state.phase === 'failed' ? state.title || '' : properties.loadedTitle() || '');
             }
         });
+        // A link may name a block of the project it opens (`focus_*` in the query); show it once the project loads.
+        const focusLocale = () => settings.getLocale?.() ?? settings.locale ?? 'en';
+        const stopFocus = vm.runtime ? installProjectFocus({
+            search: settings.search ?? globalThis.location?.search ?? '', project: vm.runtime, document,
+            loadState: () => properties.loadState(), subscribeLoad: listener => properties.subscribe(listener),
+            setEditingTarget: id => vm.setEditingTarget?.(id), editingTargetId: () => vm.editingTarget?.id,
+            workspace: () => (document?.defaultView as (Window & {ScratchBlocks?: {getMainWorkspace?(): any}}) | undefined)
+                ?.ScratchBlocks?.getMainWorkspace?.() ?? undefined,
+            locale: focusLocale,
+            notify: text => { if (document?.body) showNotice(document, text, {locale: focusLocale()}); }
+        }) : undefined;
         projects.set(vm, tools);
         syncFormat();
         let disposal;
@@ -161,7 +173,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                 vm.off?.('ASSET_PROGRESS', reportAssets);
                 vm.runtime?.off?.('PROJECT_LOADED', finishProject);
                 tools.catalog?.dispose();
-                unsubscribeFormat(); unsubscribe(); dialogs?.dispose(); properties.dispose(); diagnostics.dispose();
+                stopFocus?.(); unsubscribeFormat(); unsubscribe(); dialogs?.dispose(); properties.dispose(); diagnostics.dispose();
                 if (projects.get(vm) === tools) {
                     projects.delete(vm);
                     fileSaves.get(vm)?.abort();

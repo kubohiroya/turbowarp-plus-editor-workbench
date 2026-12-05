@@ -74,6 +74,10 @@
       "types": "./dist/project-file-dialogs.d.ts",
       "default": "./dist/project-file-dialogs.js"
     },
+    "./project-focus": {
+      "types": "./dist/project-focus.d.ts",
+      "default": "./dist/project-focus.js"
+    },
     "./project-url": {
       "types": "./dist/project-url.d.ts",
       "default": "./dist/project-url.js"

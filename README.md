@@ -339,6 +339,18 @@ Pass `entries.openURL` to `ProjectFileMenu` to add **Open SB3 File URL…** imme
 
 The Web Editor uses the `url` command of `project-open-tabs` to open the dialog in a separate tab, preserving the original project. Hosts without `entries.openURL` keep their existing menu. Run `npm run build` and `node --test test/project-url.test.ts test/project-file-menu.test.ts test/project-open-tabs.test.cts` for focused validation. Roll back the Editor connection and its Workbench dependency pin.
 
+
+### Opening a project at the block a link names
+
+`installProjectFocus(ports)` in `./project-focus` reads `focus_*` from the page's query. Once the first project loads, it opens the named sprite's code, centres and selects the block, and outlines it until the next click. `installProjectToolsHost` in `./project-tools` installs it, so a host needs no further wiring. What the parameters mean and how a block is found belong to `@kubohiroya/turbowarp-plus-editor-project-model/project-focus`.
+
+```text
+editor.html?project_url=https://example.com/work.sb3&focus=project.json&focus_target=Cat&focus_block=<block id>
+editor.html?project_url=https://example.com/work.sb3&focus_target=_stage_&focus_script=2&focus_index=3
+```
+
+`focus_script` counts scripts from the top (left first at the same height); `focus_index` counts the script's blocks from the top, including the blocks inside inputs. Both count from 1. With `focus_opcode`, a block that has changed is not opened. A link that does not match the project shows a notice and the project opens as it is. Projects opened later are not focused. Check with `node --test test/project-focus.test.ts`. To roll back, pin the previous Workbench version.
+
 ## Migrated project-size approval test
 
 `test/project-size-approval.test.cts` carries the dialog case from Editor #741. It checks the displayed size, default refusal focus, Japanese/English decisions, cancellation and the absence of a document through the built `./project-size-approval` entry. The existing `npm test` and CI run it without a GUI checkout or VM. Editor keeps its real-VM size-gate wiring check; originals stay until both this migration and the Loader measurement/consent migration are merged with successful CI. Revert the added test, test license and documentation to undo this migration, restoring the Editor originals first if removed.
