@@ -392,6 +392,17 @@ Fileメニューの「SB3ファイルを開く…」の直下に「SB3ファイ�
 
 Web Editorは `project-open-tabs` の `url` コマンドで別タブのURL入力を開き、元の作品を保持する。URLコマンドが渡されないホストのメニューは従来どおり。検証は `npm run build` と `node --test test/project-url.test.ts test/project-file-menu.test.ts test/project-open-tabs.test.cts`。切戻しはEditorのURLコマンド接続を外し、Workbenchの固定版を直前版へ戻す。
 
+### リンクが指すブロックを表示して開く
+
+`./project-focus` の `installProjectFocus(ports)` は、ページのクエリが `focus_*` でブロックを指していれば、最初に読み込んだ作品でそのスプライトのコードを開き、ブロックを中央に出して選択し、次にクリックするまで枠で強調する。`./project-tools` の `installProjectToolsHost` が組み込むので、ホストの追加の結線は要らない。引数の意味と解決は `@kubohiroya/turbowarp-plus-editor-project-model/project-focus` が持つ。
+
+```text
+editor.html?project_url=https://example.com/work.sb3&focus=project.json&focus_target=Cat&focus_block=<ブロック ID>
+editor.html?project_url=https://example.com/work.sb3&focus_target=_stage_&focus_script=2&focus_index=3
+```
+
+`focus_script` はスクリプトを上から（同じ高さなら左から）数えた番号、`focus_index` はそのスクリプトのブロックを上から、入力の中のブロックを含めて数えた番号で、どちらも 1 から数える。`focus_opcode` を添えると、ブロックが変わっていたときに開かない。リンクが作品と合わないときは通知を出し、作品はそのまま開く。2つ目以降に開いた作品には働かない。検証は `node --test test/project-focus.test.ts`。切戻しは Workbench の固定版を直前版へ戻す。
+
 ## 作品サイズ確認の移管テスト
 
 `test/project-size-approval.test.cts` は Editor #741 の確認画面1件を引き継ぎます。サイズ表示、拒否ボタンの初期フォーカス、日英の選択、キャンセルと document がない場合を、ビルド済み `./project-size-approval` で確認します。既存の `npm test` と CI が GUI checkout・VM なしで実行します。Editor には実 VM のサイズゲートの結線確認を残し、この移管と Loader の計測・同意の移管がともに CI 成功・マージするまでは元テストを保持します。切り戻しは追加テスト・テスト用ライセンス・文書を revert し、Editor で削除済みなら元テストを先に復元します。
