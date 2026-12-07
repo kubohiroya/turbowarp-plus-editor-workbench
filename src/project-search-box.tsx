@@ -5,6 +5,7 @@ import {searchProject, searchYamlDocuments, variableAccessLabels, type ProjectSe
 import {activateTargetView, connectProjectReplaceOpener, connectVariableSearchOpener, connectionFor, projectReplaceShortcut,
     type SearchDocuments} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
 import {applyProjectSearchReplacement, replacementText, type ReplaceOutcome} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-replace';
+import {markWorkspaceBlocks, type GuideWorkspace, type WorkspaceBlockGuides} from '@kubohiroya/turbowarp-plus-editor-block-guides';
 
 const pageSize = 60;
 const filters: {kinds: SearchKind[]; label: [string, string]}[] = [
@@ -22,8 +23,11 @@ type SearchBoxProps = {
     project: SearchProject;
     getMessages(): Record<string, string>;
     documents?: SearchDocuments;
-    select(result: SearchResult): void;
+    /** Show `result`. `matches` are all the results of the search, for marking the other matches too. */
+    select(result: SearchResult, matches: readonly SearchResult[]): void;
     replace(result: SearchResult, value: string): Promise<ReplaceOutcome>;
+    /** Remove the marks a selected result left in the code area. */
+    unmark?(): void;
 };
 
 const pickMatch: [string, string] = ['置換する項目を一覧から選んでください。', 'Select a match in the list to replace.'];
@@ -36,7 +40,7 @@ const replaceMessages: Record<ReplaceOutcome, [string, string]> = {
     'read-only': ['この項目は置換できません。', 'This result cannot be replaced.']
 };
 
-function ProjectSearchBox({locale, project, getMessages, documents, select, replace}: SearchBoxProps) {
+function ProjectSearchBox({locale, project, getMessages, documents, select, replace, unmark}: SearchBoxProps) {
     const japanese = /^ja(?:-|$)/i.test(locale);
     const [query, setQuery] = React.useState('');
     const [open, setOpen] = React.useState(false);
@@ -193,7 +197,7 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
         // the panel open through that so the same result is still the one the replacement applies
         // to, and leave focus wherever the destination put it.
         revealing.current += 1;
-        select(result);
+        select(result, groups.flatMap(group => group.results));
         win.setTimeout(() => { revealing.current -= 1; }, 1000);
     }
 
@@ -204,8 +208,9 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
     }
 
     function jump(result: SearchResult) {
+        const matches = groups.flatMap(group => group.results);
         close();
-        select(result);
+        select(result, matches);
     }
 
     async function replaceSelected() {
@@ -245,6 +250,7 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
                 setOpen(true);
             }}
             onChange={event => {
+                unmark?.();
                 setQuery(event.currentTarget.value);
                 setVariableSearch(undefined);
                 setOutcome(undefined);
@@ -256,6 +262,7 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
             onKeyDown={event => {
                 event.stopPropagation();
                 if (event.nativeEvent.isComposing) return;
+                if (event.key === 'Escape') unmark?.();
                 if (event.key === 'Escape' && open) {
                     event.preventDefault();
                     close();
@@ -289,7 +296,10 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
                     event.preventDefault();
                     event.stopPropagation();
                     input.current.focus();
-                    if (!backToSearch) close();
+                    if (!backToSearch) {
+                        unmark?.();
+                        close();
+                    }
                 }}
                 onScroll={event => {
                     const panel = event.currentTarget;
@@ -390,11 +400,43 @@ export function centerProjectComment(workspace: CommentWorkspace | undefined, id
     );
     comment.select?.();
 }
-export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' | 'documents'>) {
+/** The blocks of `matches` in the target of `result`, with the block of `result` first. */
+export function searchMatchBlockIds(result: SearchResult, matches: readonly SearchResult[]): string[] {
+    if (!('block' in result)) return [];
+    const ids = [result.block.id];
+    for (const match of matches) {
+        if ('block' in match && match.target === result.target && !ids.includes(match.block.id)) ids.push(match.block.id);
+    }
+    return ids;
+}
+
+function isGuideWorkspace(workspace: unknown): workspace is GuideWorkspace {
+    const candidate = workspace as Partial<GuideWorkspace> | null;
+    return typeof candidate?.getParentSvg === 'function' && typeof candidate.getBlockById === 'function' &&
+        typeof candidate.addChangeListener === 'function' && typeof candidate.removeChangeListener === 'function';
+}
+
+/**
+ * Marks the matches of a search in the code area with yellow bands and scrollbar ticks, the chosen one
+ * stronger than the rest, so the block a result points at can be told apart. Returns nothing when the
+ * result is not a block or the code area is not showing.
+ */
+export function markSearchMatches(workspace: unknown, result: SearchResult, matches: readonly SearchResult[]) {
+    const ids = searchMatchBlockIds(result, matches);
+    if (!ids.length || !isGuideWorkspace(workspace)) return;
+    return markWorkspaceBlocks(workspace, ids, {active: ids[0]});
+}
+
+export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' | 'documents' | 'unmark'>) {
     const connection = connectionFor(search.project);
     const [navigation, setNavigation] = React.useState(connection.navigation);
     const [documents, setDocuments] = React.useState(connection.documents);
     const frame = React.useRef<number>();
+    const marks = React.useRef<WorkspaceBlockGuides>();
+    const unmark = React.useCallback(() => {
+        marks.current?.dispose();
+        marks.current = undefined;
+    }, []);
     React.useLayoutEffect(() => {
         const update = () => {
             setNavigation(connection.navigation);
@@ -404,7 +446,10 @@ export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' 
         update();
         return () => { connection.listeners.delete(update); };
     }, [connection]);
-    React.useLayoutEffect(() => () => window.cancelAnimationFrame(frame.current), [navigation]);
+    React.useLayoutEffect(() => () => {
+        window.cancelAnimationFrame(frame.current);
+        unmark();
+    }, [navigation, unmark]);
 
     if (!navigation) return null;
     const moveToResult = (result: ProjectSearchResult) => {
@@ -420,7 +465,8 @@ export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' 
                 current.section === moved.section;
         };
     };
-    const select = (result: SearchResult) => {
+    const select = (result: SearchResult, matches: readonly SearchResult[]) => {
+        unmark();
         if (result.kind === 'yaml') {
             documents?.openYamlPreview(result.document.reference, result.range);
             return;
@@ -445,6 +491,7 @@ export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' 
                 }
             } else if (target.blocks.getBlock(result.block.id) === result.block) {
                 navigation.centerBlock(result.block.id);
+                marks.current = markSearchMatches(navigation.replacementContext?.()?.workspace, result, matches);
             }
         });
     };
@@ -465,5 +512,5 @@ export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' 
         if (outcome === 'applied') await new Promise(resolve => window.setTimeout(resolve, 0));
         return outcome;
     };
-    return <ProjectSearchBox {...search} {...{documents, select, replace}} />;
+    return <ProjectSearchBox {...search} {...{documents, select, replace, unmark}} />;
 }
