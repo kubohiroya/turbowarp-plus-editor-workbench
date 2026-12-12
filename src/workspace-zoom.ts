@@ -53,6 +53,7 @@ export function attachHorizontalWorkspaceZoom(workspace: ZoomWorkspace, ScratchB
     const width = 3 * size + 2 * gap;
     const position = zoom.position;
     const window = group.ownerDocument.defaultView;
+    let placement: {left: number; top: number} | null = null;
 
     group.setAttribute('data-plus-horizontal-zoom', '');
     buttons.forEach((button, index) => {
@@ -64,8 +65,8 @@ export function attachHorizontalWorkspaceZoom(workspace: ZoomWorkspace, ScratchB
         const metrics = workspace.getMetrics();
         if (!metrics) return;
         const {right, bottom} = getCorner(metrics);
-        zoom.left_ = right - width;
-        zoom.top_ = bottom - size;
+        zoom.left_ = placement?.left ?? right - width;
+        zoom.top_ = placement?.top ?? bottom - size;
         group.setAttribute('transform', `translate(${zoom.left_},${zoom.top_})`);
     };
     zoom.position();
@@ -74,6 +75,12 @@ export function attachHorizontalWorkspaceZoom(workspace: ZoomWorkspace, ScratchB
     window.addEventListener('scroll', reposition, {passive: true});
     return {
         height: size,
+        width,
+        setPosition(next: {left: number; top: number} | null) {
+            if (next?.left === placement?.left && next?.top === placement?.top) return;
+            placement = next;
+            zoom.position();
+        },
         dispose() {
             window.removeEventListener('resize', reposition);
             window.removeEventListener('scroll', reposition);

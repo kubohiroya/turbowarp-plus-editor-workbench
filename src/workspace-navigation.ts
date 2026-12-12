@@ -102,7 +102,8 @@ export function attachCodePreviewMinimap(workspace, ScratchBlocks, watermark: HT
 }
 
 function attachWorkspaceMinimap(workspace, ScratchBlocks, zoom, getCorner, previewWatermark?: HTMLElement) {
-    return attachWorkspaceOverview({workspace, ScratchBlocks, zoomHeight: zoom?.height, getCorner,
+    return attachWorkspaceOverview({workspace, ScratchBlocks, zoomHeight: zoom?.height,
+        zoomWidth: zoom?.width, placeZoom: zoom?.setPosition, getCorner,
         watermark: previewWatermark,
         getWatermark: zoom ? () => {
             const container: HTMLElement = workspace.getInjectionDiv();

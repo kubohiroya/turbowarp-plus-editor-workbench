@@ -409,6 +409,10 @@ editor.html?project_url=https://example.com/work.sb3&focus_target=_stage_&focus_
 
 移管したこのテストは元の GPL-3.0-or-later と `test/LICENSE.GPL-3.0` を保持します。テストとそのライセンスは npm 配布対象外で、ライブラリ本体は MPL-2.0 のままです。
 
+## ミニマップと拡大縮小ボタンの配置
+
+`./workspace-navigation` はCode Viewsのミニマップから配置を受け取り、拡大縮小ボタンを同じコーナーへ移す。上側では上からミニマップ、拡大縮小ボタン、現在のアイコンのサムネイルの順に並ぶ。位置・サイズ・文言・設定保存はCode Viewsが所有する。`attachHorizontalWorkspaceZoom` の `setPosition(null)` でホストの既定配置へ戻し、破棄時は元のBlocklyの位置決め処理を復元する。検証は `test/workspace-navigation.test.ts` とCode Viewsのミニマップブラウザーテストで行う。切り戻しは両パッケージの変更を組で取り消す。
+
 ## ステージ操作サービスの移管テスト
 
 `test/stage-controls.test.ts` は Editor #741 の機能テスト3件を引き継ぐ。登録時の非表示、更新・クリック・フォーカス・破棄・通知、古い登録の無効化、作品変更時の消去と VM ごとのサービス共有を、既存の公開 `./stage-controls` から検証する。検証本体と fixture は変更せず、既存の `npm test` と CI が GUI checkout なしで実行する。元の GPL-3.0-or-later（`test/LICENSE.GPL-3.0`）を保持し、テストとそのライセンスは npm 配布対象に含めない。製品コード・依存・版・CI 設定は変更しない。上流 CI 成功とマージ後、Editor は GUI にサービスを渡す接続確認1件だけを残す。切り戻しは Editor の元3件を先に復元してから、追加テストとこの記録を revert する。
