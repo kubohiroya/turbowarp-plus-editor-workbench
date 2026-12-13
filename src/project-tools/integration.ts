@@ -23,6 +23,7 @@ import type {NewProjectChoices, NewProjectRequest, NewProjectResult, ProjectFile
 import {createNewProjectHandler} from '../new-project.js';
 import {showNotice} from '../project-notice.js';
 import {installProjectFocus} from '../project-focus.js';
+import {installProjectStartup, type StartupScreenMode} from '../project-startup.js';
 import {renderProjectCommitDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-commit-dialog';
 import {renderProjectPublicationDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-publication-dialog';
 import type {PublicationCommit} from '@kubohiroya/turbowarp-plus-editor-git/project-publication';
@@ -47,6 +48,8 @@ export interface ProjectToolsPorts {
     readStartupFlags(search?: string): {saveWorkspace: boolean; newProjectSb3Format?: boolean};
     projectLoadState(document: Document | undefined): {
         current(): string; isShown(): boolean; subscribe(listener: () => void): () => void;
+        setScreenMode?(mode: StartupScreenMode): void;
+        isEmbedded?(): boolean;
     } | undefined;
     catalogEnvironment?(document: Document): {
         readFile(): FileSystemFileHandle | null;
@@ -165,6 +168,14 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             locale: focusLocale,
             notify: text => { if (document?.body) showNotice(document, text, {locale: focusLocale()}); }
         }) : undefined;
+        const startupView = projectLoadState(document);
+        // Older hosts do not distinguish the embed entry, which already owns autoplay.
+        const stopStartup = startupView?.setScreenMode && startupView.isEmbedded && installProjectStartup({
+            search: settings.search ?? globalThis.location?.search ?? '', vm,
+            loadState: () => properties.loadState(), subscribeLoad: listener => properties.subscribe(listener),
+            viewState: startupView.current, subscribeView: startupView.subscribe,
+            setScreenMode: startupView.setScreenMode, embedded: startupView.isEmbedded?.()
+        });
         projects.set(vm, tools);
         syncFormat();
         let disposal;
@@ -173,7 +184,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                 vm.off?.('ASSET_PROGRESS', reportAssets);
                 vm.runtime?.off?.('PROJECT_LOADED', finishProject);
                 tools.catalog?.dispose();
-                stopFocus?.(); unsubscribeFormat(); unsubscribe(); dialogs?.dispose(); properties.dispose(); diagnostics.dispose();
+                stopStartup?.(); stopFocus?.(); unsubscribeFormat(); unsubscribe(); dialogs?.dispose(); properties.dispose(); diagnostics.dispose();
                 if (projects.get(vm) === tools) {
                     projects.delete(vm);
                     fileSaves.get(vm)?.abort();
