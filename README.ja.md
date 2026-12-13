@@ -442,3 +442,15 @@ Pagesはあらかじめ設定されている必要があります。独自ドメ
 公開ロジックはGit、計画と形式変更はsave-format、この画面と作品・リポジトリの接続はworkbenchが所有します。Editor本体は `bindAssetPublication` を既存のフォルダー結線へ渡します。切り戻しは対応するパッケージとEditorの結線を組で戻し、保存済み作品や公開ファイルを自動変更しません。
 
 キャッシュ管理は、payloadホストの診断（消失・破損・読込不能と検証済み代替元）をdigestと対応付けてTitle Menuへ渡します。元容量・圧縮後容量と形式ごとの互換性は所有UIパッケージが表示します。ストレージの生エラーや資格情報付きURLは表示文面へ渡しません。
+
+## 起動時の画面モードと自動再生
+
+Editor の起動URLに `autoplay=1` を付けると、指定作品の読み込みと表示準備が成功した後に、緑の旗と同じ再生を一度だけ開始します。指定なし、`autoplay=0`、不正な値では自動再生しません。埋め込みページと同じ `autoplay`（値なし）と `autoplay=true` も使えます。
+
+`screen=editor` は通常エディタ、`screen=player` はプレイヤー、`screen=fullscreen` はブラウザ内のステージ全画面です。画面指定だけでも使えます。指定なし・不正な画面名は現在の表示を保ちます。ブラウザ自体の全画面化や別ウィンドウの起動は行いません。
+
+例：`editor.html?project_url=https%3A%2F%2Fexample.com%2Flesson.sb3&autoplay=1&screen=editor`。通常エディタでステージが隠れている場合は、実行画面を表示すると再生中の作品が見えます。ブラウザが音声を制限する場合は、最初のクリックなどの操作後に音声を利用できます。
+
+機能拡張の確認が必要な作品では、確認して実行を選ぶまで待ちます。ロードの失敗・キャンセル・別作品への切り替えでは起動要求を破棄します。停止後は自動で再開しません。`project-tools` は既存のロード結果とホストの表示状態を照合し、Editor が `projectLoadState.setScreenMode` で画面モードのAPI、`isEmbedded` で埋め込み表示かどうかを渡します。両方を提供するホストで利用できます。埋め込みページは既存の自動再生処理を使い、二重に起動しません。
+
+関連仕様：<https://github.com/kubohiroya/turbowarp-plus-guides-intro/issues/5#issuecomment-7667062972>。切り戻しはURLの `autoplay=0`、またはWorkbenchとEditor結線を直前版へ戻します。作品データと保存済みレイアウトの移行はありません。
