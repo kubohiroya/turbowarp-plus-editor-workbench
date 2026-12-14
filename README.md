@@ -170,6 +170,30 @@ The **Extensions** screen (from the File menu's extension entry, and from **Exte
 
 The rules are `@kubohiroya/sb3-toolchain`'s `./project-extensions`, the same functions its `extensions update-sb3` command runs (turbowarp-plus-editor#901). **Check Changes** resolves and verifies without changing the project. **Apply** plans again against the project as it is then, using the versions already resolved, and changes nothing unless the steps are the ones shown. The Loader's authoring controller then loads the result through the usual project load: new code asks for permission again, the project becomes unsaved, and the original is restored if loading fails. Opening another project in the meantime refuses the plan.
 
+### Project search box
+
+The search box in the menu bar (`./project-search`) searches the whole project as you type and opens a results panel under it.
+
+- **Ctrl/Cmd + F** moves focus to the box while it is visible, and **Ctrl + Shift + F** (⇧⌘F on macOS) opens it on the **Replace with** field. Esc closes the panel (and removes the marks in the code area). The Up and Down arrows move through the results, Enter goes to the highlighted one (the first if none is highlighted), and clicking a result shows it while keeping the panel open for replacing.
+- **Search in** checkboxes choose what is searched: block names, variable and list names, broadcast names, argument values, extension names, comments, asset names (costumes, backdrops and sounds) and, when the host supplies YAML documents, YAML text. Results are grouped by kind with their counts and show the sprite, and whether the result is read only. 60 results are listed at a time; more appear on scrolling or on pressing Down at the end of the list.
+- **Replace selected match** replaces the highlighted result with the text in **Replace with** (**Replace in preview** for YAML text, which stages the change in the YAML preview). It reports when the match is stale, the name is already used, the value is not accepted or the result cannot be replaced.
+- From a variable or list, a variable search lists where it is used, with the buttons Read and Write and **Return to all search results**.
+
+### Project Properties and Diagnostics
+
+When the host enables the project tools (`installProjectToolsHost` from `./project-tools`), the File menu gets **Project Properties…** and **Project Diagnostics…**, next to **Project Data Formats…** and **Add Bundle Material to Project…**.
+
+**Project Properties** edits the information that the project itself carries, under the key `turboWarpPlusProject` of the project JSON (`schemaVersion: 1`):
+
+- **Project title** (100 characters), **Description** (a five-row field; a live preview turns `https://` URLs into links), **Author name** and **Contact** (an email address, an `https://` URL or a `mailto:` URL becomes a link in the preview). The browser remembers the last five names and contacts as suggestions, in `localStorage`; only the values you apply are saved in the project.
+- **Save name**: the name used for the project's folder or GitHub repository when the title cannot be used (see "Save names" below).
+- **SB3 save format**, when the host offers it: Standard Scratch / TurboWarp or TurboWarp Plus. Changing from Plus to Standard asks for confirmation.
+- **Project URI**, when the host offers it: an HTTPS URI without credentials or a fragment, recorded in the SB3 the next time the project is saved.
+- **Created** and **Last updated** are shown, and kept by the project. A properties version this package does not know is left untouched and cannot be edited.
+- Buttons open **Extensions…** and **Project Diagnostics…**. **Apply** takes effect with the next save.
+
+**Project Diagnostics** keeps a log of each attempt to load a project in this page: a selector for the attempt (time, title and state: loading, loaded, failed or cancelled, content verified, execution approved, reviewing execution permission, retrying, rejected), the extensions with their source, execution and SHA-256, and each event with its details. **Copy diagnostics** copies the text of the selected attempt (it offers selectable text when the clipboard is denied).
+
 ### File menu: Create New Project… and Save a Copy of the Project…
 
 The File menu starts with **Create New Project…** and its save section has **Save a Copy of the Project…** (the command id stays `save-as`, so its icon and the hosts keep working; the unsaved-changes popup uses the same label). Without `entries.createIn` the first item keeps the label **Create New Project** and calls `entries.create` directly.
@@ -384,3 +408,13 @@ The host uses the public `createStandardLayout` factory's `EdgeDrawer`, `StageRe
 After successful upstream CI and Squash Merge, Editor reduces case 17 from 149 to 66 lines, retaining its real canvas, palette coexistence, display menu, movement, resize and close/reopen connections. Restore the Editor coverage and case name before reverting the added test and documentation.
 
 The cache manager forwards optional cache diagnostics from the payload host to Title Menu, preserving the digest, reason and verified fallback source. It shows original/compressed sizes and format-specific compatibility through the owning UI package. Storage exceptions and credential-bearing URLs are not forwarded as messages.
+
+## Startup screen mode and autoplay
+
+Add `autoplay=1` to the Editor's startup URL to start the project once, as the green flag does, after the project named by `project_url` has loaded and its view is ready. Without it, with `autoplay=0` or with an invalid value nothing starts. The embed page's `autoplay` (no value) and `autoplay=true` also work.
+
+`screen=editor` shows the normal editor, `screen=player` the player and `screen=fullscreen` the stage full screen inside the browser. It can be used without `autoplay`. A missing or invalid screen name keeps the current view. Neither value makes the browser itself go full screen or opens another window.
+
+Example: `editor.html?project_url=https%3A%2F%2Fexample.com%2Flesson.sb3&autoplay=1&screen=editor`. When the stage is hidden in the normal editor, show the run view to watch the project. If the browser restricts audio, sound works after the first click or other interaction.
+
+A project that needs extension approval waits until the person approves and runs it. A failed or cancelled load, or switching to another project, discards the request, and a manual stop is not followed by an automatic restart. `./project-tools` matches the existing load result with the host's view state, and runs only for hosts whose `projectLoadState` provides `setScreenMode` and `isEmbedded`; the embed page keeps its own autoplay and does not start twice. Roll back by using `autoplay=0` or by reverting the Workbench and Editor wiring; no project data or saved layout is migrated.
