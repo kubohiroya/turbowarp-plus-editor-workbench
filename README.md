@@ -28,7 +28,7 @@ The `project-catalog`, `project-catalog-dialog`, `project-catalog-host` exports 
 
 The catalog uses the `twPlusProjectCatalog` IndexedDB database and matches resources by handle or browser ID. Names never identify resources, and different worktrees of one remote remain separate. Existing browser projects and handles from workspace history are imported without restoring forgotten entries. Sorting persists; only successful opens update usage times. Forgetting an entry never deletes its data.
 
-Project-title changes open and save the project through its existing metadata and save services. Storage renaming is separate, with an optional shared name; native file renames retain `.sb3`. Unsupported operations explain why they are unavailable. Each completed rename is recorded independently, including when a later step fails. Deleting saved data requires confirmation and refuses the currently open resource. Deleting a repository on GitHub is not offered; repository renaming depends on Editor issue #681.
+Project-title changes open and save the project through its existing metadata and save services. Storage renaming is separate, with an optional shared name; native file renames retain `.sb3`, and the workspace layout is still matched by handle after a rename. Unsupported operations explain why they are unavailable. Each completed rename is recorded independently, including when a later step fails. Deleting saved data requires confirmation and refuses the currently open resource. Deleting a repository on GitHub is not offered; repository renaming depends on Editor issue #681.
 
 Run `npm run build`, the catalog/workspace/file-menu unit tests, and `node --test test/project-catalog.browser.ts` for focused validation. Roll back the host connection and dependency updates to restore the individual menus, keeping the catalog and saved data intact.
 
@@ -357,7 +357,7 @@ The VM is not changed. While at least one mark exists, `runtime.getOpcodeFunctio
 
 ## Local verification with the Editor
 
-For the 11 Editor integration cases that require explicit URLs, see the [headless preview instructions](https://github.com/kubohiroya/turbowarp-plus-editor-workbench/blob/main/test/fixtures/README.ja.md). The publication fixture exposes the Editor's own public binding without editing its source or the GUI. These fixtures are excluded from the npm archive.
+For the 11 Editor integration cases that require explicit URLs, and are skipped in normal CI when no URL is given, see the [headless preview instructions](https://github.com/kubohiroya/turbowarp-plus-editor-workbench/blob/main/test/fixtures/README.ja.md) for preparing the previews, checking the pinned revisions and running them headless. The two publication cases use a dedicated preview with a binding fixture of the same module, and the nine layout and stage cases use the pinned Editor. The publication fixture exposes the Editor's own public binding without editing its source or the GUI. These fixtures are excluded from the npm archive.
 
 Run `npm test` to check tab state, file menu actions, and the existing layout. Set `TW_PLUS_LAYOUT_EDITOR_URL` to an Editor URL built with the pinned Scratch GUI and run `npm run test:browser` to verify Dockview through the existing tab strip and editor panel integration. Set `TW_PLUS_LAYOUT_FILE_MENU_URL` for the same command to check a GUI build with the optional file menu integration.
 
@@ -469,7 +469,7 @@ Pages must be configured beforehand. With a custom domain, specify the actual pu
 
 The publishing logic is owned by Git, the plan and format change by save-format, and this screen and the connection between project and repository by workbench. The Editor itself passes `bindAssetPublication` to the existing folder wiring. To roll back, return the corresponding packages and the Editor wiring together; saved projects and published files are not changed automatically.
 
-The cache manager forwards optional cache diagnostics from the payload host to Title Menu, preserving the digest, reason and verified fallback source. It shows original/compressed sizes and format-specific compatibility through the owning UI package. Storage exceptions and credential-bearing URLs are not forwarded as messages.
+The cache manager forwards optional cache diagnostics from the payload host (missing, corrupted or unreadable payloads, and a verified fallback source) to Title Menu, matched to their digest. It shows original/compressed sizes and format-specific compatibility through the owning UI package. Storage exceptions and credential-bearing URLs are not forwarded as messages.
 
 ## Startup screen mode and autoplay
 
