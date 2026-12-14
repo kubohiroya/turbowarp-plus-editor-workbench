@@ -222,6 +222,10 @@ test('a title that cannot be a folder name asks for a save name inline and rejec
     await dialog.next();
     assert.deepEqual(dialog.requests, []);
     assert.equal(dialog.field('save-name').getAttribute('aria-invalid'), 'true');
+    // The reason appears once, under the field, and not again in the form's status.
+    const reasons = [...dialog.form.querySelectorAll('[role="alert"], [role="status"]')]
+        .filter(element => /この名前は使えません/.test(element.textContent ?? ''));
+    assert.equal(reasons.length, 1);
     dialog.type('save-name', 'neko..git');
     assert.equal(dialog.field('save-name').getAttribute('aria-invalid'), 'true');
     dialog.type('save-name', 'neko');

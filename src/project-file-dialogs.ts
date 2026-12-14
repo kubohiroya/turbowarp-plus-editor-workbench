@@ -1123,7 +1123,8 @@ export function renderNewProjectForm(document: Document, locale: string, options
                 const name = effectiveSaveName();
                 if (!isValidSaveName(name)) {
                     checkSaveNameInput(saveName, saveNameError, locale);
-                    report(texts.invalid);
+                    // The field shows the reason under itself; repeat it in the status only when the field is hidden.
+                    report(saveNameBlock.hidden ? texts.invalid : '');
                     focus = saveName;
                     return;
                 }
