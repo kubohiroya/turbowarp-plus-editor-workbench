@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import {LoaderError} from '@kubohiroya/turbowarp-extension-loader';
 import type {ProjectIO} from '@kubohiroya/turbowarp-extension-loader/project-codec';
+import {tutorialCancellation} from '../project-load-failure.js';
 import {isTutorialProject} from '../project-startup.js';
 import {readPropertiesProject} from './properties.js';
 
@@ -15,7 +16,7 @@ export function gateTutorialLoad(io: ProjectIO, shouldAsk: () => boolean,
         const signal = options.signal;
         const accepted = !isTutorialProject(project) || (!signal?.aborted && await confirm(signal));
         if (!accepted || signal?.aborted) {
-            throw new LoaderError('CANCELLED', 'Tutorial loading cancelled');
+            throw new LoaderError('CANCELLED', tutorialCancellation);
         }
         return prepared;
     };

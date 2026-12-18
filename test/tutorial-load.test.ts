@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {JSDOM} from 'jsdom';
+import {showProjectLoadFailure} from '../dist/project-load-failure.js';
 import {gateTutorialLoad} from '../dist/project-tools/tutorial-load.js';
 
 const tutorial = {extensionStorage: {kubohiroyakamishibai4: {components: {
@@ -27,6 +29,22 @@ test('declining a direct-start SB3 leaves the open project untouched and never s
     const {open, log} = setup(tutorial, false);
     await assert.rejects(open(), {code: 'CANCELLED'});
     assert.deepEqual(log, ['archive', 'confirm']);
+});
+
+test('cancelling a local lesson offers to resume the previous project, including after a second report', async t => {
+    const dom = new JSDOM('', {url: 'https://workbench.test/editor.html?lang=ja&newbie=1'});
+    t.after(() => dom.window.close());
+    dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    const {document} = dom.window;
+    const error = await setup(tutorial, false).open().catch(reason => reason);
+    showProjectLoadFailure(document, {cancelled: true, error});
+    showProjectLoadFailure(document, {cancelled: true});
+    assert.match(document.body.textContent, /旧レイアウト/);
+    assert.doesNotMatch(document.body.textContent, /機能拡張/);
+    const resume = [...document.querySelectorAll('button')].find(item => item.textContent === '作品に戻る');
+    assert.ok(resume && !resume.disabled);
+    resume.click();
+    assert.equal(document.querySelector('dialog'), null);
 });
 
 test('the original verified archive reaches the loader only after consent', async () => {
