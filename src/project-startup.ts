@@ -14,7 +14,7 @@ export function readProjectStartup(search: string): {autoplay: boolean; screen?:
 }
 
 /** A tutorial is identified by the embedded app, even after a local Save As. */
-export function isTutorialProject(runtime?: {extensionStorage?: any; targets?: {getName?(): string}[]}): boolean {
+export function isTutorialProject(runtime?: {extensionStorage?: any; targets?: {getName?(): string; name?: string}[]}): boolean {
     const storage = runtime?.extensionStorage;
     const component = storage?.kubohiroyakamishibai4?.components?.kubohiroyakamishibairuntime4 ??
         storage?.kubohiroyakamishibairuntime4;
@@ -22,7 +22,9 @@ export function isTutorialProject(runtime?: {extensionStorage?: any; targets?: {
     // Earlier Pura and Moko courses use the production profile with no navigation bindings.
     if (component?.application?.startup !== 'story' || component.artifact?.controlProfile !== 'production' ||
         Object.keys(component.artifact.resolvedKeymap ?? {}).length) return false;
-    const names = new Set(runtime?.targets?.map(target => target.getName?.()));
+    if (!Array.isArray(runtime?.targets)) return false;
+    const names = new Set(runtime.targets.map(target =>
+        typeof target?.getName === 'function' ? target.getName() : target?.name));
     return ['Pura', 'Moko', 'Heading'].every(name => names.has(name));
 }
 
