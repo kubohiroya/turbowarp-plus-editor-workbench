@@ -9,6 +9,9 @@
  * control registered through the API would never appear in the bar.
  */
 
+import * as stageRuntime from './stage-runtime.ts';
+export {stageRuntime};
+
 interface StageControlOptions {
     id: string;
     label: string;

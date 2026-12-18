@@ -1,4 +1,5 @@
 import React, {createElement as element, type ComponentType} from 'react';
+import {stageMenuItems} from './stage-settings.ts';
 import {drawerPinIcon} from './drawer-views.ts';
 
 const labels = {
@@ -89,6 +90,7 @@ export interface StageLauncherOptions {
      * when the placements themselves are disabled; in full screen it stays disabled.
      */
     menuItems?(locale: string): MenuItem[];
+    vm?: object;
 }
 
 interface StageLauncherProps {
@@ -135,7 +137,7 @@ export function StageLauncher({locale, options, dockAction, tab, drawerOpen, sav
     for (const target of modes) {
         if (!disabled && available[target]) actions[target] = () => activate(target);
     }
-    const added = options.menuItems?.(locale) ?? [];
+    const added = [...stageMenuItems(options.vm, locale, () => activate('drawer')), ...(options.menuItems?.(locale) ?? [])];
     const items: MenuItem[] = [
         ...stagePresentationItems(locale, mode ?? (drawerSelected ? 'drawer' : null), actions),
         ...added.map((item, index) => index === 0 ? {...item, separatorBefore: true} : item)

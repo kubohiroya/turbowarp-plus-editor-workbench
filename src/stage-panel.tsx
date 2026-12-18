@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import {observeStage} from './stage-viewport.ts';
 import React from 'react';
 import {createStageSurface, StageResizeHandle} from './stage-surface.ts';
 
@@ -20,6 +21,7 @@ export function createStagePanel({WindowLayoutContext, StageDisplayMenuContext, 
     function StageViewport({aspect, width, defaultWidth, floating, workspace, useNativeKeyboard, render, renderHeader,
         isFullScreen, inputDocument}) {
         const {stageDrawer, stageHidden, stageResize, locale} = React.useContext(WindowLayoutContext);
+        const vm = React.useContext(StageDisplayMenuContext)?.vm;
         const fit = floating || workspace;
         const resizable = !fit && !isFullScreen && stageResize;
         const resizeLabel = /^ja(?:-|$)/i.test(locale) ? '実行画面のサイズを変更' : 'Resize run view';
@@ -57,8 +59,11 @@ export function createStagePanel({WindowLayoutContext, StageDisplayMenuContext, 
             return () => observer.disconnect();
         }, [aspect, fit, inputDocument]);
 
+        React.useLayoutEffect(() => observeStage(vm, viewport.current, header.current, floating, isFullScreen, workspace, locale),
+            [vm, floating, isFullScreen, workspace, locale, inputDocument, renderHeader != null]);
+
         const displayWidth = fit ? floatingWidth ?? Math.min(240, width ?? defaultWidth) : width;
-        const canvas = render(displayWidth, Boolean(stageDrawer || fit || externalBounds || resizable), inputDocument);
+        const canvas = render(displayWidth, Boolean(vm || stageDrawer || fit || externalBounds || resizable), inputDocument);
         const resizeHandles = resizable && (stageDrawer ? ['left', 'right', 'top', 'bottom'] : ['left', 'bottom', 'corner'])
             .map(edge => <StageResizeHandle key={edge} {...{edge, aspect, width}} limits={stageResize} label={resizeLabel}
                 className={styles.stageResizeHandle} drawer={Boolean(stageDrawer)} />);
