@@ -106,7 +106,7 @@ export function createProjectDialogService({snackbarStyles, isCancelled = () => 
             const ja = locale.startsWith('ja');
             if (error.type === 'project-error') {
                 notice = null;
-                showProjectLoadFailure(document, {locale, cancelled: isCancelled(error),
+                showProjectLoadFailure(document, {locale, error, cancelled: isCancelled(error),
                     onDetails: () => api.showDiagnostics(locale, sessions[0].id)});
                 return;
             }

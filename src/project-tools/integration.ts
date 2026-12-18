@@ -4,6 +4,7 @@ import {withWaitCursor, withoutWaitCursor} from '../busy-cursor.js';
 import {captureProjectLoad, duringProjectLoadApproval, reportProjectAssets, reportProjectFinishing}
     from '../project-load-progress.js';
 import type {createProjectProperties} from './properties.js';
+import {gateTutorialLoad} from './tutorial-load.js';
 import {createProjectFormatSource} from './format-source.js';
 import type {ProjectSb3Format} from './format.js';
 import {applyProjectFormatToArchive} from './save-format.js';
@@ -100,6 +101,18 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
     const installProjectToolsHost = (vm, settings: Parameters<typeof installEditorExtensionHost>[1] & Parameters<typeof installProjectProperties>[1] = {}, enabled = PROJECT_TOOLS_ENABLED) => {
         const diagnostics = createProjectDiagnostics();
         const document = settings.document || globalThis.document;
+        const startupView = projectLoadState(document);
+        let disposed = false;
+        const waitForUser = document ? <T>(ask: () => Promise<T>) =>
+            duringProjectLoadApproval(vm, () => withoutWaitCursor(document, ask)) : undefined;
+        const gateTutorialProject = document && layoutPreference && waitForUser ?
+            (io: Parameters<typeof gateTutorialLoad>[0]) => gateTutorialLoad(io,
+                () => !startupView?.isEmbedded?.() && !layoutPreference.read(), signal => {
+                    const locale = settings.getLocale?.() ?? settings.locale ?? 'en';
+                    return waitForUser(() => requestTutorialLayout(layoutPreference, document, locale,
+                        enabled => prepareLayoutChange(vm, enabled, locale, document),
+                        () => !disposed && !signal?.aborted));
+                }) : undefined;
         const runProjectLoad = document ? <T>(run: () => Promise<T>) =>
             withWaitCursor([document], run, {releaseAfterPaint: true}) : undefined;
         // The URI the cache files this project's claims under, as the extension host reports it.
@@ -110,7 +123,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             onProjectURI: (uri: string | undefined) => { projectURI = uri; settings.onProjectURI?.(uri); },
             projectArchives: editorProjectArchives,
             captureProjectProgress: () => captureProjectLoad(vm),
-            waitForUser: document ? ask => duringProjectLoadApproval(vm, () => withoutWaitCursor(document, ask)) : undefined,
+            waitForUser, gateTutorialProject,
             diagnostics: event => { diagnostics.record(event); settings.diagnostics?.(event); },
             onProjectManifest: manifest => { diagnostics.describe(manifest); settings.onProjectManifest?.(manifest); }});
         // After the extension loader's bridge, so a save replaces the screen state the loaded file carried.
@@ -170,8 +183,6 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             locale: focusLocale,
             notify: text => { if (document?.body) showNotice(document, text, {locale: focusLocale()}); }
         }) : undefined;
-        const startupView = projectLoadState(document);
-        let disposed = false;
         let tutorialSequence: number | undefined;
         let decision: Promise<boolean> | undefined;
         const checkLayout = () => {

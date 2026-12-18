@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 import {createWorkbenchDialog, dialogButton} from './workbench-dialog.js';
 
+export const tutorialCancellation = 'Tutorial loading cancelled';
+
 interface FailureOptions {
     cancelled: boolean;
+    error?: {code?: string; message?: string};
     locale?: string;
     onDetails?(): void;
     onReview?(): void;
@@ -47,7 +50,10 @@ export function showProjectLoadFailure(document: Document, options: FailureOptio
         const element = dialogButton(document, '', kind);
         element.addEventListener('click', action); return element;
     };
-    const back = button(() => view.history.back());
+    // A local tutorial can be declined while a different project is still open.
+    let tutorial = false;
+    let resume = false;
+    const back = button(() => resume ? closeProjectLoadFailure(document) : view.history.back());
     // Reopen the same requested project so the person can reconsider extension permissions.
     // Reload keeps its URL, including its project source, instead of opening a default project.
     let review = options.onReview ?? (() => view.location.reload());
@@ -89,6 +95,15 @@ export function showProjectLoadFailure(document: Document, options: FailureOptio
                     'You chose not to run the extensions, so loading the project has stopped.') :
                 (ja ? '読み込み中に問題が起きたため、作品の読み込みを中止しました。詳細ログを確認できます。' :
                     'Loading stopped because a problem occurred. You can view the detailed log.');
+            // Diagnostics and the GUI can report the same cancellation in either order.
+            tutorial ||= value.error?.code === 'CANCELLED' && value.error.message === tutorialCancellation;
+            const params = new URL(view.location.href).searchParams;
+            resume = tutorial && !params.has('project_url') && !params.has('twPlusOpenTab');
+            if (tutorial) {
+                title.textContent = ja ? '講座を開くのをキャンセルしました' : 'Tutorial cancelled';
+                reason.textContent = ja ? '旧レイアウトのまま、講座の読み込みを中止しました。' :
+                    'The tutorial was not loaded. Your layout is unchanged.';
+            }
             if (recoveryProject) {
                 dialog.dataset.outcome = 'failed';
                 title.textContent = ja ? '機能拡張の更新前の作品を開き直せませんでした' :
@@ -99,13 +114,14 @@ export function showProjectLoadFailure(document: Document, options: FailureOptio
             }
             back.textContent = ja ? '前の画面に戻る' : 'Go back';
             back.hidden = Boolean(recoveryProject);
-            back.disabled = !canReturnToPreviousPage(document);
+            if (resume) back.textContent = ja ? '作品に戻る' : 'Return to project';
+            back.disabled = !resume && !canReturnToPreviousPage(document);
             confirm.textContent = ja ? '確認画面に戻る' : 'Return to confirmation';
-            confirm.hidden = Boolean(recoveryProject);
+            confirm.hidden = Boolean(recoveryProject) || resume;
             download.textContent = ja ? '更新前の SB3 をダウンロード' : 'Download the pre-update SB3';
             download.hidden = !recoveryProject;
             closeTab.textContent = ja ? 'このタブを閉じる' : 'Close this tab';
-            closeTab.hidden = Boolean(recoveryProject) || !new URL(view.location.href).searchParams.has('twPlusOpenTab');
+            closeTab.hidden = Boolean(recoveryProject) || !params.has('twPlusOpenTab');
             log.textContent = ja ? '詳細ログを表示' : 'View detailed log'; log.hidden = !details;
             links.hidden = !details;
         },

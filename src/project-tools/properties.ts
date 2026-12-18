@@ -44,7 +44,7 @@ export function withProjectFolderTitle(files: ReadonlyMap<string, Uint8Array>, t
 }
 
 /** Read the original metadata snapshot; the VM and Loader still own admission. */
-async function readPropertiesProject(input) {
+export async function readPropertiesProject(input) {
     try {
         let project;
         if (typeof input === 'string') project = JSON.parse(input);
