@@ -14,6 +14,7 @@ test('Editor switches the saved layout without losing the project, active tab, w
         const url = new URL(editor!);
         url.searchParams.set('lang', 'ja');
         url.searchParams.delete('twPlusStandardLayout');
+        url.searchParams.set('newbie', '1');
         await page.goto(url.href);
         await page.waitForFunction(() => (window as any).vm?.editingTarget &&
             (window as any).ScratchBlocks?.getMainWorkspace());

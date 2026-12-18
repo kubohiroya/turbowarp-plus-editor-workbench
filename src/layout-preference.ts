@@ -2,6 +2,7 @@
 import React from 'react';
 import {flushPendingSurfaceEdits} from '@kubohiroya/turbowarp-plus-editor-windows/surfaces';
 import {getDocumentWorkspace} from './document-workspace.ts';
+import {askConfirmation} from './workbench-dialog.js';
 import {showNotice} from './project-notice.ts';
 
 export const newLayoutStorageKey = 'twPlusNewLayoutEnabled';
@@ -10,19 +11,21 @@ const browserStorage = () => typeof window === 'undefined' ? undefined : window.
 const syncURL = (enabled: boolean) => {
     if (!globalThis.location || !globalThis.history) return;
     const url = new URL(globalThis.location.href);
-    if (!url.searchParams.has('twPlusStandardLayout')) return;
-    url.searchParams.set('twPlusStandardLayout', enabled ? '1' : '0');
+    if (enabled && url.searchParams.get('newbie') === '1') url.searchParams.delete('newbie');
+    if (url.searchParams.has('twPlusStandardLayout')) url.searchParams.set('twPlusStandardLayout', enabled ? '1' : '0');
+    if (url.href === globalThis.location.href) return;
     globalThis.history.replaceState(globalThis.history.state, '', url.href);
 };
 
 /** URL overrides are session-only; only an explicit menu selection writes the preference. */
 export function readNewLayoutPreference(search = '', storage: () => PreferenceStorage = browserStorage): boolean {
     const params = new URLSearchParams(search);
+    if (params.get('newbie') === '1') return false;
     if (params.has('twPlusStandardLayout')) return params.get('twPlusStandardLayout') === '1';
     try {
-        return storage()?.getItem(newLayoutStorageKey) === '1';
+        return storage()?.getItem(newLayoutStorageKey) !== '0';
     } catch {
-        return false;
+        return true;
     }
 }
 
@@ -58,6 +61,33 @@ export function createLayoutPreference({search = '', storage = browserStorage, u
             return () => { listeners.delete(listener); };
         }
     };
+}
+
+const pendingTutorial = new WeakMap<LayoutPreference, Promise<boolean>>();
+
+/** Share one decision between the menu, project startup and conversation guide. */
+export function requestTutorialLayout(preference: LayoutPreference, document: Document, locale: string,
+    beforeChange?: (enabled: boolean) => Promise<boolean>, isCurrent: () => boolean = () => true): Promise<boolean> {
+    if (preference.read()) return Promise.resolve(true);
+    const pending = pendingTutorial.get(preference);
+    if (pending) return pending;
+    const question = askConfirmation(document, locale, locale.startsWith('ja') ? {
+        title: '新レイアウトでチュートリアルを開きますか？',
+        message: 'プラとモコは新レイアウトのボタンやパネルを使って説明します。切り替えると、次回からも新レイアウトで開きます。Plus メニューでいつでも元に戻せます。',
+        confirmLabel: '切り替えて続ける'
+    } : {
+        title: 'Open the tutorial in the new layout?',
+        message: 'Pura and Moko use the buttons and panels in the new layout. This choice will be saved. You can switch back from the Plus menu at any time.',
+        confirmLabel: 'Switch and continue'
+    }).then(async confirmed => {
+        if (!confirmed || !isCurrent()) return false;
+        if (beforeChange && !await beforeChange(true)) return false;
+        if (!isCurrent()) return false;
+        preference.setEnabled(true);
+        return true;
+    }).finally(() => pendingTutorial.delete(preference));
+    pendingTutorial.set(preference, question);
+    return question;
 }
 
 /** Use subscription APIs supported by React 16 hosts. */

@@ -1,7 +1,7 @@
 import React from 'react';
 import {PlusDialogActions, PlusDialogFrame} from '@kubohiroya/turbowarp-plus-editor-windows';
 import type {ProjectFormatSource} from './project-tools/format-source.js';
-import {useLayoutPreference, type LayoutPreference} from './layout-preference.js';
+import {requestTutorialLayout, useLayoutPreference, type LayoutPreference} from './layout-preference.js';
 
 export const projectTitleFieldClassName = 'tw-info-menu__project-title-field';
 export const projectTitleGroupClassName = 'tw-info-menu__project-title-group';
@@ -300,7 +300,15 @@ export function ProjectInfoMenu({
                     {newTabIcon}
                 </a>}
             {coursesUrl && <a className="tw-info-menu__entry" href={coursesUrl}
-                target="_blank" rel="noopener noreferrer" title={newTabLabel} onClick={closeAndFocus}>
+                target="_blank" rel="noopener noreferrer" title={newTabLabel} onClick={event => {
+                    closeAndFocus();
+                    if (!layoutPreference || layoutPreference.read()) return;
+                    event.preventDefault();
+                    const document = event.currentTarget.ownerDocument;
+                    void requestTutorialLayout(layoutPreference, document, locale, beforeLayoutChange).then(accepted => {
+                        if (accepted) document.defaultView?.open(coursesUrl, '_blank', 'noopener,noreferrer');
+                    });
+                }}>
                 <span className="tw-info-menu__tutorial-icon" aria-hidden="true" />
                 {japanese ? 'TurboWarp Plus Editorチュートリアル' : 'TurboWarp Plus Editor tutorial'}
                 {newTabIcon}

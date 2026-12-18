@@ -13,6 +13,19 @@ export function readProjectStartup(search: string): {autoplay: boolean; screen?:
     };
 }
 
+/** A tutorial is identified by the embedded app, even after a local Save As. */
+export function isTutorialProject(runtime?: {extensionStorage?: any; targets?: {getName?(): string}[]}): boolean {
+    const storage = runtime?.extensionStorage;
+    const component = storage?.kubohiroyakamishibai4?.components?.kubohiroyakamishibairuntime4 ??
+        storage?.kubohiroyakamishibairuntime4;
+    if (component?.artifact?.controlProfile === 'tutorial') return true;
+    // Earlier Pura and Moko courses use the production profile with no navigation bindings.
+    if (component?.application?.startup !== 'story' || component.artifact?.controlProfile !== 'production' ||
+        Object.keys(component.artifact.resolvedKeymap ?? {}).length) return false;
+    const names = new Set(runtime?.targets?.map(target => target.getName?.()));
+    return ['Pura', 'Moko', 'Heading'].every(name => names.has(name));
+}
+
 export interface ProjectStartupPorts {
     search: string;
     /** The upstream embed entry already owns its autoplay callback. */
@@ -33,6 +46,7 @@ export interface ProjectStartupPorts {
     viewState(): string;
     subscribeView(listener: () => void): () => void;
     setScreenMode?(mode: StartupScreenMode): void;
+    beforePresentation?(): Promise<boolean> | undefined;
     nextFrame?(callback: () => void): () => void;
 }
 
@@ -78,11 +92,8 @@ export function installProjectStartup(ports: ProjectStartupPorts): () => void {
         }
         return load.phase === 'loaded' && view.startsWith('SHOWING_');
     };
-    const changed = () => {
-        if (!ready() || preparing) return;
-        // Mode dispatches can notify the store synchronously; do not queue playback twice.
-        preparing = true;
-        events.on?.('PROJECT_STOP_ALL', stop);
+    const present = () => {
+        if (!ready()) return;
         if (!modeApplied && request.screen) ports.setScreenMode?.(request.screen);
         modeApplied = true;
         if (stopped) return;
@@ -101,6 +112,15 @@ export function installProjectStartup(ports: ProjectStartupPorts): () => void {
                 }
             });
         });
+    };
+    const changed = () => {
+        if (!ready() || preparing) return;
+        // Mode dispatches can notify the store synchronously; do not queue playback twice.
+        preparing = true;
+        events.on?.('PROJECT_STOP_ALL', stop);
+        const decision = ports.beforePresentation?.();
+        if (decision) void decision.then(accepted => accepted ? present() : stop(), stop);
+        else present();
     };
     unsubscribeLoad = ports.subscribeLoad(changed);
     unsubscribeView = ports.subscribeView(changed);

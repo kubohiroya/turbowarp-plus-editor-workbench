@@ -76,7 +76,7 @@ test('zoom placement follows the minimap across resize and returns to the host o
 
 test('navigation follows the layout preference and disconnects its subscription on dispose', async () => {
     const {createLayoutPreference} = await import('../dist/layout-preference.js');
-    const choice = createLayoutPreference({storage: () => undefined});
+    const choice = createLayoutPreference({search: '?newbie=1', storage: () => undefined});
     const {window} = new JSDOM('<!doctype html><body></body>');
     const {frame, workspace: ws} = workspace(window.document);
     const navigation = attachReviewNavigation(ws, {}, undefined,

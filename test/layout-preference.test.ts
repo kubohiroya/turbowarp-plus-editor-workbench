@@ -8,15 +8,18 @@ const memory = (initial?: string) => {
         setItem: (key: string, value: string) => { entries.set(key, value); }};
 };
 
-test('new layout is opt-in and only the saved value 1 enables it', () => {
-    for (const value of [undefined, '', '0', 'true', '{}']) {
-        assert.equal(readNewLayoutPreference('', () => memory(value)), false);
+test('new layout defaults on and restores the saved layout', () => {
+    for (const value of [undefined, '', '1', 'true', '{}']) {
+        assert.equal(readNewLayoutPreference('', () => memory(value)), true);
     }
-    assert.equal(readNewLayoutPreference('', () => memory('1')), true);
+    assert.equal(readNewLayoutPreference('', () => memory('0')), false);
 });
 
 test('explicit URL overrides do not write or erase the saved preference', () => {
     const storage = memory('1');
+    assert.equal(readNewLayoutPreference('?newbie=1', () => storage), false);
+    assert.equal(readNewLayoutPreference('?newbie=1&twPlusStandardLayout=1', () => storage), false);
+    assert.equal(readNewLayoutPreference('?newbie=0', () => storage), true);
     for (const query of ['0', '', 'true']) {
         assert.equal(readNewLayoutPreference('?twPlusStandardLayout=' + query, () => storage), false);
     }
@@ -25,7 +28,7 @@ test('explicit URL overrides do not write or erase the saved preference', () => 
 });
 
 test('both selections persist and are restored by a new controller', () => {
-    const storage = memory();
+    const storage = memory('0');
     const choice = createLayoutPreference({storage: () => storage});
     const updates: boolean[] = [];
     const stop = choice.subscribe(() => updates.push(choice.read()));
@@ -49,7 +52,7 @@ test('storage getter failures and quota errors still permit switching in memory'
         choice.setEnabled(false);
         assert.equal(choice.read(), false);
     }
-    assert.equal(readNewLayoutPreference('', denied), false);
+    assert.equal(readNewLayoutPreference('', denied), true);
 });
 
 test('a menu selection supersedes the URL override even when the selected value is unchanged', () => {
