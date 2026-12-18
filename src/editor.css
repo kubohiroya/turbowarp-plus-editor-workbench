@@ -1403,3 +1403,194 @@ details.layout-menu button {
     outline: 2px solid currentColor;
     outline-offset: -3px;
 }
+
+:global(.plus-stage-dialog) {
+    width: min(25rem, 92vw);
+    color: var(--text-primary, #25324b);
+    background: var(--ui-primary, white);
+    border: 1px solid var(--ui-black-transparent, #ccd3dc);
+    border-radius: 0.9rem;
+    box-shadow: 0 1rem 4rem #13233c33;
+    padding: 1.25rem;
+    font: 0.875rem/1.55 system-ui, sans-serif;
+}
+:global(.plus-stage-dialog)::backdrop { background: #14234265; }
+:global(.plus-stage-dialog) form { display: grid; gap: 0.8rem; }
+:global(.plus-stage-dialog) h2 { font-size: 1.15rem; margin: 0; }
+:global(.plus-stage-dialog) output { font-weight: 600; font-variant-numeric: tabular-nums; }
+:global(.plus-stage-dialog) p { margin: 0; font-size: 0.8rem; }
+:global(.plus-stage-dialog) label:not([hidden]) { display: flex; align-items: center; justify-content: space-between; }
+:global(.plus-stage-dialog) select, :global(.plus-stage-dialog) input[type="number"],
+:global(.plus-stage-dialog) button {
+    border-radius: 0.45rem;
+    border: 1px solid var(--ui-black-transparent, #bac6d7);
+    background: var(--ui-secondary, #f4f6fa);
+    color: inherit;
+    padding: 0.45rem;
+    font: inherit;
+}
+:global(.plus-stage-dialog) select, :global(.plus-stage-dialog) input[type="number"] { width: 60%; }
+:global(.plus-stage-dialog) button { cursor: pointer; }
+:global(.plus-stage-dialog) button:disabled { opacity: 0.45; cursor: default; }
+:global(.plus-stage-dialog) footer { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+:global(.plus-stage-dialog) footer button:first-child { margin-inline-end: auto; }
+:global(.plus-stage-dialog) button[type="submit"] { background: var(--looks-secondary, #2261ad); color: white; padding-inline: 1rem; }
+
+:global(canvas[data-plus-stage-scaled]) {
+    width: var(--plus-stage-width) !important;
+    height: var(--plus-stage-height) !important;
+    transform: var(--plus-stage-inverse);
+    transform-origin: 0 0;
+}
+
+:global(.plus-tutorial-chat) {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    color: #142d45;
+    background: linear-gradient(#a8c5e5, #c1d8ef);
+    font: 15px/1.55 system-ui, sans-serif;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+:global(.plus-tutorial-chat:not([hidden])) { display: flex; flex-direction: column; }
+:global(.plus-tutorial-chat) header, :global(.plus-tutorial-chat) footer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 13px;
+    background: #223d60;
+    color: white;
+}
+:global(.plus-tutorial-chat) strong {
+    flex: 1;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+:global(.plus-tutorial-chat) button {
+    font: 600 12px/1.6 system-ui, sans-serif;
+    pointer-events: auto;
+    cursor: pointer;
+    border: 1px solid #ffffff80;
+    border-radius: 16px;
+    background: #365377;
+    padding: 4px 10px;
+    color: white;
+    flex: none;
+}
+:global(.plus-tutorial-chat) button:hover { background: #486b95; }
+:global(.plus-tutorial-chat[data-native="true"]),
+:global(.plus-tutorial-chat[data-native="true"]) header { background: transparent; }
+:global(.plus-tutorial-chat[data-native="true"]) header { justify-content: end; }
+:global(.plus-tutorial-chat[data-native="true"]) strong,
+:global(.plus-tutorial-chat[data-native="true"]) footer,
+:global(.plus-tutorial-chat[data-native="true"]) [role="log"] { display: none; }
+:global(.plus-tutorial-chat) [role="log"] {
+    position: relative;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #33567a70 transparent;
+    flex: 1;
+    min-height: 0;
+    padding: 0 3% 14px;
+}
+:global(.plus-tutorial-chat) figure {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4%;
+    margin: 17px auto 0;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #1e405f;
+}
+:global(.plus-tutorial-chat) figure img {
+    width: 21%;
+    max-width: 86px;
+    height: auto;
+    filter: drop-shadow(0 3px 2px #31568226);
+}
+:global(.plus-tutorial-chat) h3 {
+    width: fit-content;
+    margin: 14px auto 12px;
+    border-radius: 18px;
+    padding: 3px 16px;
+    font: 600 12px/1.5 system-ui, sans-serif;
+    color: white;
+    background: #48688e;
+}
+:global(.plus-tutorial-chat) article {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0 auto;
+    max-width: 700px;
+}
+:global(.plus-tutorial-chat) article + article { margin-top: 13px; }
+:global(.plus-tutorial-chat) article > div { max-width: 77%; }
+:global(.plus-tutorial-chat) article img {
+    width: 12%;
+    max-width: 50px;
+    aspect-ratio: 1;
+    object-fit: contain;
+    border-radius: 50%;
+    background: #f7fbff;
+    box-shadow: 0 1px 3px #18305530;
+}
+:global(.plus-tutorial-chat) article b {
+    display: block;
+    font-size: 12px;
+    margin: 0 4px 3px;
+    color: #253e5e;
+}
+:global(.plus-tutorial-chat) article p {
+    position: relative;
+    margin: 0;
+    border-radius: 16px;
+    padding: 9px 13px;
+    background: white;
+    color: #102134;
+    white-space: pre-wrap;
+    box-shadow: 0 1px 2px #18305520;
+}
+:global(.plus-tutorial-chat) article p::before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    left: -6px;
+    width: 13px;
+    height: 12px;
+    clip-path: polygon(0 0, 100% 15%, 100% 100%);
+    background: inherit;
+}
+:global(.plus-tutorial-chat) [data-speaker="moko"] { flex-direction: row-reverse; }
+:global(.plus-tutorial-chat) [data-speaker="moko"] b { text-align: right; }
+:global(.plus-tutorial-chat) [data-speaker="moko"] p { background: #92ef88; }
+:global(.plus-tutorial-chat) [data-speaker="moko"] p::before { left: auto; right: -6px; transform: scaleX(-1); }
+:global(.plus-tutorial-chat) footer {
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 600;
+    color: #1a4266;
+    background: #f7fbff;
+}
+:global(.plus-tutorial-chat) kbd {
+    border: 1px solid #aec3dc;
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    padding: 0 6px;
+    font: 12px/1.5 system-ui, sans-serif;
+}
+:global(.plus-tutorial-chat) footer::after { content: "›"; font-size: 22px; line-height: 1; }
+
+/* The GUI adds logical stage dimensions to its page minimum. A responsive stage
+   inside a dock tab must measure the page without feeding its size back to it. */
+:global([class*="gui_page-wrapper_"]:has(.plus-tutorial-chat[data-native="false"]:not([hidden]))) {
+    min-width: 1024px !important;
+    min-height: 640px !important;
+}

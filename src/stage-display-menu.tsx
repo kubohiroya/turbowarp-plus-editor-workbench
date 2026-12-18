@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import React from 'react';
+import {stageMenuItems} from './stage-settings.ts';
 import {createPortal} from 'react-dom';
 import {IconMenuButton, type IconMenuItem} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {panelLayoutIconPath} from './index.ts';
@@ -48,8 +49,8 @@ export function createStageDisplayMenu({WindowLayoutContext, StageDisplayMenuCon
         </svg>;
     }
 
-    const withMenuItems = (locale: string, items: IconMenuItem[]): IconMenuItem[] => {
-        const added = menuItems?.(locale) ?? [];
+    const withMenuItems = (locale: string, vm: object, items: IconMenuItem[]): IconMenuItem[] => {
+        const added = [...stageMenuItems(vm, locale), ...(menuItems?.(locale) ?? [])];
         return added.length ? [...items, {...added[0], separatorBefore: true}, ...added.slice(1)] : items;
     };
 
@@ -74,7 +75,7 @@ export function createStageDisplayMenu({WindowLayoutContext, StageDisplayMenuCon
     });
 
     function DisplayMenu({locale, presets, fullscreen}) {
-        const {dockAction, stage, launcher, openDrawer, closeDrawer} = React.useContext(StageDisplayMenuContext) ?? {};
+        const {vm, dockAction, stage, launcher, openDrawer, closeDrawer} = React.useContext(StageDisplayMenuContext) ?? {};
         const {plusLayout, stageDrawer, stageDrawerPinned, setStageDrawerPinned, stageHidden, setStageVisible} =
             React.useContext(WindowLayoutContext);
         const japanese = isJapanese(locale);
@@ -142,7 +143,7 @@ export function createStageDisplayMenu({WindowLayoutContext, StageDisplayMenuCon
                     strokeLinecap="round" aria-hidden="true"><path d="m4.5 4.5 7 7m0-7-7 7" /></svg>,
                 onSelect: inTab ? stage.commands.close : () => closeDrawer?.current?.()
             };
-            return <StageLayoutMenu locale={locale} items={withMenuItems(locale, [
+            return <StageLayoutMenu locale={locale} items={withMenuItems(locale, vm, [
                 ...placement, {...enterFullscreen, separatorBefore: true}, ...items, close
             ])} />;
         }
@@ -182,7 +183,7 @@ export function createStageDisplayMenu({WindowLayoutContext, StageDisplayMenuCon
                 dockAction.dock();
             } : openWindow
         });
-        return <StageLayoutMenu locale={locale} items={withMenuItems(locale, items)}
+        return <StageLayoutMenu locale={locale} items={withMenuItems(locale, vm, items)}
             className={stageHidden ? styles.visibleWhenStageHidden : undefined} />;
     }
 
