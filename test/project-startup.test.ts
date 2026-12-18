@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import test from 'node:test';
-import {installProjectStartup, readProjectStartup} from '../src/project-startup.ts';
+import {installProjectStartup, isTutorialProject, readProjectStartup} from '../src/project-startup.ts';
 
-function harness(search: string, embedded = false) {
+function harness(search: string, embedded = false, beforePresentation?: () => Promise<boolean>) {
     const loadListeners = new Set<() => void>(), viewListeners = new Set<() => void>();
     const frames = new Set<() => void>();
     const calls: string[] = [];
@@ -15,7 +15,7 @@ function harness(search: string, embedded = false) {
         start() {calls.push('start');},
         greenFlag() {calls.push('greenFlag'); vm.runtime.emit('PROJECT_STOP_ALL');}
     });
-    const dispose = installProjectStartup({search, vm, embedded,
+    const dispose = installProjectStartup({search, vm, embedded, beforePresentation,
         loadState: () => load, viewState: () => view,
         subscribeLoad(listener) {loadListeners.add(listener); return () => {loadListeners.delete(listener);};},
         subscribeView(listener) {viewListeners.add(listener); return () => {viewListeners.delete(listener);};},
@@ -117,5 +117,37 @@ test('manual stop, replacement and disposal cancel playback waiting for the view
         assert.deepEqual(h.calls, []);
         assert.equal(h.listeners(), 0);
         assert.equal(h.frames(), 0);
+    }
+});
+
+test('only marked tutorials and the earlier direct-start courses request a switch', () => {
+    const runtime = (controlProfile: string, actors: string[] = []) => ({
+        extensionStorage: {kubohiroyakamishibai4: {components: {kubohiroyakamishibairuntime4: {
+            application: {startup: 'story'}, artifact: {controlProfile, resolvedKeymap: {}}
+        }}}},
+        targets: actors.map(name => ({getName: () => name}))
+    });
+    assert.equal(isTutorialProject(), false);
+    assert.equal(isTutorialProject(runtime('production', ['Pura', 'Moko'])), false);
+    assert.equal(isTutorialProject(runtime('production', ['Pura', 'Moko', 'Heading'])), true);
+    assert.equal(isTutorialProject(runtime('tutorial')), true);
+});
+
+test('a tutorial waits for consent, and cancellation, stop or replacement prevents autoplay', async () => {
+    for (const result of ['approve', 'cancel', 'stop', 'replace', 'dispose']) {
+        const decision = Promise.withResolvers<boolean>();
+        let prompts = 0;
+        const h = harness('?autoplay=1&screen=player', false, () => { prompts++; return decision.promise; });
+        h.load('loaded'); h.view('SHOWING_WITH_ID'); h.view('SHOWING_WITH_ID'); h.frame(); h.frame();
+        assert.equal(prompts, 1);
+        assert.deepEqual(h.calls, []);
+        if (result === 'stop') h.vm.runtime.emit('PROJECT_STOP_ALL');
+        if (result === 'replace') h.load('loaded', 2);
+        if (result === 'dispose') h.dispose();
+        decision.resolve(result !== 'cancel');
+        await decision.promise;
+        h.frame(); h.frame();
+        assert.deepEqual(h.calls, result === 'approve' ? ['player', 'start', 'greenFlag'] : []);
+        assert.equal(h.listeners(), 0);
     }
 });

@@ -23,7 +23,8 @@ import type {NewProjectChoices, NewProjectRequest, NewProjectResult, ProjectFile
 import {createNewProjectHandler} from '../new-project.js';
 import {showNotice} from '../project-notice.js';
 import {installProjectFocus} from '../project-focus.js';
-import {installProjectStartup, type StartupScreenMode} from '../project-startup.js';
+import {prepareLayoutChange, requestTutorialLayout, type LayoutPreference} from '../layout-preference.js';
+import {installProjectStartup, isTutorialProject, type StartupScreenMode} from '../project-startup.js';
 import {renderProjectCommitDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-commit-dialog';
 import {renderProjectPublicationDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-publication-dialog';
 import type {PublicationCommit} from '@kubohiroya/turbowarp-plus-editor-git/project-publication';
@@ -39,6 +40,7 @@ import {createProjectCatalogRuntime} from '../project-catalog-host.js';
 import type {CatalogFolderPorts} from '../project-catalog-host.js';
 
 export interface ProjectToolsPorts {
+    layoutPreference?: LayoutPreference;
     installEditorExtensionHost(vm: any, settings: any): any;
     installProjectProperties: ReturnType<typeof createProjectProperties>;
     createProjectDialogs: ReturnType<typeof createProjectDialogService>['createProjectDialogs'];
@@ -60,7 +62,7 @@ export interface ProjectToolsPorts {
 /** Feature state and workflows are local to one host integration. */
 export function createProjectTools({installEditorExtensionHost, installProjectProperties, createProjectDialogs,
     editorProjectArchives, projectToolsEnabled: PROJECT_TOOLS_ENABLED, manualProjectURIEnabled: MANUAL_PROJECT_URI_ENABLED,
-    readStartupFlags: readWebStartupFeatureFlags, projectLoadState, catalogEnvironment}: ProjectToolsPorts) {
+    readStartupFlags: readWebStartupFeatureFlags, projectLoadState, catalogEnvironment, layoutPreference}: ProjectToolsPorts) {
     const projects = new WeakMap();
     const assetPublications = new WeakMap<object, () => PagesAssetPublicationPort | undefined>();
     const bindAssetPublication = (vm: object, read: () => PagesAssetPublicationPort | undefined) => {
@@ -169,12 +171,30 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             notify: text => { if (document?.body) showNotice(document, text, {locale: focusLocale()}); }
         }) : undefined;
         const startupView = projectLoadState(document);
+        let disposed = false;
+        let tutorialSequence: number | undefined;
+        let decision: Promise<boolean> | undefined;
+        const checkLayout = () => {
+            const {phase, sequence} = properties.loadState();
+            if (phase !== 'loaded' || !layoutPreference || !document || startupView?.isEmbedded?.()) return;
+            if (sequence === tutorialSequence) return decision;
+            tutorialSequence = sequence;
+            decision = undefined;
+            if (layoutPreference.read() || !isTutorialProject(vm.runtime)) return;
+            const locale = focusLocale();
+            decision = requestTutorialLayout(layoutPreference, document, locale,
+                enabled => prepareLayoutChange(vm, enabled, locale, document),
+                () => !disposed && properties.loadState().sequence === sequence).catch(() => false);
+            return decision;
+        };
+        const stopLayout = layoutPreference && properties.subscribe(checkLayout);
+        checkLayout();
         // Older hosts do not distinguish the embed entry, which already owns autoplay.
         const stopStartup = startupView?.setScreenMode && startupView.isEmbedded && installProjectStartup({
             search: settings.search ?? globalThis.location?.search ?? '', vm,
             loadState: () => properties.loadState(), subscribeLoad: listener => properties.subscribe(listener),
             viewState: startupView.current, subscribeView: startupView.subscribe,
-            setScreenMode: startupView.setScreenMode, embedded: startupView.isEmbedded?.()
+            setScreenMode: startupView.setScreenMode, embedded: startupView.isEmbedded?.(), beforePresentation: checkLayout
         });
         projects.set(vm, tools);
         syncFormat();
@@ -184,7 +204,8 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                 vm.off?.('ASSET_PROGRESS', reportAssets);
                 vm.runtime?.off?.('PROJECT_LOADED', finishProject);
                 tools.catalog?.dispose();
-                stopStartup?.(); stopFocus?.(); unsubscribeFormat(); unsubscribe(); dialogs?.dispose(); properties.dispose(); diagnostics.dispose();
+                disposed = true;
+                stopLayout?.(); stopStartup?.(); stopFocus?.(); unsubscribeFormat(); unsubscribe(); dialogs?.dispose(); properties.dispose(); diagnostics.dispose();
                 if (projects.get(vm) === tools) {
                     projects.delete(vm);
                     fileSaves.get(vm)?.abort();

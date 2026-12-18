@@ -22,7 +22,7 @@ const bundle = await build({stdin: {resolveDir: root, contents: `
         return h(React.Fragment, null,
             h(ProjectInfoMenu, {locale: new URLSearchParams(location.search).get('lang') || 'ja',
                 version: '0.4.6', logo: 'data:image/svg+xml,%3Csvg/%3E', leading: true,
-                layoutPreference: choice, openPrivacy() {},
+                layoutPreference: choice, coursesUrl: 'http://layout.test/tutorial', openPrivacy() {},
                 beforeLayoutChange: new URLSearchParams(location.search).has('defer') ?
                     () => new Promise(resolve => { window.finishLayoutChange = resolve; }) : undefined}),
             h(StandardLayout, {enabled, splitter: false, windowLayout: false,
@@ -74,7 +74,7 @@ async function answer(page: import('@playwright/test').Page, enabled: boolean, c
 }
 
 test('first menu item asks before it switches both layouts live and restores both saved choices', async t => {
-    const {page, trigger, item} = await open(t);
+    const {page, trigger, item} = await open(t, '?newbie=1');
     await trigger.click();
     await expect(item).toHaveText('新レイアウトを有効化');
     await expect(item).toHaveAttribute('aria-checked', 'false');
@@ -114,8 +114,8 @@ test('first menu item asks before it switches both layouts live and restores bot
     await expect(item).toHaveAttribute('aria-checked', 'false');
 });
 
-test('English item toggles despite denied storage and defaults off again on reload', async t => {
-    const {page, trigger, item} = await open(t, '?lang=en', true);
+test('English item toggles despite denied storage and defaults on again on reload', async t => {
+    const {page, trigger, item} = await open(t, '?lang=en&newbie=1', true);
     await trigger.click();
     await expect(item).toHaveText('Enable new layout');
     await item.press('Enter');
@@ -123,7 +123,7 @@ test('English item toggles despite denied storage and defaults off again on relo
     await expect(page.locator('#layout')).toHaveClass('standard-body');
     await page.reload();
     await trigger.click();
-    await expect(item).toHaveAttribute('aria-checked', 'false');
+    await expect(item).toHaveAttribute('aria-checked', 'true');
 });
 
 test('a menu choice updates an explicit URL override so reload uses the chosen layout', async t => {
@@ -139,7 +139,7 @@ test('a menu choice updates an explicit URL override so reload uses the chosen l
 
 
 test('a pending layout transition disables repeated activation and a refusal keeps the saved choice', async t => {
-    const {page, trigger, item} = await open(t, '?defer=1');
+    const {page, trigger, item} = await open(t, '?defer=1&newbie=1');
     await trigger.click();
     await item.click();
     await answer(page, true);
@@ -153,4 +153,36 @@ test('a pending layout transition disables repeated activation and a refusal kee
     await answer(page, true);
     await page.evaluate(() => (window as any).finishLayoutChange(true));
     await expect(page.locator('#layout')).toHaveClass('standard-body');
+});
+
+test('newbie is session-only and the tutorial switches in place only after confirmation', async t => {
+    const {page, trigger} = await open(t);
+    const layout = page.locator('#layout');
+    await expect(layout).toHaveClass('standard-body');
+    await page.goto('http://layout.test/?newbie=1&locale=ja&project_url=demo.sb3#code');
+    await expect(layout).toHaveClass('');
+    const code = page.getByLabel('Project code');
+    await code.fill('unsaved');
+    await page.context().route('http://layout.test/tutorial', route => route.fulfill({body: 'Tutorial'}));
+    const tutorial = page.locator('a[href$="/tutorial"]');
+    for (const confirm of [false, true]) {
+        await trigger.click();
+        await tutorial.click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toContainText('プラとモコ');
+        const opened = confirm && page.context().waitForEvent('page', {timeout: 5000});
+        await dialog.getByRole('button', {name: confirm ? '切り替えて続ける' : 'キャンセル', exact: true}).click();
+        if (opened) {
+            const tab = await opened;
+            assert.equal(tab.url(), 'http://layout.test/tutorial');
+            await tab.close();
+        }
+        await expect(layout).toHaveClass(confirm ? 'standard-body' : '');
+        await expect(code).toHaveValue('unsaved');
+        const url = new URL(page.url());
+        assert.equal(url.searchParams.has('newbie'), !confirm);
+        assert.equal(url.searchParams.get('project_url'), 'demo.sb3');
+        assert.equal(url.hash, '#code');
+        assert.equal(await page.evaluate(() => localStorage.getItem('twPlusNewLayoutEnabled')), confirm ? '1' : null);
+    }
 });
