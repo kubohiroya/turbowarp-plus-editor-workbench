@@ -43,11 +43,14 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
     };
     let chat: ReturnType<typeof mountTutorialChat>;
     const refresh = () => {
-        const tutorial = Boolean(chat?.active());
+        // The stage switch shows the authored scene at its base size during practice.
+        const responsive = controller.settings().mode !== 'fixed';
+        const fitTab = workspace && responsive && (!chat || chat.active());
+        stage.toggleAttribute('data-plus-responsive-tab', fitTab);
         const area: Size = fullscreen ? {width: view.innerWidth, height: view.innerHeight - 52} :
-            floating || (workspace && tutorial) ? {width: node.clientWidth - 12, height: node.clientHeight - (header?.offsetHeight ?? 0) - 8} : undefined;
+            floating || fitTab ? {width: node.clientWidth - 12, height: node.clientHeight - (header?.offsetHeight ?? 0) - 8} : undefined;
         if (area && (area.width < 1 || area.height < 1)) return;
-        controller.setArea(area, tutorial);
+        controller.setArea(area);
         if (controller.settings().mode !== 'fixed') queueMicrotask(syncLink);
         const preview = controller.viewport();
         const settings = controller.settings();
@@ -104,6 +107,7 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
         vm.runtime.off('PROJECT_LOADED', load);
         vm.runtime.off('RUNTIME_DISPOSED', unload);
         unload();
+        stage.removeAttribute('data-plus-responsive-tab');
         unsubscribe();
         observer.disconnect();
         view.removeEventListener('resize', refresh);
