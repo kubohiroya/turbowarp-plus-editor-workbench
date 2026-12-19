@@ -10,7 +10,7 @@ function isSpeaker(value: unknown): value is Speaker {
         (s.side === 'left' || s.side === 'right');
 }
 
-type Conversation = {lines: Line[]; native: boolean};
+type Conversation = {lines: Line[]; native: boolean; popout?: boolean; cue?: {path: string; point: unknown}};
 // Docking and full screen can replace the viewport while the same story is playing.
 const conversations = new WeakMap<object, Conversation>();
 const portraits = new WeakMap<object, string>();
@@ -54,6 +54,22 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     const toggle = add(actions, 'button');
     toggle.type = 'button';
     const help = add(actions, 'span');
+    // Only lessons with an explicit practice binding can request an editor overlay.
+    const practices = config.guidePractices;
+    const left = speakers.find(s => s.speaker.side === 'left');
+    const right = speakers.find(s => s.speaker.side === 'right');
+    const popout = practices && speakers.length === 2 && left && right ? add(actions, 'label') : null;
+    if (popout) {
+        popout.hidden = true;
+        const checkbox = add(popout, 'input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = !!state.popout;
+        checkbox.onchange = () => {
+            state.popout = checkbox.checked;
+            syncPoint();
+        };
+        popout.append(ja ? 'とびだすガイド' : 'Pop-out guide');
+    }
     const log = add(root, 'div');
     log.setAttribute('role', 'log');
     log.setAttribute('aria-label', caption);
@@ -64,8 +80,6 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         img.alt = '';
         img.src = src;
     };
-    const left = speakers.find(s => s.speaker.side === 'left');
-    const right = speakers.find(s => s.speaker.side === 'right');
     if (left) picture(intro, portrait(left.actor));
     add(intro, 'figcaption', caption);
     if (right) picture(intro, portrait(right.actor));
@@ -84,6 +98,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         toggle.blur();
         state.native = !state.native;
         mode();
+        syncPoint();
         scroll();
     };
     const scroll = () => {
@@ -113,6 +128,34 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     // Combined lessons prefix each scene with the current unit's identifier.
     let helpUnit = '';
     let helpLifetime: AbortController | undefined;
+    let pointing: AbortController | undefined;
+    function clearPoint() {
+        pointing?.abort();
+        pointing = undefined;
+        root.removeAttribute('data-popout');
+    }
+    function syncPoint() {
+        if (!popout) return;
+        clearPoint();
+        const practice = Object.hasOwn(practices, helpUnit) && practices[helpUnit];
+        popout.hidden = !practice;
+        const line = lines.at(-1);
+        if (!practice || !state.popout || !active() || !line || state.cue?.path !== line.path) return;
+        pointing = new AbortController();
+        const {signal} = pointing;
+        runtime.emit?.('TW_PLUS_TUTORIAL_POINT', {
+            point: state.cue.point, practice, signal, text: line.text,
+            onSpeechVisible(visible: boolean) {
+                if (!signal.aborted) root.toggleAttribute('data-popout', visible);
+            },
+            actors: [left.actor.id, right.actor.id], speaker: line.speaker.side
+        });
+    }
+    const cue = (event: {path: string; point: unknown} | null) => {
+        state.cue = event || undefined;
+        syncPoint();
+    };
+    if (popout) runtime.on('KAMISHIBAI_GUIDE_POINT', cue);
     const resetHelp = () => {
         helpLifetime?.abort();
         helpLifetime = undefined;
@@ -138,9 +181,11 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     const helpReady = () => {
         resetHelp();
         if (!root.hidden) updateHelp(report('currentSceneIdReporter'));
+        syncPoint();
     };
     runtime.on('TW_PLUS_TUTORIAL_HELP_READY', helpReady);
     const hide = () => {
+        clearPoint();
         if (root.hidden) return;
         root.hidden = true;
         refresh();
@@ -179,6 +224,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             root.hidden = false;
             mode();
         }
+        syncPoint();
         scroll();
     };
     let frame = 0;
@@ -198,6 +244,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         view.cancelAnimationFrame(frame);
         frame = 0;
         resetHelp();
+        state.cue = undefined;
         lines.length = 0;
         log.replaceChildren(intro);
         hide();
@@ -238,6 +285,8 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     return {
         active,
         dispose() {
+            clearPoint();
+            if (popout) runtime.off('KAMISHIBAI_GUIDE_POINT', cue);
             view.cancelAnimationFrame(frame);
             observer.disconnect();
             resize.disconnect();
