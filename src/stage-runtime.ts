@@ -8,10 +8,12 @@ export {STAGE_ID};
 const registrations = new WeakMap<object, ReturnType<typeof controller>>();
 export const stageController = (vm: object) => registrations.get(vm);
 
-function savedOptions(runtime) {
+export function savedOptions(runtime) {
     if (!runtime.getTargetForStage?.()) return {};
     const marker = ' // _twconfig_';
-    const line = runtime.findProjectOptionsComment?.()?.text.split('\n').find((s: string) => s.endsWith(marker));
+    const text = runtime.findProjectOptionsComment?.()?.text;
+    if (typeof text !== 'string') return {};
+    const line = text.split('\n').find((s: string) => s.endsWith(marker));
     if (!line) return {};
     try {
         const value = JSON.parse(line.slice(0, -marker.length));
@@ -28,7 +30,6 @@ function controller(vm, locale: () => string) {
     const backdrop = backdropLayer(r);
     const listeners = new Set<() => void>();
     let base: Settings;
-    let automatic = false;
     let preview: Size | undefined;
     let guide = false;
     let area: Size | undefined;
@@ -61,7 +62,6 @@ function controller(vm, locale: () => string) {
         if (loading) return;
         if (!updating && base) {
             // A manual edit in TurboWarp's advanced settings takes precedence.
-            automatic = false;
             base = {...base, ...current, mode: 'fixed'};
             preview = undefined;
         }
@@ -73,7 +73,6 @@ function controller(vm, locale: () => string) {
     };
     const unload = () => {
         loading = true;
-        automatic = false;
         backdrop.clear();
         preview = undefined;
         guide = false;
@@ -84,7 +83,6 @@ function controller(vm, locale: () => string) {
     };
     const load = () => {
         loading = true;
-        automatic = false;
         base = readSettings(savedOptions(r).plusStage);
         preview = undefined;
         guide = false;
@@ -97,21 +95,15 @@ function controller(vm, locale: () => string) {
     // Only stage settings are changed on Apply. Preserve the other options already in the SB3.
     const generate = r.generateDifferingProjectOptions;
     if (generate) r.generateDifferingProjectOptions = function () {
-        const options = saving ? savedOptions(r) : generate.call(this);
-        if (automatic) {
-            // A tutorial's view is transient. Keep the original project dimensions on unrelated saves.
-            const {width, height, ...other} = options;
-            const saved = savedOptions(r);
-            if (saved.width !== undefined) other.width = saved.width;
-            if (saved.height !== undefined) other.height = saved.height;
-            return other;
-        }
+        const saved = savedOptions(r);
+        const options = saving ? saved : generate.call(this);
+        // Advanced settings regenerate the TurboWarp fields and do not know about chat.
+        if (saved.plusPresentation !== undefined) options.plusPresentation = saved.plusPresentation;
         return base ? {...options, width: base.width, height: base.height, plusStage: base} : options;
     };
     const apply = (value: Settings) => {
         const next = readSettings(value);
         if (!next || !r.getTargetForStage()) return;
-        automatic = false;
         base = next;
         resize();
         saving = true;
@@ -126,7 +118,7 @@ function controller(vm, locale: () => string) {
     vm.extensionManager.addBuiltinExtension(STAGE_ID, stageBlocks(size, () => language()));
     if (r.getTargetForStage?.()) load();
     return {
-        settings, size, apply, configured: () => Boolean(base) && !automatic,
+        settings, size, apply, configured: () => Boolean(base),
         area: () => area, viewport: () => preview, guide: () => guide,
         setPreview(value: Size | undefined, showGuide: boolean) {
             preview = value;
@@ -134,16 +126,7 @@ function controller(vm, locale: () => string) {
             resize();
             notify();
         },
-        setArea(value: Size | undefined, tutorial = false) {
-            const enable = tutorial && !!value && (automatic || (!base && sameSize(size(), defaults)));
-            if (enable !== automatic) {
-                automatic = enable;
-                base = {...defaults, mode: enable ? 'short' : 'fixed'};
-                area = value;
-                resize();
-                if (!enable) base = undefined;
-                return;
-            }
+        setArea(value: Size | undefined) {
             if ((!area && !value) || (area && value && sameSize(area, value))) return;
             area = value;
             resize();

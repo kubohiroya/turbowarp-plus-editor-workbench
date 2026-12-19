@@ -1578,10 +1578,10 @@ details.layout-menu button {
     clip-path: polygon(0 0, 100% 15%, 100% 100%);
     background: inherit;
 }
-:global(.plus-tutorial-chat) [data-speaker="moko"] { flex-direction: row-reverse; }
-:global(.plus-tutorial-chat) [data-speaker="moko"] b { text-align: right; }
-:global(.plus-tutorial-chat) [data-speaker="moko"] p { background: #92ef88; }
-:global(.plus-tutorial-chat) [data-speaker="moko"] p::before { left: auto; right: -6px; transform: scaleX(-1); }
+:global(.plus-tutorial-chat) [data-side="right"] { flex-direction: row-reverse; }
+:global(.plus-tutorial-chat) [data-side="right"] b { text-align: right; }
+:global(.plus-tutorial-chat) [data-side="right"] p { background: #92ef88; }
+:global(.plus-tutorial-chat) [data-side="right"] p::before { left: auto; right: -6px; transform: scaleX(-1); }
 :global(.plus-tutorial-chat) footer {
     justify-content: center;
     font-size: 13px;
@@ -1600,7 +1600,7 @@ details.layout-menu button {
 
 /* The GUI adds logical stage dimensions to its page minimum. A responsive stage
    inside a dock tab must measure the page without feeding its size back to it. */
-:global([class*="gui_page-wrapper_"]:has(.plus-tutorial-chat[data-native="false"]:not([hidden]))) {
+:global([class*="gui_page-wrapper_"]:has([data-plus-responsive-tab])) {
     min-width: 1024px !important;
     min-height: 640px !important;
 }

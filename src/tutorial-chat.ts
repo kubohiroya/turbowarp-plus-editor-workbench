@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
-import {isTutorialProject} from './project-startup.ts';
+import {savedOptions} from './stage-runtime.ts';
 
-type Line = {path: string; scene: string; section: string; moko: boolean; text: string; portrait: string};
+type Speaker = {target: string; name: string; side: 'left' | 'right'};
+type Line = {path: string; scene: string; section: string; speaker: Speaker; text: string; portrait: string};
+
+function isSpeaker(value: unknown): value is Speaker {
+    const s = value as Speaker;
+    return typeof s?.target === 'string' && !!s.target && typeof s.name === 'string' && !!s.name &&
+        (s.side === 'left' || s.side === 'right');
+}
+
 type Conversation = {lines: Line[]; native: boolean};
 // Docking and full screen can replace the viewport while the same story is playing.
 const conversations = new WeakMap<object, Conversation>();
@@ -14,12 +22,16 @@ function portrait(actor): string {
 }
 
 export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, refresh: () => void) {
-    if (!isTutorialProject(runtime)) return;
-    const target = runtime.getTargetForStage?.();
-    const sprite = (name: string) => runtime.targets.find(t => t.getName?.() === name);
-    const pura = sprite('Pura');
-    const moko = sprite('Moko');
-    if (!target || !pura || !moko || !sprite('Heading')) return;
+    const config = savedOptions(runtime).plusPresentation;
+    if (config?.layout !== 'chat' || !Array.isArray(config.speakers) || !config.speakers.length ||
+        !config.speakers.every(isSpeaker) || (config.history !== undefined && typeof config.history !== 'boolean')) return;
+    const target = runtime.getTargetForStage();
+    const speakers = (config.speakers as Speaker[]).map(speaker => ({
+        speaker, actor: runtime.targets.find(t => t.isOriginal !== false && t.getName?.() === speaker.target)
+    }));
+    if (speakers.some(s => !s.actor) || new Set(speakers.map(s => s.actor)).size !== speakers.length) return;
+    const caption = typeof config.chatTitle === 'string' && config.chatTitle ||
+        speakers.map(s => s.speaker.name).join(' · ');
 
     const doc = stage.ownerDocument;
     const view = doc.defaultView;
@@ -44,7 +56,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     const help = add(actions, 'span');
     const log = add(root, 'div');
     log.setAttribute('role', 'log');
-    log.setAttribute('aria-label', ja ? 'プラとモコの会話' : 'Pura and Moko');
+    log.setAttribute('aria-label', caption);
     const intro = add(log, 'figure');
     const picture = (parent: HTMLElement, src: string) => {
         if (!src) return;
@@ -52,9 +64,11 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         img.alt = '';
         img.src = src;
     };
-    picture(intro, portrait(pura));
-    add(intro, 'figcaption', ja ? 'プラとモコ' : 'Pura & Moko');
-    picture(intro, portrait(moko));
+    const left = speakers.find(s => s.speaker.side === 'left');
+    const right = speakers.find(s => s.speaker.side === 'right');
+    if (left) picture(intro, portrait(left.actor));
+    add(intro, 'figcaption', caption);
+    if (right) picture(intro, portrait(right.actor));
     const footer = add(root, 'footer');
     const hint = add(footer, 'span');
     const key = add(footer, 'kbd', 'Space');
@@ -79,10 +93,10 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     const draw = (line: Line, previous?: Line) => {
         if (line.scene !== previous?.scene && line.section) add(log, 'h3', line.section);
         const row = add(log, 'article');
-        row.dataset.speaker = line.moko ? 'moko' : 'pura';
+        row.dataset.side = line.speaker.side;
         picture(row, line.portrait);
         const content = add(row, 'div');
-        add(content, 'b', line.moko ? (ja ? 'モコ' : 'Moko') : (ja ? 'プラ' : 'Pura'));
+        add(content, 'b', line.speaker.name);
         add(content, 'p', line.text);
     };
     const redraw = () => {
@@ -135,9 +149,10 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     const render = () => {
         const surface = stage.querySelector('[data-bubble-surface][visibility="visible"]');
         const id = surface?.getAttribute('data-bubble-surface');
-        const actor = [pura, moko].find(t => id?.startsWith(t.id + ':'));
+        const current = speakers.find(s => id?.startsWith(s.actor.id + ':'));
         const text = surface?.querySelector('text')?.textContent;
-        if (!actor || !text) return hide();
+        if (!current || !text) return hide();
+        const {actor, speaker} = current;
         const path = report('currentActionPathReporter');
         if (!path) return hide();
         const paused = report('storyStatusReporter') === 'paused';
@@ -146,11 +161,11 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             hint.textContent = paused ? (ja ? 'タップで再開' : 'Tap to resume') : (ja ? 'タップで次へ' : 'Tap to continue');
         }
         const last = lines.at(-1);
-        if (!root.hidden && path === last?.path && last.text === text && last.moko === (actor === moko)) return;
+        if (!root.hidden && path === last?.path && last.text === text && last.speaker.target === speaker.target) return;
         const scene = report('currentSceneIdReporter');
         const section = report('storyVariableReporter', scene + '_title');
-        const line = {path, scene, section, text, moko: actor === moko, portrait: portrait(actor)};
-        const index = lines.findIndex(old => old.path === path);
+        const line = {path, scene, section, text, speaker, portrait: portrait(actor)};
+        const index = config.history === false ? 0 : lines.findIndex(old => old.path === path);
         if (index < 0) {
             lines.push(line);
             draw(line, last);

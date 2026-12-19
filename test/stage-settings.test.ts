@@ -173,21 +173,40 @@ test('repeated backdrops reuse their skin and release extra drawables on reset',
     assert.deepEqual(scales.at(-1),[1,[100,100]]);
 });
 
-test('tutorial sizing is temporary and explicit stage settings take precedence', () => {
+test('explicit responsive settings survive save and resize independently of chat', () => {
     const {controller, vm, comment, writes} = fixture();
-    comment.text = '';
-    vm.setStageSize(480, 360);
-    const pane = {width: 400, height: 800};
-    controller.setArea(pane, true);
+    vm.runtime.emit('RUNTIME_DISPOSED');
+    const plusStage = {...defaults, mode: 'short'};
+    comment.text = JSON.stringify({width:480, height:360, plusStage}) + ' // _twconfig_';
+    vm.runtime.emit('PROJECT_LOADED');
+    controller.setArea({width: 400, height: 800});
     assert.deepEqual(controller.size(), {width: 360, height: 720});
-    assert.equal(controller.configured(), false);
-    assert.deepEqual(vm.runtime.generateDifferingProjectOptions(), {framerate: 60});
-    controller.setArea(undefined);
-    assert.deepEqual(controller.size(), {width: 480, height: 360});
     assert.equal(writes(), 0);
-    controller.setArea(pane, true);
-    controller.apply({...defaults, width: 640});
-    controller.setArea({width: 300, height: 900}, true);
-    assert.deepEqual(controller.size(), {width: 640, height: 360});
+    assert.deepEqual(vm.runtime.generateDifferingProjectOptions(), {width:480, height:360, plusStage, framerate:60});
+    controller.setArea({width: 1280, height: 720});
+    assert.deepEqual(controller.size(), {width:640, height:360});
     assert.equal(controller.configured(), true);
+});
+
+test('chat alone never changes stage size and is preserved by Apply and advanced settings', () => {
+    const {controller, vm, comment} = fixture();
+    vm.runtime.emit('RUNTIME_DISPOSED');
+    vm.setStageSize(480, 360); // Simulate the default dimensions of the incoming project.
+    const plusPresentation = {layout:'chat', history:false, speakers:[{name:'A', target:'A', side:'left'}]};
+    comment.text = JSON.stringify({plusPresentation}) + ' // _twconfig_';
+    vm.runtime.emit('PROJECT_LOADED');
+    controller.setArea({width:400,height:800});
+    assert.deepEqual(controller.size(), {width:480,height:360});
+    assert.equal(controller.configured(), false);
+    controller.apply({...defaults, width:640});
+    vm.storeProjectOptions();
+    vm.runtime.emit('RUNTIME_DISPOSED');
+    vm.runtime.emit('PROJECT_LOADED');
+    assert.deepEqual(controller.size(), {width:640, height:360});
+    assert.deepEqual(vm.runtime.generateDifferingProjectOptions().plusPresentation, plusPresentation);
+    vm.runtime.emit('RUNTIME_DISPOSED');
+    comment.text = '';
+    vm.runtime.emit('PROJECT_LOADED');
+    assert.deepEqual(controller.size(), {width:480, height:360});
+    assert.equal(vm.runtime.generateDifferingProjectOptions().plusPresentation, undefined);
 });

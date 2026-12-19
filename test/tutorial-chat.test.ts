@@ -6,6 +6,9 @@ import {JSDOM} from 'jsdom';
 import {mountTutorialChat} from '../src/tutorial-chat.ts';
 
 function fixture() {
+    const config = {layout: 'chat', history: true, chatTitle: 'プラとモコ', speakers: [
+        {target: 'Pura', name: 'プラ', side: 'left'}, {target: 'Moko', name: 'モコ', side: 'right'}
+    ]};
     const {window} = new JSDOM('<main><svg></svg></main>', {pretendToBeVisual: true});
     window.ResizeObserver = class {observe() {} disconnect() {}};
     const stage = window.document.querySelector('main');
@@ -15,6 +18,7 @@ function fixture() {
     let path = '';
     const runtime = Object.assign(new EventEmitter(), {
         getTargetForStage: () => target,
+        findProjectOptionsComment: () => ({text: JSON.stringify({plusPresentation: config}) + ' // _twconfig_'}),
         targets: ['Pura', 'Moko', 'Heading'].map(id => ({id, getName: () => id})),
         extensionStorage: {kubohiroyakamishibairuntime4: {artifact: {controlProfile: 'tutorial'}}},
         getOpcodeFunction(opcode) {
@@ -34,17 +38,39 @@ function fixture() {
         await Promise.resolve();
         await frame();
     };
-    return {stage, runtime, mount, speak, frame, content};
+    return {stage, runtime, mount, speak, frame, content, config};
 }
 
-test('ordinary projects and unrelated tutorials retain their own stage', () => {
-    const {mount, runtime, stage} = fixture();
-    const [pura] = runtime.targets.splice(0, 1);
+test('neither a tutorial profile nor matching sprite names select chat', () => {
+    const {mount, runtime, stage, config} = fixture();
+    config.layout = 'stage';
     assert.equal(mount(), undefined);
-    runtime.targets.push(pura);
-    runtime.extensionStorage = {};
+    config.layout = 'chat';
+    config.speakers[0].side = 'unknown';
+    assert.equal(mount(), undefined);
+    runtime.findProjectOptionsComment = () => ({text:'{} // _twconfig_'});
+    assert.equal(mount(), undefined);
+    runtime.findProjectOptionsComment = () => ({text:'broken // _twconfig_'});
     assert.equal(mount(), undefined);
     assert.equal(stage.querySelector('[role=log]'), null);
+});
+
+test('any cast can use chat without a heading, profile or history', async () => {
+    const {mount, runtime, stage, speak, config} = fixture();
+    runtime.targets = ['Ren', 'Sora'].map(id => ({id, getName: () => id}));
+    runtime.extensionStorage = {};
+    Object.assign(config, {history: false, chatTitle:'友だち', speakers: [
+        {target:'Ren', name:'レン', side:'right'}, {target:'Sora', name:'そら', side:'left'}
+    ]});
+    const chat = mount();
+    await speak('Ren', 'first', 1, 'こんにちは');
+    assert.equal(stage.querySelector('article').dataset.side, 'right');
+    assert.equal(stage.querySelector('figcaption').textContent, '友だち');
+    await speak('Sora', 'first', 2, 'やあ');
+    assert.equal(stage.querySelectorAll('article').length, 1);
+    assert.equal(stage.querySelector('article b').textContent, 'そら');
+    assert.equal(stage.querySelector('article').dataset.side, 'left');
+    chat.dispose();
 });
 
 test('chat follows live speech, steps back, survives docking and releases listeners', async () => {
@@ -55,7 +81,7 @@ test('chat follows live speech, steps back, survives docking and releases listen
     await speak('Moko', 'first', 1, '質問です');
     assert.deepEqual(texts(), ['質問です']);
     assert.equal(stage.querySelector('strong').textContent, '章題');
-    assert.equal(stage.querySelector('article').dataset.speaker, 'moko');
+    assert.equal(stage.querySelector('article').dataset.side, 'right');
     await speak('Pura', 'first', 2, '<答え>');
     await speak('Pura', 'second', 1, '練習');
     assert.deepEqual(texts(), ['質問です', '<答え>', '練習']);
