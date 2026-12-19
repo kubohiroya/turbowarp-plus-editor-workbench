@@ -185,6 +185,15 @@ export function createProjectDialogService({snackbarStyles, isCancelled = () => 
                     row.append(formatInput);
                     form.append(row);
                 }
+                const dragLock = element(document, 'input', undefined, {type: 'checkbox', name: 'lockSpriteDragWhileRunning'});
+                if (history) {
+                    dragLock.checked = value.lockSpriteDragWhileRunning === true;
+                    dragLock.disabled = value.readOnly || value.loading;
+                    const row = element(document, 'label', label('再生中はスプライトのドラッグを禁止する',
+                        'Prevent dragging sprites while the project is running'));
+                    row.prepend(dragLock);
+                    form.append(row);
+                }
                 let saveNameInput: HTMLInputElement | undefined;
                 const saveNameError = element(document, 'p', '', {'aria-live': 'polite'});
                 const checkSaveName = () => {
@@ -294,6 +303,7 @@ export function createProjectDialogService({snackbarStyles, isCancelled = () => 
                     apply.disabled = true;
                     error.textContent = '';
                     const draft = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value]));
+                    const lockSpriteDragWhileRunning = dragLock.checked;
                     const selected = formatInput?.disabled ? undefined : formatInput?.value;
                     const sb3Format: ProjectSb3Format | undefined =
                         (selected === 'plus' || selected === 'standard') && selected !== format?.format ? selected : undefined;
@@ -313,7 +323,7 @@ export function createProjectDialogService({snackbarStyles, isCancelled = () => 
                         if (uri !== undefined && uri.trim() !== editURI.uri) await editURI.apply(uri);
                         if (active !== dialog) return;
                         if (canApplyMetadata) {
-                            properties.apply(draft, sb3Format);
+                            properties.apply({...draft, lockSpriteDragWhileRunning}, sb3Format);
                             history.remember(draft.author, draft.contact);
                         }
                         close();

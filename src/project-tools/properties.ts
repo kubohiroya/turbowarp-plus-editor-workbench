@@ -113,12 +113,13 @@ return function installProjectProperties(vm, {
         value.title = projectSerializationOptions(vm)?.title ?? projectState.getTitle?.() ?? value.title;
         return value;
     };
+    const spriteDragLocked = () => info?.schemaVersion === 1 && info.lockSpriteDragWhileRunning === true;
     const fingerprint = () => {
         const json = JSON.parse(originals.toJSON.call(vm));
         delete json[PROJECT_INFO_KEY];
         delete json.meta;
         const value = current();
-        return JSON.stringify([json, fields.map(key => value[key]), value.sb3Format]);
+        return JSON.stringify([json, fields.map(key => value[key]), value.sb3Format, spriteDragLocked()]);
     };
     const commit = receipt => {
         if (disposed || receipt.generation !== generation || receipt.serial < lastCommittedSave) return;
@@ -229,7 +230,13 @@ return function installProjectProperties(vm, {
         }
         const formatChanged = sb3Format !== undefined && sb3Format !== previous.sb3Format;
         const metadataChanged = fields.some(key => next[key] !== previous[key]);
-        if (!formatChanged && !metadataChanged) return false;
+        const dragChanged = typeof draft.lockSpriteDragWhileRunning === 'boolean' &&
+            draft.lockSpriteDragWhileRunning !== spriteDragLocked();
+        if (!formatChanged && !metadataChanged && !dragChanged) return false;
+        if (dragChanged) {
+            if (draft.lockSpriteDragWhileRunning) next.lockSpriteDragWhileRunning = true;
+            else delete next.lockSpriteDragWhileRunning;
+        }
         if (formatChanged) {
             next.sb3Format = sb3Format;
             format = {...format, format: sb3Format, source: 'explicit'};
@@ -241,7 +248,9 @@ return function installProjectProperties(vm, {
         return true;
     };
     return {
-        snapshot: () => ({...current(), readOnly: Boolean(info && info.schemaVersion !== 1), loading: loading > 0}),
+        snapshot: () => ({...current(), lockSpriteDragWhileRunning: spriteDragLocked(),
+            readOnly: Boolean(info && info.schemaVersion !== 1), loading: loading > 0}),
+        spriteDragLocked,
         projectFormat: () => format.format,
         projectFormatStatus: () => format,
         explicitProjectFormat(): ProjectSb3Format | undefined {
