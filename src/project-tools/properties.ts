@@ -17,7 +17,9 @@ export interface ProjectPropertiesPorts {
 export {PROJECT_INFO_KEY};
 // `saveName` names the project's folder or repository where the title cannot (#679); empty means none yet.
 const fields = ['title', 'description', 'author', 'contact', 'saveName'];
-const stageLocks = ['lockSpriteDragWhileRunning', 'lockSpriteSelectionWhileRunning'] as const;
+// Keep the original layout's opt-out flags separate from explicit new-layout grants.
+const stageFlags = ['lockSpriteDragWhileRunning', 'lockSpriteSelectionWhileRunning',
+    'allowSpriteDragWhileRunning', 'allowSpriteSelectionWhileRunning'] as const;
 const empty = () => ({schemaVersion: 1, title: '', description: '', author: '', contact: '', saveName: '',
     createdAt: null, updatedAt: null});
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -114,13 +116,13 @@ return function installProjectProperties(vm, {
         value.title = projectSerializationOptions(vm)?.title ?? projectState.getTitle?.() ?? value.title;
         return value;
     };
-    const locked = (key: typeof stageLocks[number]) => info?.schemaVersion === 1 && info[key] === true;
+    const enabled = (key: typeof stageFlags[number]) => info?.schemaVersion === 1 && info[key] === true;
     const fingerprint = () => {
         const json = JSON.parse(originals.toJSON.call(vm));
         delete json[PROJECT_INFO_KEY];
         delete json.meta;
         const value = current();
-        return JSON.stringify([json, fields.map(key => value[key]), value.sb3Format, stageLocks.map(locked)]);
+        return JSON.stringify([json, fields.map(key => value[key]), value.sb3Format, stageFlags.map(enabled)]);
     };
     const commit = receipt => {
         if (disposed || receipt.generation !== generation || receipt.serial < lastCommittedSave) return;
@@ -231,9 +233,9 @@ return function installProjectProperties(vm, {
         }
         const formatChanged = sb3Format !== undefined && sb3Format !== previous.sb3Format;
         const metadataChanged = fields.some(key => next[key] !== previous[key]);
-        const changedLocks = stageLocks.filter(key => typeof draft[key] === 'boolean' && draft[key] !== locked(key));
-        if (!formatChanged && !metadataChanged && !changedLocks.length) return false;
-        for (const key of changedLocks) {
+        const changedFlags = stageFlags.filter(key => typeof draft[key] === 'boolean' && draft[key] !== enabled(key));
+        if (!formatChanged && !metadataChanged && !changedFlags.length) return false;
+        for (const key of changedFlags) {
             if (draft[key]) next[key] = true;
             else delete next[key];
         }
@@ -248,11 +250,12 @@ return function installProjectProperties(vm, {
         return true;
     };
     return {
-        snapshot: () => ({...current(), lockSpriteDragWhileRunning: locked('lockSpriteDragWhileRunning'),
-            lockSpriteSelectionWhileRunning: locked('lockSpriteSelectionWhileRunning'),
+        snapshot: () => ({...current(), ...Object.fromEntries(stageFlags.map(key => [key, enabled(key)])),
             readOnly: Boolean(info && info.schemaVersion !== 1), loading: loading > 0}),
-        spriteDragLocked: () => locked('lockSpriteDragWhileRunning'),
-        spriteSelectionLocked: () => locked('lockSpriteSelectionWhileRunning'),
+        spriteDragLocked: (newLayout = false) => newLayout ?
+            !enabled('allowSpriteDragWhileRunning') : enabled('lockSpriteDragWhileRunning'),
+        spriteSelectionLocked: (newLayout = false) => newLayout ?
+            !enabled('allowSpriteSelectionWhileRunning') : enabled('lockSpriteSelectionWhileRunning'),
         projectFormat: () => format.format,
         projectFormatStatus: () => format,
         explicitProjectFormat(): ProjectSb3Format | undefined {

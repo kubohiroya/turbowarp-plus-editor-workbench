@@ -138,11 +138,12 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         vm.on?.('ASSET_PROGRESS', reportAssets);
         vm.runtime?.on?.('PROJECT_LOADED', finishProject);
         const history = enabled ? createAuthorHistory(document ? storageFor(document) : undefined) : null;
+        const newLayout = () => layoutPreference?.read() === true;
         const dialogs = document?.body ? createProjectDialogs(document, properties, history, diagnostics,
-            {locale: settings.locale, getLocale: settings.getLocale}) : null;
+            {locale: settings.locale, getLocale: settings.getLocale, newLayout}) : null;
         const tools = {dialogs, payloads: 'payloads' in host ? host.payloads : undefined, propertiesEnabled: enabled,
-            canStartSpriteDrag: () => !properties.spriteDragLocked() || !startupView?.isRunning?.(),
-            canSelectStageSprite: () => !properties.spriteSelectionLocked() || !startupView?.isRunning?.(),
+            canStartSpriteDrag: () => !startupView?.isRunning?.() || !properties.spriteDragLocked(newLayout()),
+            canSelectStageSprite: () => !startupView?.isRunning?.() || !properties.spriteSelectionLocked(newLayout()),
             offerSb3Formats: enabled && startup.newProjectSb3Format === true,
             projectURIEnabled: MANUAL_PROJECT_URI_ENABLED && host.enabled, properties, projectState: settings.projectState,
             fetchImpl: settings.fetchImpl, loaderOptions: settings.loaderOptions,

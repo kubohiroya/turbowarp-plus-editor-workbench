@@ -12,8 +12,10 @@ test('the stage locks follow the two applied checkboxes and live playback state'
     dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     t.after(() => dom.window.close());
     let running = true;
+    let newLayout = false;
     const vm = {loadProject: async (_input: unknown) => {}, toJSON: () => '{"targets":[]}', runtime: {}};
     const tools = createProjectTools({
+        layoutPreference: {read: () => newLayout, setEnabled: value => { newLayout = value; }, subscribe: () => () => {}},
         installEditorExtensionHost: () => ({enabled: true, dispose() {}}),
         installProjectProperties: createProjectProperties({
             beginProjectArchiveRead: () => undefined, projectSerializationOptions: () => undefined
@@ -54,6 +56,35 @@ test('the stage locks follow the two applied checkboxes and live playback state'
         running = false;
         assert.deepEqual(allowed(vm), [true, true]);
         running = true;
+    }
+    const unchanged = vm.toJSON();
+    newLayout = true;
+    assert.deepEqual(allowed(vm), [false, false]);
+    assert.equal(vm.toJSON(), unchanged);
+    const permissions = () => {
+        open();
+        assert.equal(document.querySelector('[name="lockSpriteDragWhileRunning"]'), null);
+        return {
+            drag: document.querySelector<HTMLInputElement>('[name="allowSpriteDragWhileRunning"]')!,
+            selection: document.querySelector<HTMLInputElement>('[name="allowSpriteSelectionWhileRunning"]')!
+        };
+    };
+    permissions().drag.click();
+    click('cancel');
+    assert.deepEqual(allowed(vm), [false, false]);
+    for (const [drag, selection] of [[false, false], [true, false], [true, true], [false, true], [false, false]]) {
+        const boxes = permissions();
+        assert.deepEqual([boxes.drag.checked, boxes.selection.checked], allowed(vm));
+        if (boxes.drag.checked !== drag) boxes.drag.click();
+        if (boxes.selection.checked !== selection) boxes.selection.click();
+        click('confirm');
+        assert.deepEqual(allowed(vm), [drag, selection]);
+        running = false;
+        assert.deepEqual(allowed(vm), [true, true]);
+        running = true;
+        newLayout = false;
+        assert.deepEqual(allowed(vm), [true, true]);
+        newLayout = true;
     }
     await host.dispose();
 });

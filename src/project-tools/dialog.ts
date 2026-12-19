@@ -26,8 +26,8 @@ export function createProjectDialogService({snackbarStyles, isCancelled = () => 
 
     /** Native modal dialogs keep focus and Escape handling in the browser, outside the stage. */
     const createProjectDialogs = (document, properties, history, diagnostics, {
-        locale: hostLocale, getLocale
-    }: {locale?: string; getLocale?: () => string | undefined} = {}) => {
+        locale: hostLocale, getLocale, newLayout = () => false
+    }: {locale?: string; getLocale?: () => string | undefined; newLayout?: () => boolean} = {}) => {
         let active = null;
         let returnFocus = null;
         let identity = 0;
@@ -185,7 +185,7 @@ export function createProjectDialogService({snackbarStyles, isCancelled = () => 
                     row.append(formatInput);
                     form.append(row);
                 }
-                const stageLock = (name: string, title: string) => {
+                const stageOption = (name: string, title: string) => {
                     const input = element(document, 'input', undefined, {type: 'checkbox', name});
                     input.checked = value[name] === true;
                     input.disabled = value.readOnly || value.loading;
@@ -194,10 +194,17 @@ export function createProjectDialogService({snackbarStyles, isCancelled = () => 
                     if (history) form.append(row);
                     return input;
                 };
-                const dragLock = stageLock('lockSpriteDragWhileRunning', label('再生中はスプライトのドラッグを禁止する',
-                    'Prevent dragging sprites while the project is running'));
-                const selectionLock = stageLock('lockSpriteSelectionWhileRunning', label('再生中はステージからのスプライト選択を禁止する',
-                    'Prevent selecting sprites on the stage while the project is running'));
+                const stageOptions = newLayout() ? [
+                    stageOption('allowSpriteDragWhileRunning', label('再生中にスプライトのドラッグを許可する',
+                        'Allow dragging sprites while the project is running')),
+                    stageOption('allowSpriteSelectionWhileRunning', label('再生中にステージからのスプライト選択を許可する',
+                        'Allow selecting sprites on the stage while the project is running'))
+                ] : [
+                    stageOption('lockSpriteDragWhileRunning', label('再生中はスプライトのドラッグを禁止する',
+                        'Prevent dragging sprites while the project is running')),
+                    stageOption('lockSpriteSelectionWhileRunning', label('再生中はステージからのスプライト選択を禁止する',
+                        'Prevent selecting sprites on the stage while the project is running'))
+                ];
                 let saveNameInput: HTMLInputElement | undefined;
                 const saveNameError = element(document, 'p', '', {'aria-live': 'polite'});
                 const checkSaveName = () => {
@@ -307,8 +314,7 @@ export function createProjectDialogService({snackbarStyles, isCancelled = () => 
                     apply.disabled = true;
                     error.textContent = '';
                     const draft = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value]));
-                    const locks = {lockSpriteDragWhileRunning: dragLock.checked,
-                        lockSpriteSelectionWhileRunning: selectionLock.checked};
+                    const stageFlags = Object.fromEntries(stageOptions.map(input => [input.name, input.checked]));
                     const selected = formatInput?.disabled ? undefined : formatInput?.value;
                     const sb3Format: ProjectSb3Format | undefined =
                         (selected === 'plus' || selected === 'standard') && selected !== format?.format ? selected : undefined;
@@ -328,7 +334,7 @@ export function createProjectDialogService({snackbarStyles, isCancelled = () => 
                         if (uri !== undefined && uri.trim() !== editURI.uri) await editURI.apply(uri);
                         if (active !== dialog) return;
                         if (canApplyMetadata) {
-                            properties.apply({...draft, ...locks}, sb3Format);
+                            properties.apply({...draft, ...stageFlags}, sb3Format);
                             history.remember(draft.author, draft.contact);
                         }
                         close();
