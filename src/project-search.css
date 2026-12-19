@@ -99,7 +99,7 @@
 
 .tw-project-search__option {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 8px;
     padding: 5px 8px;
@@ -107,10 +107,73 @@
     cursor: pointer;
 }
 
-.tw-project-search__option small { flex: 0 0 auto; max-width: 40%; text-align: end; }
+.tw-project-search__label {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    min-inline-size: 0;
+}
 
-.tw-project-search__option:hover, .tw-project-search__option[aria-selected="true"] {
-    background: var(--looks-light-transparent, #e6dff3);
+.tw-project-search__block { flex: none; }
+
+.tw-project-search__role {
+    flex: none;
+    padding-inline: 5px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 600;
+}
+
+.tw-project-search__role[data-role="definition"] {
+    background: var(--text-primary, #2c3650);
+    color: var(--ui-white, #fff);
+    border-color: transparent;
+}
+
+.tw-project-search__option small {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    max-width: 50%;
+    text-align: end;
+}
+
+.tw-project-search__thumbnail {
+    flex: none;
+    width: 32px;
+    height: 28px;
+    object-fit: contain;
+    border-radius: 3px;
+}
+
+.tw-project-search__thumbnail[data-stage] {
+    height: 24px;
+    background: white;
+    outline: 1px solid var(--ui-black-transparent, #c6cfda);
+}
+
+.tw-project-search__option:hover {
+    background: rgba(250, 204, 21, .12);
+    background: color-mix(in srgb, var(--tw-block-guide-color, #facc15) 12%, transparent);
+}
+
+/* Match the workspace bands, with less tint behind light text in dark mode. */
+.tw-project-search__option[aria-selected="true"] {
+    background: rgba(250, 204, 21, .35);
+    background: color-mix(in srgb, var(--tw-block-guide-color, #facc15) 35%, transparent);
+}
+
+@supports (background: light-dark(white, black)) {
+    .tw-project-search__option[aria-selected="true"] {
+        color-scheme: var(--color-scheme, light);
+        background: light-dark(
+            color-mix(in srgb, var(--tw-block-guide-color, #facc15) 50%, transparent),
+            color-mix(in srgb, var(--tw-block-guide-color, #facc15) 25%, transparent)
+        );
+    }
 }
 
 .tw-project-search__empty { padding: 8px; }
