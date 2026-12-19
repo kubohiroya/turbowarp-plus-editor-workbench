@@ -34,7 +34,7 @@ function fixture() {
         await Promise.resolve();
         await frame();
     };
-    return {stage, runtime, mount, speak, frame};
+    return {stage, runtime, mount, speak, frame, content};
 }
 
 test('ordinary projects and unrelated tutorials retain their own stage', () => {
@@ -77,4 +77,37 @@ test('chat follows live speech, steps back, survives docking and releases listen
     restored.dispose();
     assert.equal(stage.querySelector('[role=log]'), null);
     assert.equal(runtime.listenerCount('PROJECT_START'), 0);
+    assert.equal(runtime.listenerCount('TW_PLUS_TUTORIAL_HELP_READY'), 0);
+});
+
+test('help follows units, not individual lines, and releases pending work on stop and detach', async () => {
+    const {runtime, mount, stage, speak, content} = fixture();
+    const app = runtime.extensionStorage.kubohiroyakamishibairuntime4;
+    runtime.extensionStorage = {kubohiroyakamishibai4: {components: {
+        kubohiroyakamishibairuntime4: {...app, sourceDocuments: {entryPath: 'git-snapshot.k4.yml'}}
+    }}};
+    const chat = mount();
+    await speak('Pura', 'motivation', 1, '動機を確認');
+    const requests = [];
+    runtime.on('TW_PLUS_TUTORIAL_HELP', request => {
+        requests.push(request);
+        request.container.textContent = '解説';
+        request.signal.addEventListener('abort', () => request.container.replaceChildren());
+    });
+    runtime.emit('TW_PLUS_TUTORIAL_HELP_READY');
+    assert.equal(requests[0].unit, 'git-snapshot');
+    assert.equal(requests[0].title, content.title);
+    assert.ok(stage.querySelector('header').contains(requests[0].container));
+    await speak('Moko', 'practice', 2, '操作を確認');
+    assert.equal(requests.length, 1);
+    await speak('Pura', 'git-branch__feature', 3, '別の単元');
+    assert.equal(requests[0].signal.aborted, true);
+    assert.equal(requests[1].unit, 'git-branch');
+    runtime.emit('PROJECT_STOP_ALL');
+    assert.equal(requests[1].signal.aborted, true);
+    await speak('Pura', 'chapter_01__motivation', 1, '初めから');
+    assert.equal(requests[2].unit, 'chapter_01');
+    chat.dispose();
+    assert.equal(requests[2].signal.aborted, true);
+    assert.equal(runtime.listenerCount('TW_PLUS_TUTORIAL_HELP_READY'), 0);
 });

@@ -38,8 +38,10 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     }
     const header = add(root, 'header');
     const title = add(header, 'strong');
-    const toggle = add(header, 'button');
+    const actions = add(header, 'div');
+    const toggle = add(actions, 'button');
     toggle.type = 'button';
+    const help = add(actions, 'span');
     const log = add(root, 'div');
     log.setAttribute('role', 'log');
     log.setAttribute('aria-label', ja ? 'プラとモコの会話' : 'Pura and Moko');
@@ -93,6 +95,37 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         const value = runtime.getOpcodeFunction?.(opcode)?.({NAME}, {target});
         return typeof value === 'string' ? value : '';
     };
+    // Single-unit files keep their original entry name after Save As.
+    // Combined lessons prefix each scene with the current unit's identifier.
+    let helpUnit = '';
+    let helpLifetime: AbortController | undefined;
+    const resetHelp = () => {
+        helpLifetime?.abort();
+        helpLifetime = undefined;
+        helpUnit = '';
+    };
+    const updateHelp = (scene: string) => {
+        const storage = runtime.extensionStorage;
+        const component = storage?.kubohiroyakamishibai4?.components?.kubohiroyakamishibairuntime4 ??
+            storage?.kubohiroyakamishibairuntime4;
+        const entry = component?.sourceDocuments?.entryPath;
+        const unit = scene.includes('__') ? scene.split('__')[0] :
+            typeof entry === 'string' ? entry.match(/^([a-z0-9_-]+)\.k4\.yml$/)?.[1] : undefined;
+        if (unit === helpUnit) return;
+        resetHelp();
+        if (!unit) return;
+        helpUnit = unit;
+        helpLifetime = new AbortController();
+        runtime.emit?.('TW_PLUS_TUTORIAL_HELP', {
+            container: help, signal: helpLifetime.signal, locale, unit,
+            title: title.textContent, summary: report('storyVariableReporter', 'summary')
+        });
+    };
+    const helpReady = () => {
+        resetHelp();
+        if (!root.hidden) updateHelp(report('currentSceneIdReporter'));
+    };
+    runtime.on('TW_PLUS_TUTORIAL_HELP_READY', helpReady);
     const hide = () => {
         if (root.hidden) return;
         root.hidden = true;
@@ -126,6 +159,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             redraw();
         }
         title.textContent = report('storyVariableReporter', 'title') || log.getAttribute('aria-label');
+        updateHelp(scene);
         if (root.hidden) {
             root.hidden = false;
             mode();
@@ -148,6 +182,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     const clear = () => {
         view.cancelAnimationFrame(frame);
         frame = 0;
+        resetHelp();
         lines.length = 0;
         log.replaceChildren(intro);
         hide();
@@ -191,6 +226,8 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             view.cancelAnimationFrame(frame);
             observer.disconnect();
             resize.disconnect();
+            resetHelp();
+            runtime.off('TW_PLUS_TUTORIAL_HELP_READY', helpReady);
             runtime.off('PROJECT_STOP_ALL', clear);
             runtime.off('PROJECT_START', clear);
             stage.removeEventListener('pointerdown', down, true);

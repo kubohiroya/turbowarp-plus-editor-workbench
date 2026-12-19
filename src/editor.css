@@ -1463,8 +1463,18 @@ details.layout-menu button {
     background: #223d60;
     color: white;
 }
+:global(.plus-tutorial-chat) header { flex-wrap: wrap; gap: 6px; }
+:global(.plus-tutorial-chat) header > div {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-inline-start: auto;
+    flex-wrap: wrap;
+}
+:global(.plus-tutorial-chat) header > div > span { display: flex; }
+:global(.plus-tutorial-chat) header > div > span:empty { display: none; }
 :global(.plus-tutorial-chat) strong {
-    flex: 1;
+    flex: 1 1 112px;
     line-height: 1.4;
     display: -webkit-box;
     -webkit-box-orient: vertical;
