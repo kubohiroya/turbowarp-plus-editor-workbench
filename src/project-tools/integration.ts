@@ -142,6 +142,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             {locale: settings.locale, getLocale: settings.getLocale}) : null;
         const tools = {dialogs, payloads: 'payloads' in host ? host.payloads : undefined, propertiesEnabled: enabled,
             canStartSpriteDrag: () => !properties.spriteDragLocked() || !startupView?.isRunning?.(),
+            canSelectStageSprite: () => !properties.spriteSelectionLocked() || !startupView?.isRunning?.(),
             offerSb3Formats: enabled && startup.newProjectSb3Format === true,
             projectURIEnabled: MANUAL_PROJECT_URI_ENABLED && host.enabled, properties, projectState: settings.projectState,
             fetchImpl: settings.fetchImpl, loaderOptions: settings.loaderOptions,
@@ -237,6 +238,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
     const projectScreenState = (vm): ProjectScreenState | undefined => screenStates.get(vm);
 
     const canStartSpriteDrag = (vm: object): boolean => projects.get(vm)?.canStartSpriteDrag() ?? true;
+    const canSelectStageSprite = (vm: object): boolean => projects.get(vm)?.canSelectStageSprite() ?? true;
     const loadedProjectTitle = vm => projects.get(vm)?.properties.loadedTitle();
     const restoreProjectTitle = vm => projects.get(vm)?.properties.restoreTitle();
     const isProjectLoading = vm => Boolean(projects.get(vm)?.properties.snapshot().loading);
@@ -638,6 +640,8 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             })
         };
     };
-    return {installProjectToolsHost, canStartSpriteDrag, cacheManagerProject, projectFormatSource, prepareProjectSb3Save, projectScreenState, loadedProjectTitle, restoreProjectTitle, isProjectLoading, subscribeProjectLoad, projectSaveName, setProjectSaveName, createFolderFromCurrentProject, projectFileActions, projectCreation, renderFileMenu, projectToolsOwnKeyEvent,
+    return {installProjectToolsHost, canStartSpriteDrag, canSelectStageSprite, cacheManagerProject, projectFormatSource,
+        prepareProjectSb3Save, projectScreenState, loadedProjectTitle, restoreProjectTitle, isProjectLoading, subscribeProjectLoad,
+        projectSaveName, setProjectSaveName, createFolderFromCurrentProject, projectFileActions, projectCreation, renderFileMenu, projectToolsOwnKeyEvent,
         bindProjectCatalogFolder, projectCatalog, projectFileOpened, bindAssetPublication};
 }

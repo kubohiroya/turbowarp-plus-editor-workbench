@@ -6,7 +6,7 @@ import {createProjectTools} from '../dist/project-tools/integration.js';
 import {createProjectProperties, PROJECT_INFO_KEY} from '../dist/project-tools/properties.js';
 import {createProjectDialogService} from '../dist/project-tools/dialog.js';
 
-test('the stage drag lock follows the applied project setting and live playback state', async t => {
+test('the stage locks follow the two applied checkboxes and live playback state', async t => {
     const dom = new JSDOM('<body></body>', {url: 'https://workbench.test'});
     const {document} = dom.window;
     dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
@@ -29,26 +29,32 @@ test('the stage drag lock follows the applied project setting and live playback 
     const open = () => {
         tools.projectFileActions(vm, 'ja', {canSave: false, filename: '', async write() {}, async download() {},
             finish() {}, fail() {}}, () => {}).properties();
-        return document.querySelector<HTMLInputElement>('[name="lockSpriteDragWhileRunning"]')!;
+        return {
+            drag: document.querySelector<HTMLInputElement>('[name="lockSpriteDragWhileRunning"]')!,
+            selection: document.querySelector<HTMLInputElement>('[name="lockSpriteSelectionWhileRunning"]')!
+        };
     };
     const click = (action: string) => document.querySelector<HTMLButtonElement>(`[data-dialog-action="${action}"]`)!.click();
-    const checkbox = open();
-    assert.equal(checkbox.checked, false);
-    checkbox.click();
+    const initial = open();
+    assert.equal(initial.drag.checked, false);
+    assert.equal(initial.selection.checked, false);
+    initial.drag.click();
+    initial.selection.click();
     click('cancel');
-    assert.equal(tools.canStartSpriteDrag(vm), true);
-    open().click();
-    click('confirm');
-    assert.equal(tools.canStartSpriteDrag(vm), false);
-    assert.equal(tools.canStartSpriteDrag({}), true);
-    running = false;
-    assert.equal(tools.canStartSpriteDrag(vm), true);
-    running = true;
-    const checked = open();
-    assert.equal(checked.checked, true);
-    checked.click();
-    click('confirm');
-    assert.equal(tools.canStartSpriteDrag(vm), true);
+    const allowed = (target: object) => [tools.canStartSpriteDrag(target), tools.canSelectStageSprite(target)];
+    assert.deepEqual(allowed(vm), [true, true]);
+    for (const [drag, selection] of [[false, true], [true, true], [true, false], [false, false]]) {
+        const boxes = open();
+        assert.deepEqual([!boxes.drag.checked, !boxes.selection.checked], allowed(vm));
+        if (boxes.drag.checked !== drag) boxes.drag.click();
+        if (boxes.selection.checked !== selection) boxes.selection.click();
+        click('confirm');
+        assert.deepEqual(allowed(vm), [!drag, !selection]);
+        assert.deepEqual(allowed({}), [true, true]);
+        running = false;
+        assert.deepEqual(allowed(vm), [true, true]);
+        running = true;
+    }
     await host.dispose();
 });
 

@@ -80,6 +80,32 @@ test('the playback drag lock is opt-in, survives SB3 saves and clears on project
         assert.equal(next.service.spriteDragLocked(), false);
     }
 });
+test('the two stage locks round-trip independently, including selection-only edits', async () => {
+    const f = fixture();
+    await f.vm.loadProject({targets: [], [key]: data()});
+    for (const [selection, drag] of [[true, false], [true, true], [false, true], [false, false]]) {
+        const draft = {lockSpriteSelectionWhileRunning: selection, lockSpriteDragWhileRunning: drag};
+        assert.equal(f.service.apply(draft), true);
+        assert.equal(f.service.apply(draft), false);
+        const next = fixture();
+        await next.vm.loadProject(await f.vm.saveProjectSb3());
+        assert.equal(next.service.spriteSelectionLocked(), selection);
+        assert.equal(next.service.spriteDragLocked(), drag);
+        assert.equal(next.service.snapshot().updatedAt, '2026-11-04T01:00:00Z');
+        const saved = JSON.parse(next.vm.toJSON())[key];
+        assert.equal(saved.lockSpriteSelectionWhileRunning, selection || undefined);
+        assert.equal(saved.lockSpriteDragWhileRunning, drag || undefined);
+    }
+    assert.equal(f.vm.changes, 4);
+    f.service.apply({lockSpriteSelectionWhileRunning: true});
+    f.service.apply({author: 'Edited'});
+    assert.equal(f.service.spriteSelectionLocked(), true);
+    for (const info of [undefined, {schemaVersion: 1, lockSpriteSelectionWhileRunning: 'true'},
+        {schemaVersion: 2, lockSpriteSelectionWhileRunning: true}]) {
+        await f.vm.loadProject({targets: [], [key]: info});
+        assert.equal(f.service.spriteSelectionLocked(), false);
+    }
+});
 test('an explicitly chosen format updates the display and survives SB3 export and reopen', async () => {
     for (const format of ['standard', 'plus'] as const) {
         const f = fixture(true);
