@@ -106,6 +106,47 @@ test('chat follows live speech, steps back, survives docking and releases listen
     assert.equal(runtime.listenerCount('TW_PLUS_TUTORIAL_HELP_READY'), 0);
 });
 
+test('point is opt-in, matched to the current speech and withdrawn on navigation and stop', async () => {
+    const {config, stage, runtime, mount, speak} = fixture();
+    Object.assign(config, {guidePractices: {demo: {name: 'practice', prefix: 'demo:'}}});
+    const seen = [];
+    runtime.on('TW_PLUS_TUTORIAL_POINT', event => seen.push(event));
+    const chat = mount();
+    const cue = {path: '/scenes/demo__first/actions/2', point: {block: 'call', input: 'count'}};
+    runtime.emit('KAMISHIBAI_GUIDE_POINT', cue);
+    await speak('Pura', 'demo__first', '2', 'Here');
+    assert.equal(seen.length, 0);
+    const toggle = stage.querySelector('label input');
+    toggle.click();
+    assert.deepEqual(seen[0].point, cue.point);
+    assert.deepEqual(seen[0].actors, ['Pura', 'Moko']);
+    assert.equal(seen[0].practice.prefix, 'demo:');
+    const dimmed = () => !!stage.querySelector('.plus-tutorial-chat[data-popout]');
+    assert.equal(dimmed(), false);
+    seen[0].onSpeechVisible(true);
+    assert.equal(dimmed(), true);
+    seen[0].onSpeechVisible(false);
+    assert.equal(dimmed(), false);
+    seen[0].onSpeechVisible(true);
+    await speak('Moko', 'demo__first', '3', 'There');
+    assert.ok(seen[0].signal.aborted);
+    seen[0].onSpeechVisible(true);
+    assert.equal(dimmed(), false);
+    assert.equal(seen.length, 1);
+    await speak('Pura', 'demo__first', '2', 'Back');
+    seen[1].onSpeechVisible(true);
+    toggle.click();
+    assert.ok(seen[1].signal.aborted);
+    assert.equal(dimmed(), false);
+    toggle.click();
+    seen[2].onSpeechVisible(true);
+    runtime.emit('PROJECT_STOP_ALL');
+    assert.ok(seen[2].signal.aborted);
+    assert.equal(dimmed(), false);
+    chat.dispose();
+    assert.equal(runtime.listenerCount('KAMISHIBAI_GUIDE_POINT'), 0);
+});
+
 test('help follows units, not individual lines, and releases pending work on stop and detach', async () => {
     const {runtime, mount, stage, speak, content} = fixture();
     const app = runtime.extensionStorage.kubohiroyakamishibairuntime4;

@@ -1473,6 +1473,16 @@ details.layout-menu button {
 }
 :global(.plus-tutorial-chat) header > div > span { display: flex; }
 :global(.plus-tutorial-chat) header > div > span:empty { display: none; }
+:global(.plus-tutorial-chat) header label:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 28px;
+    cursor: pointer;
+    pointer-events: auto;
+    font: 600 12px/1.4 system-ui, sans-serif;
+}
+:global(.plus-tutorial-chat) header label input { margin: 0; accent-color: #60dbcb; }
 :global(.plus-tutorial-chat) strong {
     flex: 1 1 112px;
     line-height: 1.4;
@@ -1542,6 +1552,8 @@ details.layout-menu button {
     max-width: 700px;
 }
 :global(.plus-tutorial-chat) article + article { margin-top: 13px; }
+:global(.plus-tutorial-chat)[data-popout] figure img,
+:global(.plus-tutorial-chat)[data-popout] article:last-child { opacity: .72; }
 :global(.plus-tutorial-chat) article > div { max-width: 77%; }
 :global(.plus-tutorial-chat) article img {
     width: 12%;
