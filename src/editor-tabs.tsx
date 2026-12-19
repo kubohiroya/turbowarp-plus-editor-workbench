@@ -8,6 +8,7 @@ import {editSpriteVariable, readSpriteVariable, showSpriteVariableOnStage, write
 import {SpriteEditorToolbar, spriteEditorSections} from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-editor-toolbar';
 import {editClonedSpriteVariable, SpriteCloneInspector, SpriteClonePagination, SpriteCloneVariables}
     from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-clone-inspector';
+import {assetImage} from './costume-image.js';
 import {centerProjectComment} from './project-search-box.js';
 import {DuplicateCodeHost} from './duplicate-code.js';
 import {activateTargetView, connectProjectSearchNavigation, openVariableSearch,
@@ -100,13 +101,6 @@ export function createEditorTabLayout({welcomeBrand, desktopCodeEnabled, openDes
         // Blockly injects synchronously once cached. DockablePanel attaches its portal during commit.
         React.useLayoutEffect(() => setAttached(true), []);
         return attached ? children : null;
-    }
-
-    const thumbnails = new WeakMap<object, string>();
-    function assetImage(asset) {
-        if (!asset?.encodeDataURI) return undefined;
-        if (!thumbnails.has(asset)) thumbnails.set(asset, asset.encodeDataURI());
-        return thumbnails.get(asset);
     }
 
     function readSpriteAssets(vm, targetId: string, kind: SpriteAssetKind): SpriteAssetPreviewData {

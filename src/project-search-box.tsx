@@ -6,6 +6,8 @@ import {activateTargetView, connectProjectReplaceOpener, connectVariableSearchOp
     type SearchDocuments} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
 import {applyProjectSearchReplacement, replacementText, type ReplaceOutcome} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-replace';
 import {markWorkspaceBlocks, type GuideWorkspace, type WorkspaceBlockGuides} from '@kubohiroya/turbowarp-plus-editor-block-guides';
+import {assetImage, type CostumeAsset} from './costume-image.js';
+import {searchBlockIcons} from './search-block-icon.tsx';
 
 const pageSize = 60;
 const filters: {kinds: SearchKind[]; label: [string, string]}[] = [
@@ -40,6 +42,48 @@ const replaceMessages: Record<ReplaceOutcome, [string, string]> = {
     'read-only': ['この項目は置換できません。', 'This result cannot be replaced.']
 };
 
+type SearchTarget = ProjectSearchResult['target'] & {
+    getCurrentCostume?(): {asset?: CostumeAsset} | undefined;
+};
+type TargetUpdates = {
+    on?(event: 'TARGETS_UPDATE' | 'PROJECT_CHANGED', listener: () => void): void;
+    removeListener?(event: 'TARGETS_UPDATE' | 'PROJECT_CHANGED', listener: () => void): void;
+};
+
+function useTargetThumbnails(project: TargetUpdates, visible: readonly SearchResult[]) {
+    const [revision, refresh] = React.useReducer(value => value + 1, 0);
+    const assets = React.useMemo(() => {
+        const current = new Map<SearchTarget, CostumeAsset | undefined>();
+        for (const result of visible) {
+            if (result.kind === 'yaml' || current.has(result.target)) continue;
+            const target: SearchTarget = result.target;
+            current.set(target, target.getCurrentCostume?.()?.asset);
+        }
+        return current;
+    }, [visible, revision]);
+
+    React.useLayoutEffect(() => {
+        if (!assets.size) return;
+        // Movement also emits TARGETS_UPDATE. Refresh only for a new costume or backdrop,
+        // keeping the search results and the selected match intact.
+        const check = () => {
+            for (const [target, asset] of assets) {
+                if (target.getCurrentCostume?.()?.asset !== asset) {
+                    refresh();
+                    return;
+                }
+            }
+        };
+        project.on?.('TARGETS_UPDATE', check);
+        project.on?.('PROJECT_CHANGED', check);
+        return () => {
+            project.removeListener?.('TARGETS_UPDATE', check);
+            project.removeListener?.('PROJECT_CHANGED', check);
+        };
+    }, [project, assets]);
+    return assets;
+}
+
 function ProjectSearchBox({locale, project, getMessages, documents, select, replace, unmark}: SearchBoxProps) {
     const japanese = /^ja(?:-|$)/i.test(locale);
     const [query, setQuery] = React.useState('');
@@ -69,7 +113,10 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
         if (yaml.length) groups.push({kind: 'yaml', title: japanese ? 'YAML 本文' : 'YAML text', results: yaml});
         return groups;
     }, [open, project, getMessages, query, japanese, kinds, yamlDocuments, revision, variableSearch]);
-    const visible = groups.flatMap(group => group.results.slice(0, limit));
+    const blockIcon = React.useMemo(() => groups.length ? searchBlockIcons(project, japanese) : undefined,
+        [groups, project, japanese]);
+    const visible = React.useMemo(() => groups.flatMap(group => group.results.slice(0, limit)), [groups, limit]);
+    const thumbnailAssets = useTargetThumbnails(project, visible);
     const activeIndex = visible.indexOf(active);
     const show = open;
     const more = groups.some(group => group.results.length > limit);
@@ -357,13 +404,23 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
                             const index = visible.indexOf(result);
                             const name = result.kind === 'yaml' ? result.document.filename :
                                 result.target.isStage ? (japanese ? 'ステージ' : 'Stage') : result.target.getName();
+                            const thumbnail = result.kind !== 'yaml' && assetImage(thumbnailAssets.get(result.target));
                             const access = 'variableAccess' in result && result.variableAccess;
                             return <div key={index} id={optionId(index)} role="option" className="tw-project-search__option"
                                 aria-selected={result === active} onPointerDown={event => event.preventDefault()}
                                 onClick={() => choose(result)}>
-                                <span>{result.label}</span>
-                                <small>{[name, result.detail, access && variableAccessLabels[access][japanese ? 0 : 1], !canEdit(result) &&
-                                    (japanese ? '閲覧専用' : 'Read only')].filter(Boolean).join(' · ')}</small>
+                                <span className="tw-project-search__label">
+                                    {'block' in result && blockIcon(result)}
+                                    <span>{result.label}</span>
+                                </span>
+                                <small>
+                                    <span>{[name, result.detail, access && variableAccessLabels[access][japanese ? 0 : 1],
+                                        !canEdit(result) && (japanese ? '閲覧専用' : 'Read only')].filter(Boolean).join(' · ')}</span>
+                                    {thumbnail && <img className="tw-project-search__thumbnail" alt="" src={thumbnail}
+                                        data-stage={result.target.isStage || undefined}
+                                        draggable={false} decoding="async" onError={event => {event.currentTarget.hidden = true;}}
+                                        onLoad={event => {event.currentTarget.hidden = false;}} />}
+                                </small>
                             </div>;
                         })}
                     </div>)}
@@ -424,7 +481,8 @@ function isGuideWorkspace(workspace: unknown): workspace is GuideWorkspace {
 export function markSearchMatches(workspace: unknown, result: SearchResult, matches: readonly SearchResult[]) {
     const ids = searchMatchBlockIds(result, matches);
     if (!ids.length || !isGuideWorkspace(workspace)) return;
-    return markWorkspaceBlocks(workspace, ids, {active: ids[0]});
+    const options = {active: ids[0], matchBounds: true};
+    return markWorkspaceBlocks(workspace, ids, options);
 }
 
 export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' | 'documents' | 'unmark'>) {
