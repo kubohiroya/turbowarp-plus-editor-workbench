@@ -106,6 +106,27 @@ test('the two stage locks round-trip independently, including selection-only edi
         assert.equal(f.service.spriteSelectionLocked(), false);
     }
 });
+test('new layout requires explicit per-project grants for each playback action', async () => {
+    const f = fixture();
+    await f.vm.loadProject({targets: []});
+    const allowed = service => [!service.spriteDragLocked(true), !service.spriteSelectionLocked(true)];
+    assert.deepEqual(allowed(f.service), [false, false]);
+    assert.equal(f.service.apply({allowSpriteDragWhileRunning: false, allowSpriteSelectionWhileRunning: false}), false);
+    assert.equal(JSON.parse(f.vm.toJSON())[key], undefined);
+    for (const [drag, selection] of [[true, false], [true, true], [false, true], [false, false]]) {
+        f.service.apply({allowSpriteDragWhileRunning: drag, allowSpriteSelectionWhileRunning: selection});
+        const next = fixture();
+        await next.vm.loadProject(await f.vm.saveProjectSb3());
+        assert.deepEqual(allowed(next.service), [drag, selection]);
+        assert.equal(next.service.snapshot().updatedAt, '2026-11-04T01:00:00Z');
+    }
+    f.service.apply({allowSpriteDragWhileRunning: true, allowSpriteSelectionWhileRunning: true});
+    for (const info of [undefined, {schemaVersion: 1, allowSpriteDragWhileRunning: 'true', lockSpriteSelectionWhileRunning: false},
+        {schemaVersion: 2, allowSpriteSelectionWhileRunning: true}]) {
+        await f.vm.loadProject({targets: [], [key]: info});
+        assert.deepEqual(allowed(f.service), [false, false]);
+    }
+});
 test('an explicitly chosen format updates the display and survives SB3 export and reopen', async () => {
     for (const format of ['standard', 'plus'] as const) {
         const f = fixture(true);
