@@ -17,6 +17,7 @@ export interface ProjectPropertiesPorts {
 export {PROJECT_INFO_KEY};
 // `saveName` names the project's folder or repository where the title cannot (#679); empty means none yet.
 const fields = ['title', 'description', 'author', 'contact', 'saveName'];
+const stageLocks = ['lockSpriteDragWhileRunning', 'lockSpriteSelectionWhileRunning'] as const;
 const empty = () => ({schemaVersion: 1, title: '', description: '', author: '', contact: '', saveName: '',
     createdAt: null, updatedAt: null});
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -113,12 +114,13 @@ return function installProjectProperties(vm, {
         value.title = projectSerializationOptions(vm)?.title ?? projectState.getTitle?.() ?? value.title;
         return value;
     };
+    const locked = (key: typeof stageLocks[number]) => info?.schemaVersion === 1 && info[key] === true;
     const fingerprint = () => {
         const json = JSON.parse(originals.toJSON.call(vm));
         delete json[PROJECT_INFO_KEY];
         delete json.meta;
         const value = current();
-        return JSON.stringify([json, fields.map(key => value[key]), value.sb3Format]);
+        return JSON.stringify([json, fields.map(key => value[key]), value.sb3Format, stageLocks.map(locked)]);
     };
     const commit = receipt => {
         if (disposed || receipt.generation !== generation || receipt.serial < lastCommittedSave) return;
@@ -229,7 +231,12 @@ return function installProjectProperties(vm, {
         }
         const formatChanged = sb3Format !== undefined && sb3Format !== previous.sb3Format;
         const metadataChanged = fields.some(key => next[key] !== previous[key]);
-        if (!formatChanged && !metadataChanged) return false;
+        const changedLocks = stageLocks.filter(key => typeof draft[key] === 'boolean' && draft[key] !== locked(key));
+        if (!formatChanged && !metadataChanged && !changedLocks.length) return false;
+        for (const key of changedLocks) {
+            if (draft[key]) next[key] = true;
+            else delete next[key];
+        }
         if (formatChanged) {
             next.sb3Format = sb3Format;
             format = {...format, format: sb3Format, source: 'explicit'};
@@ -241,7 +248,11 @@ return function installProjectProperties(vm, {
         return true;
     };
     return {
-        snapshot: () => ({...current(), readOnly: Boolean(info && info.schemaVersion !== 1), loading: loading > 0}),
+        snapshot: () => ({...current(), lockSpriteDragWhileRunning: locked('lockSpriteDragWhileRunning'),
+            lockSpriteSelectionWhileRunning: locked('lockSpriteSelectionWhileRunning'),
+            readOnly: Boolean(info && info.schemaVersion !== 1), loading: loading > 0}),
+        spriteDragLocked: () => locked('lockSpriteDragWhileRunning'),
+        spriteSelectionLocked: () => locked('lockSpriteSelectionWhileRunning'),
         projectFormat: () => format.format,
         projectFormatStatus: () => format,
         explicitProjectFormat(): ProjectSb3Format | undefined {

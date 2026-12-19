@@ -6,6 +6,58 @@ import {createProjectTools} from '../dist/project-tools/integration.js';
 import {createProjectProperties, PROJECT_INFO_KEY} from '../dist/project-tools/properties.js';
 import {createProjectDialogService} from '../dist/project-tools/dialog.js';
 
+test('the stage locks follow the two applied checkboxes and live playback state', async t => {
+    const dom = new JSDOM('<body></body>', {url: 'https://workbench.test'});
+    const {document} = dom.window;
+    dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    t.after(() => dom.window.close());
+    let running = true;
+    const vm = {loadProject: async (_input: unknown) => {}, toJSON: () => '{"targets":[]}', runtime: {}};
+    const tools = createProjectTools({
+        installEditorExtensionHost: () => ({enabled: true, dispose() {}}),
+        installProjectProperties: createProjectProperties({
+            beginProjectArchiveRead: () => undefined, projectSerializationOptions: () => undefined
+        }),
+        ...createProjectDialogService({snackbarStyles: {snackbar: 'test-snackbar'}}),
+        editorProjectArchives: {}, projectToolsEnabled: true, manualProjectURIEnabled: false,
+        readStartupFlags: () => ({saveWorkspace: false}),
+        projectLoadState: () => ({current: () => 'shown', isShown: () => true, subscribe: () => () => {},
+            isRunning: () => running})
+    });
+    const host = tools.installProjectToolsHost(vm, {document, locale: 'ja'});
+    await vm.loadProject({targets: []});
+    const open = () => {
+        tools.projectFileActions(vm, 'ja', {canSave: false, filename: '', async write() {}, async download() {},
+            finish() {}, fail() {}}, () => {}).properties();
+        return {
+            drag: document.querySelector<HTMLInputElement>('[name="lockSpriteDragWhileRunning"]')!,
+            selection: document.querySelector<HTMLInputElement>('[name="lockSpriteSelectionWhileRunning"]')!
+        };
+    };
+    const click = (action: string) => document.querySelector<HTMLButtonElement>(`[data-dialog-action="${action}"]`)!.click();
+    const initial = open();
+    assert.equal(initial.drag.checked, false);
+    assert.equal(initial.selection.checked, false);
+    initial.drag.click();
+    initial.selection.click();
+    click('cancel');
+    const allowed = (target: object) => [tools.canStartSpriteDrag(target), tools.canSelectStageSprite(target)];
+    assert.deepEqual(allowed(vm), [true, true]);
+    for (const [drag, selection] of [[false, true], [true, true], [true, false], [false, false]]) {
+        const boxes = open();
+        assert.deepEqual([!boxes.drag.checked, !boxes.selection.checked], allowed(vm));
+        if (boxes.drag.checked !== drag) boxes.drag.click();
+        if (boxes.selection.checked !== selection) boxes.selection.click();
+        click('confirm');
+        assert.deepEqual(allowed(vm), [!drag, !selection]);
+        assert.deepEqual(allowed({}), [true, true]);
+        running = false;
+        assert.deepEqual(allowed(vm), [true, true]);
+        running = true;
+    }
+    await host.dispose();
+});
+
 for (const metadataEnabled of [false, true]) {
     test(`project load diagnostics survive a later success with metadata ${metadataEnabled ? 'on' : 'off'}`, async t => {
         const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});

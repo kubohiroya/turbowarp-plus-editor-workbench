@@ -52,6 +52,60 @@ test('properties round trip through an SB3 and preserve the title across a renam
     assert.equal(next.service.snapshot().updatedAt, '2026-11-04T01:00:00Z');
     assert.equal(next.service.snapshot().createdAt, data().createdAt);
 });
+test('the playback drag lock is opt-in, survives SB3 saves and clears on project change', async () => {
+    const f = fixture();
+    await f.vm.loadProject({targets: []});
+    assert.equal(f.service.spriteDragLocked(), false);
+    assert.equal(f.service.apply({lockSpriteDragWhileRunning: false}), false);
+    assert.equal(JSON.parse(f.vm.toJSON())[key], undefined);
+    assert.equal(f.service.apply({lockSpriteDragWhileRunning: true}), true);
+    assert.equal(f.service.apply({lockSpriteDragWhileRunning: true}), false);
+    assert.equal(f.vm.changes, 1);
+    const saved = await f.vm.saveProjectSb3();
+    const next = fixture();
+    await next.vm.loadProject(saved);
+    assert.equal(next.service.spriteDragLocked(), true);
+    assert.equal(next.service.snapshot().updatedAt, '2026-11-04T01:00:00Z');
+    next.service.apply({author: 'Author'});
+    assert.equal(next.service.spriteDragLocked(), true);
+    next.service.apply({lockSpriteDragWhileRunning: false});
+    assert.equal(next.service.spriteDragLocked(), false);
+    assert.equal(JSON.parse(next.vm.toJSON())[key].lockSpriteDragWhileRunning, undefined);
+    await next.vm.loadProject(saved);
+    await next.vm.loadProject({targets: []});
+    assert.equal(next.service.spriteDragLocked(), false);
+    for (const info of [{schemaVersion: 2, lockSpriteDragWhileRunning: true},
+        {schemaVersion: 1, lockSpriteDragWhileRunning: 'true'}]) {
+        await next.vm.loadProject({targets: [], [key]: info});
+        assert.equal(next.service.spriteDragLocked(), false);
+    }
+});
+test('the two stage locks round-trip independently, including selection-only edits', async () => {
+    const f = fixture();
+    await f.vm.loadProject({targets: [], [key]: data()});
+    for (const [selection, drag] of [[true, false], [true, true], [false, true], [false, false]]) {
+        const draft = {lockSpriteSelectionWhileRunning: selection, lockSpriteDragWhileRunning: drag};
+        assert.equal(f.service.apply(draft), true);
+        assert.equal(f.service.apply(draft), false);
+        const next = fixture();
+        await next.vm.loadProject(await f.vm.saveProjectSb3());
+        assert.equal(next.service.spriteSelectionLocked(), selection);
+        assert.equal(next.service.spriteDragLocked(), drag);
+        assert.equal(next.service.snapshot().updatedAt, '2026-11-04T01:00:00Z');
+        const saved = JSON.parse(next.vm.toJSON())[key];
+        assert.equal(saved.lockSpriteSelectionWhileRunning, selection || undefined);
+        assert.equal(saved.lockSpriteDragWhileRunning, drag || undefined);
+    }
+    assert.equal(f.vm.changes, 4);
+    f.service.apply({lockSpriteSelectionWhileRunning: true});
+    f.service.apply({author: 'Edited'});
+    assert.equal(f.service.spriteSelectionLocked(), true);
+    for (const info of [undefined, {schemaVersion: 1, lockSpriteSelectionWhileRunning: 'true'},
+        {schemaVersion: 2, lockSpriteSelectionWhileRunning: true}]) {
+        await f.vm.loadProject({targets: [], [key]: info});
+        assert.equal(f.service.spriteSelectionLocked(), false);
+    }
+});
 test('an explicitly chosen format updates the display and survives SB3 export and reopen', async () => {
     for (const format of ['standard', 'plus'] as const) {
         const f = fixture(true);
