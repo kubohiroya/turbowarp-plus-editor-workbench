@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 export type ChatFigure = {asset: string; alt: string; caption?: string};
 export type ImageLease = {url: string; mimeType: string; release(): void};
-export type FigureSource = {resolveFigure(asset: string): Promise<ImageLease>};
+export type FigureSource = {
+    resolveFigure(asset: string): Promise<ImageLease>;
+    openFigure?(figure: ChatFigure, lease: ImageLease, trigger: HTMLElement): boolean;
+    closeFigure?(): void;
+};
 export type ChatRun = {type: 'text'; text: string; appearance?: {color?: string; fontWeight?: string}} |
     {type: 'ruby'; base: string; reading: string};
 
@@ -26,12 +30,14 @@ export function appendChatRuns(parent: HTMLElement, runs: readonly ChatRun[]) {
 export function createTutorialFigures(doc: Document, ja: boolean) {
     let dialog: HTMLDialogElement | undefined, trigger: HTMLButtonElement | undefined;
     let epoch = 0;
+    let sharedSource: FigureSource | undefined;
     const leases = new Map<string, Promise<ImageLease>>();
     const open = (button: HTMLButtonElement, figure: ChatFigure, lease: ImageLease) => {
         close();
         trigger = button;
         dialog = doc.createElement('dialog');
         dialog.className = 'plus-tutorial-figure-dialog';
+        dialog.dataset.kamishibaiKeymapIgnore = '';
         dialog.setAttribute('aria-label', figure.caption || figure.alt);
         const dismiss = doc.createElement('button');
         dismiss.type = 'button'; dismiss.textContent = ja ? '閉じる' : 'Close';
@@ -65,6 +71,8 @@ export function createTutorialFigures(doc: Document, ja: boolean) {
     doc.defaultView?.addEventListener('keydown', intercept, true);
     doc.defaultView?.addEventListener('keyup', intercept, true);
     function close() {
+        sharedSource?.closeFigure?.();
+        sharedSource = undefined;
         if (!dialog) return;
         dialog.close();
         dialog.remove(); dialog = undefined;
@@ -85,6 +93,7 @@ export function createTutorialFigures(doc: Document, ja: boolean) {
         append(parent: HTMLElement, figure: ChatFigure, source: FigureSource) {
             const button = doc.createElement('button'); button.type = 'button';
             button.className = 'plus-tutorial-figure';
+            button.dataset.kamishibaiKeymapIgnore = '';
             button.disabled = true;
             button.textContent = figure.caption || figure.alt;
             parent.append(button);
@@ -102,7 +111,12 @@ export function createTutorialFigures(doc: Document, ja: boolean) {
                 caption.textContent = (figure.caption ? figure.caption + ' · ' : '') + (ja ? '拡大' : 'Enlarge');
                 button.replaceChildren(thumb, caption); button.disabled = false;
                 button.setAttribute('aria-label', figure.alt + (ja ? '（拡大）' : ' (enlarge)'));
-                button.onclick = event => {event.stopPropagation(); open(button, figure, lease);};
+                button.onclick = event => {
+                    event.stopPropagation();
+                    close();
+                    if (source.openFigure?.(figure, lease, button)) sharedSource = source;
+                    else open(button, figure, lease);
+                };
                 button.addEventListener('keydown', event => event.stopPropagation());
                 button.addEventListener('keyup', event => event.stopPropagation());
             }).catch(() => {
