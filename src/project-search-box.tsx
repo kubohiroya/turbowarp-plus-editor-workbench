@@ -102,6 +102,8 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
     const replaceField = React.useRef<HTMLInputElement>();
     const replacingMatch = React.useRef(false);
     const revealing = React.useRef(0);
+    const imeEnter = React.useRef(false);
+    const confirmMatch = React.useRef<() => void>();
     const searchYaml = open && !variableSearch && kinds.has('yaml') && Boolean(query.trim());
     const yamlDocuments = React.useMemo(() => searchYaml ? documents?.getSearchableYamlDocuments() ?? [] : [],
         [searchYaml, documents, revision]);
@@ -260,6 +262,11 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
         select(result, matches);
     }
 
+    React.useLayoutEffect(() => {
+        const result = visible[activeIndex] ?? visible[0];
+        confirmMatch.current = result && (() => jump(result));
+    });
+
     async function replaceSelected() {
         if (replacingMatch.current || !active || proposed === undefined) return;
         replacingMatch.current = true;
@@ -296,6 +303,17 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
                 event.stopPropagation();
                 setOpen(true);
             }}
+            onBlur={() => { imeEnter.current = false; }}
+            onCompositionStart={() => { imeEnter.current = false; }}
+            onCompositionEnd={event => {
+                if (!imeEnter.current || !event.data) return;
+                const field = event.currentTarget;
+                // The final input can follow compositionend. Read the committed results after React renders it.
+                field.ownerDocument.defaultView.requestAnimationFrame(() => {
+                    if (imeEnter.current && field.ownerDocument.activeElement === field) confirmMatch.current?.();
+                    imeEnter.current = false;
+                });
+            }}
             onChange={event => {
                 unmark?.();
                 setQuery(event.currentTarget.value);
@@ -308,7 +326,9 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
             }}
             onKeyDown={event => {
                 event.stopPropagation();
-                if (event.nativeEvent.isComposing) return;
+                const {code, isComposing} = event.nativeEvent;
+                imeEnter.current = isComposing && (event.key === 'Enter' || code === 'Enter' || code === 'NumpadEnter');
+                if (isComposing) return;
                 if (event.key === 'Escape') unmark?.();
                 if (event.key === 'Escape' && open) {
                     event.preventDefault();
@@ -328,9 +348,9 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
                         const next = event.key === 'ArrowDown' ? activeIndex + 1 : (activeIndex < 0 ? -1 : activeIndex - 1);
                         setActive(visible[(next + visible.length) % visible.length]);
                     }
-                } else if (event.key === 'Enter' && visible.length) {
+                } else if (event.key === 'Enter' && confirmMatch.current) {
                     event.preventDefault();
-                    jump(active ?? visible[0]);
+                    confirmMatch.current();
                 }
             }} />
         {show && input.current && createPortal(

@@ -162,6 +162,76 @@ test('choosing a block result marks the matches in the code area until the query
     assert.deepEqual(errors, []);
 });
 
+test('the Enter that commits an IME search reveals the final match once, without taking over composition', async t => {
+    const browser = await chromium.launch({headless: true});
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.setContent(html);
+    await page.addStyleTag({content: css});
+    await page.addScriptTag({content: script});
+    const field = page.getByRole('combobox');
+    const centered = () => page.evaluate(() => (window as unknown as {centered: string[]}).centered);
+    const ime = await page.context().newCDPSession(page);
+    const compose = (text: string) => ime.send('Input.imeSetComposition', {
+        text, selectionStart: text.length, selectionEnd: text.length
+    });
+    const enter = (key = 'Enter') => ime.send('Input.dispatchKeyEvent', {
+        type: 'rawKeyDown', code: 'Enter', key, windowsVirtualKeyCode: 229
+    });
+    const release = () => ime.send('Input.dispatchKeyEvent', {
+        type: 'keyUp', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13
+    });
+    const afterNavigation = () => page.evaluate(() => new Promise<void>(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
+    await field.focus();
+    await compose('move');
+    await enter();
+    await compose('');
+    await release();
+    await afterNavigation();
+    assert.deepEqual(await centered(), []);
+    await compose('no-such-block');
+    await enter();
+    await ime.send('Input.insertText', {text: 'no-such-block'});
+    await release();
+    await afterNavigation();
+    await expect(page.getByText('No matches')).toBeVisible();
+    assert.deepEqual(await centered(), []);
+
+    await field.fill('');
+    await compose('move');
+    await enter();
+    await expect(field).toHaveAttribute('aria-expanded', 'true');
+    assert.deepEqual(await centered(), []);
+    // The confirmed text, and even its first match, can differ from the preedit.
+    await ime.send('Input.insertText', {text: 'turn'});
+    await release();
+    await expect(field).toHaveValue('turn');
+    await expect(field).toHaveAttribute('aria-expanded', 'false', {timeout: 1500});
+    await expect.poll(centered).toEqual(['b']);
+    await expect(page.locator('.tw-block-guides rect[data-active]')).toHaveCount(2);
+
+    await field.fill('');
+    await compose('合計');
+    await enter('Process');
+    await ime.send('Input.insertText', {text: '合計'});
+    await release();
+    await expect.poll(centered).toEqual(['b', 'named']);
+    await field.fill('');
+    await compose('move');
+    await ime.send('Input.insertText', {text: 'move'});
+    await afterNavigation();
+    await expect(page.getByRole('option')).toHaveCount(3);
+    await field.press('ArrowDown');
+    await field.press('ArrowDown');
+    await field.press('Enter');
+    await expect.poll(centered).toEqual(['b', 'named', 'c']);
+    await field.fill('mov');
+    await field.press('Enter');
+    await expect.poll(centered).toEqual(['b', 'named', 'c', 'a']);
+});
+
 test('block icons and function roles follow the owning block, including hits inside arguments of another sprite', async t => {
     const browser = await chromium.launch({headless: true});
     t.after(() => browser.close());
