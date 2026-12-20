@@ -71,15 +71,28 @@ const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
         cat.currentCostume = targets[0].currentCostume = index;
         events.dispatchEvent(new Event('TARGETS_UPDATE'));
     };
-    const canvas = document.querySelector('.blocklyBlockCanvas');
-    const workspace = {
-        scale: 1,
-        getParentSvg: () => document.querySelector('svg.blocklySvg'),
-        getCanvas: () => canvas,
-        getBlockById: id => { const root = document.getElementById(id); return root && {getSvgRoot: () => root, getColour: () => '#315fab', previousConnection: {}}; },
-        getMetrics: () => ({contentLeft: 0, contentTop: 0, contentWidth: 400, contentHeight: 300}),
-        translate(x, y) { canvas.setAttribute('transform', 'translate(' + x + ',' + y + ')'); },
-        addChangeListener() {}, removeChangeListener() {}
+    const surface = document.querySelector('#surface');
+    const original = surface.innerHTML;
+    const createWorkspace = () => {
+        const canvas = surface.querySelector('.blocklyBlockCanvas');
+        return {
+            scale: 1,
+            getParentSvg: () => document.querySelector('svg.blocklySvg'),
+            getCanvas: () => canvas,
+            getBlockById: id => { const root = document.getElementById(id); return root && {getSvgRoot: () => root, getColour: () => '#315fab', previousConnection: {}}; },
+            getMetrics: () => ({contentLeft: 0, contentTop: 0, contentWidth: 400, contentHeight: 300}),
+            translate(x, y) { canvas.setAttribute('transform', 'translate(' + x + ',' + y + ')'); },
+            addChangeListener() {}, removeChangeListener() {}
+        };
+    };
+    let workspace = createWorkspace();
+    const updates = new Set();
+    window.rebuild = target => {
+        if (target) views.select(target);
+        surface.innerHTML = original;
+        workspace = createWorkspace();
+        updates.forEach(listener => listener());
+        return new Promise(resolve => requestAnimationFrame(() => resolve(updates.size)));
     };
     let editing = cat;
     const view = {id: 'v', groupId: 'g', targetId: 'cat', section: 0};
@@ -87,6 +100,10 @@ const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
         select(id) { editing = project.getTargetById(id); view.targetId = id; }, setViewSection: () => true, selectAsset() {}};
     window.centered = [];
     connectProjectSearchNavigation(project, {
+        subscribeWorkspaceUpdates(listener) {
+            updates.add(listener);
+            return () => updates.delete(listener);
+        },
         getViews: () => views, getTarget: id => project.getTargetById(id), getEditingTarget: () => editing,
         centerBlock: id => window.centered.push(id), centerComment() {},
         replacementContext: () => ({workspace, Blockly: {Colours: {motion: {primary: '#467ddd'}}}})
@@ -201,6 +218,60 @@ test('choosing a block result marks the matches in the code area until the query
     await field.press('Escape');
     await expect(page.locator('.tw-block-guides')).toHaveCount(0);
     assert.deepEqual(errors, []);
+});
+
+test('a replacement workspace restores only the current search guides without navigating again', async t => {
+    const browser = await chromium.launch({headless: true});
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.setContent(html);
+    await page.addStyleTag({content: css});
+    await page.addScriptTag({content: script});
+    const field = page.getByRole('combobox');
+    const active = page.locator('[data-block-guide="x"][data-active]');
+    const rebuild = (target?: string) => page.evaluate(id =>
+        (window as unknown as {rebuild(id?: string): Promise<number>}).rebuild(id), target);
+    const check = async (x: string) => {
+        await expect(active).toHaveAttribute('x', x);
+        await expect(active).toHaveCSS('fill', 'rgb(250, 204, 21)');
+        await expect(page.locator('.tw-block-guide-secondary rect')).toHaveCount(2);
+        await expect(page.locator('.tw-block-guide-scroll-marks rect')).toHaveCount(2);
+    };
+    await field.fill('move');
+    await field.press('ArrowDown');
+    await check('20');
+    assert.equal(await rebuild(), 1);
+    await check('20');
+    await field.press('ArrowDown');
+    await field.press('Enter');
+    await expect(page.getByRole('option')).toHaveCount(0);
+    await check('260');
+    assert.equal(await rebuild(), 1);
+    await check('260');
+    assert.equal(await rebuild(), 1);
+    await check('260');
+    assert.deepEqual(await page.evaluate(() => (window as unknown as {centered: string[]}).centered), ['c']);
+
+    // Esc can arrive between the VM update and the frame that restores the guides.
+    const subscriptions = await field.evaluate(element => {
+        const pending = (window as unknown as {rebuild(): Promise<number>}).rebuild();
+        element.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+        return pending;
+    });
+    assert.equal(subscriptions, 0);
+    assert.equal(await rebuild(), 0);
+    await expect(active).toHaveCount(0);
+    await field.fill('steps');
+    await field.press('ArrowDown');
+    await check('20');
+    await field.fill('turn');
+    assert.equal(await rebuild(), 0);
+    await expect(active).toHaveCount(0);
+    await field.press('ArrowDown');
+    await expect(active).toHaveAttribute('x', '150');
+    assert.equal(await rebuild('dog'), 0);
+    assert.equal(await rebuild('cat'), 0);
+    await expect(page.locator('.tw-block-guides')).toHaveCount(0);
 });
 
 test('the Enter that commits an IME search reveals the final match once, without taking over composition', async t => {

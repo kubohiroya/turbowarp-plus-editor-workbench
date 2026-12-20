@@ -3,9 +3,9 @@ import {createPortal} from 'react-dom';
 import {searchProject, searchYamlDocuments, variableAccessLabels, type ProjectSearchResult, type SearchKind,
     type SearchProject, type SearchResult, type VariableSearch} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search';
 import {activateTargetView, connectProjectReplaceOpener, connectVariableSearchOpener, connectionFor, projectReplaceShortcut,
-    type SearchDocuments} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
+    type SearchDocuments, type SearchNavigation} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
 import {applyProjectSearchReplacement, replacementText, type ReplaceOutcome} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-replace';
-import {markWorkspaceBlocks, type GuideWorkspace, type WorkspaceBlockGuides} from '@kubohiroya/turbowarp-plus-editor-block-guides';
+import {markWorkspaceBlocks, type GuideWorkspace} from '@kubohiroya/turbowarp-plus-editor-block-guides';
 import {assetImage, type CostumeAsset} from './costume-image.js';
 import {searchBlockPresentation} from './search-block-icon.tsx';
 
@@ -502,10 +502,54 @@ function isGuideWorkspace(workspace: unknown): workspace is GuideWorkspace {
  * result is not a block or the code area is not showing.
  */
 export function markSearchMatches(workspace: unknown, result: SearchResult, matches: readonly SearchResult[]) {
-    const ids = searchMatchBlockIds(result, matches);
+    return markBlockIds(workspace, searchMatchBlockIds(result, matches));
+}
+
+function markBlockIds(workspace: unknown, ids: string[]) {
     if (!ids.length || !isGuideWorkspace(workspace)) return;
     const options = {active: ids[0], matchBounds: true};
     return markWorkspaceBlocks(workspace, ids, options);
+}
+
+export type WorkspaceSearchNavigation = SearchNavigation & {
+    subscribeWorkspaceUpdates?(listener: () => void): () => void;
+};
+
+// The menu survives a theme change, but Scratch recreates the workspace and its SVG.
+// Keep the selected ID first even after Enter closes the results panel.
+function trackSearchMatches(navigation: WorkspaceSearchNavigation, result: SearchResult,
+    matches: readonly SearchResult[], unmark: () => void) {
+    if (!('block' in result)) return;
+    const {target, block} = result;
+    const ids = searchMatchBlockIds(result, matches);
+    const viewId = navigation.getViews()?.currentView()?.id;
+    let workspace = navigation.replacementContext?.()?.workspace;
+    let guides = markBlockIds(workspace, ids);
+    if (!guides) return;
+
+    let pending: number | undefined;
+    const isCurrent = () => navigation.getEditingTarget() === target &&
+        navigation.getViews()?.currentView()?.id === viewId && target.blocks.getBlock(block.id) === block;
+    const unsubscribe = navigation.subscribeWorkspaceUpdates?.(() => {
+        if (!isCurrent()) return unmark();
+        if (pending !== undefined) return;
+        // The VM also notifies the GUI to populate the new workspace in this event.
+        pending = window.requestAnimationFrame(() => {
+            pending = undefined;
+            if (!isCurrent()) return unmark();
+            const next = navigation.replacementContext?.()?.workspace;
+            if (next === workspace) return;
+            guides.dispose();
+            workspace = next;
+            guides = markBlockIds(workspace, ids);
+            if (!guides) unmark();
+        });
+    });
+    return () => {
+        unsubscribe?.();
+        if (pending !== undefined) window.cancelAnimationFrame(pending);
+        guides?.dispose();
+    };
 }
 
 export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' | 'documents' | 'unmark'>) {
@@ -513,11 +557,11 @@ export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' 
     const [navigation, setNavigation] = React.useState(connection.navigation);
     const [documents, setDocuments] = React.useState(connection.documents);
     const frame = React.useRef<number>();
-    const marks = React.useRef<WorkspaceBlockGuides>();
+    const stopTracking = React.useRef<() => void>();
     const unmark = React.useCallback(() => {
         window.cancelAnimationFrame(frame.current);
-        marks.current?.dispose();
-        marks.current = undefined;
+        stopTracking.current?.();
+        stopTracking.current = undefined;
     }, []);
     React.useLayoutEffect(() => {
         const update = () => {
@@ -549,7 +593,7 @@ export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' 
         // Arrow keys move the highlight without scrolling or switching sprites.
         if (mode === 'preview') {
             if ('block' in result && result.target === navigation.getEditingTarget()) {
-                marks.current = markSearchMatches(navigation.replacementContext?.()?.workspace, result, matches);
+                stopTracking.current = trackSearchMatches(navigation, result, matches, unmark);
             }
             return;
         }
@@ -576,7 +620,7 @@ export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' 
                 }
             } else if (target.blocks.getBlock(result.block.id) === result.block) {
                 navigation.centerBlock(result.block.id);
-                marks.current = markSearchMatches(navigation.replacementContext?.()?.workspace, result, matches);
+                stopTracking.current = trackSearchMatches(navigation, result, matches, unmark);
             }
         });
     };
