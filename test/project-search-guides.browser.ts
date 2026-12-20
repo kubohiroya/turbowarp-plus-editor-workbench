@@ -3,8 +3,8 @@ import test from 'node:test';
 import {build} from 'esbuild';
 import {chromium, expect, type Locator} from '@playwright/test';
 
-// The project search marks the matches in the code area: choosing a block result draws yellow bands to
-// every match in the same sprite, the chosen one stronger, and editing the query or Esc removes them.
+// The project search marks the matches in the code area: choosing a block result draws bands to
+// every match in the same sprite, the chosen one in yellow, and editing the query or Esc removes them.
 // The code area is an SVG drawn the way Scratch Blocks draws one.
 const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
     import React from 'react';
@@ -29,15 +29,27 @@ const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
         ['proto', 'procedures_prototype', {shadow: true, mutation: {proccode: 'score'}}],
         ['call', 'procedures_call', {mutation: {proccode: 'score'}}],
         ['report', 'procedures_call', {mutation: {proccode: 'score', return: '1'}}],
-        ['named', 'kubohiroyanamedfunctions_defineFunction', {inputs: {NAME: {block: 'name'}}}],
+        ['named', 'kubohiroyanamedfunctions_defineFunction', {inputs: {NAME: {block: 'name'}, SCHEMA: {block: 'schema'}}}],
+        ['schema', 'text', {shadow: true, fields: {TEXT: {value: '{"type":"object"}'}}}],
         ['name', 'text', {shadow: true, fields: {TEXT: {value: '合計'}}}],
-        ['invoke', 'kubohiroyanamedfunctions_callFunction', {inputs: {NAME: {block: 'ref'}}}],
+        ['invoke', 'kubohiroyanamedfunctions_callFunction', {inputs: {NAME: {block: 'ref'}, ARGS: {block: 'args'}}}],
+        ['args', 'text', {shadow: true, fields: {TEXT: {value: '{"bonus":10}'}}}],
+        ['menu', 'kubohiroyanamedfunctions_callFunctionFromMenu', {fields: {FUNCTION: {value: 'total'}}}],
+        ['dynamic', 'kubohiroyanamedfunctions_startFunction', {inputs: {NAME: {block: 'sum'}, ARGS: {block: 'extra'}}}],
+        ['extra', 'text', {shadow: true, fields: {TEXT: {value: '{"extra":5}'}}}],
         ['ref', 'text', {shadow: true, fields: {TEXT: {value: '合計'}}}]
     ]);
     dog.comments.note = {text: 'score'};
     const targets = [{...makeTarget('stage', 'Stage', []), isStage: true}, cat, dog];
     const events = new EventTarget();
-    const project = {targets, getBlocksJSON: () => [
+    const templates = {
+        kubohiroyanamedfunctions_defineFunction: 'define function [NAME] args schema [SCHEMA]',
+        kubohiroyanamedfunctions_callFunction: 'call function [NAME] with [ARGS]',
+        kubohiroyanamedfunctions_callFunctionFromMenu: 'call function [FUNCTION]',
+        kubohiroyanamedfunctions_startFunction: 'start function [NAME] with [ARGS]'
+    };
+    const project = {targets, getLabelForOpcode: opcode => templates[opcode] &&
+        {category: 'extension', label: 'Named Functions: ' + templates[opcode]}, getBlocksJSON: () => [
         {type: 'kubohiroyanamedfunctions_defineFunction', colour: '#7531ae', nextStatement: null},
         {type: 'kubohiroyanamedfunctions_callFunction', colour: '#7531ae', output: 'String'}
     ], getTargetById: id => targets.find(target => target.id === id),
@@ -140,16 +152,45 @@ test('choosing a block result marks the matches in the code area until the query
     const [red, green, blue, alpha] = await tint(selected);
     assert.ok(Math.abs(red - 250) <= 1 && Math.abs(green - 204) <= 1 && Math.abs(blue - 21) <= 1);
     assert.ok(Math.abs(alpha - 128) <= 1);
+    const grayAlpha = async (row: Locator) => {
+        const [r, g, b, a] = await tint(row);
+        assert.ok(r === g && g === b && a > 0 && a < alpha);
+        return a;
+    };
+    const idle = await grayAlpha(options.first());
     await options.first().hover();
-    assert.ok((await tint(options.first()))[3] < alpha);
+    assert.ok(await grayAlpha(options.first()) > idle);
+    await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+
+    // Moving focus by keyboard updates the bands but leaves the viewport in place.
+    await field.press('ArrowUp');
+    await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(async () => Math.abs(await center(active) - await center(page.locator('#a > path')))).toBeLessThan(1);
+    assert.equal(await grayAlpha(options.nth(1)), idle);
+    await field.press('ArrowUp');
+    await expect(options.last()).toHaveAttribute('aria-selected', 'true');
+    await expect(bands).toHaveCount(0);
+    await field.press('ArrowDown');
+    await expect(bands).toHaveCount(2);
+    assert.deepEqual(await page.evaluate(() => (window as unknown as {centered: string[]}).centered), ['c']);
     await page.addStyleTag({content: ':root {--tw-block-guide-color: #00ff00; --color-scheme: dark;}'});
     await expect(active).toHaveCSS('fill', 'rgb(0, 255, 0)');
     assert.deepEqual(await tint(selected), [0, 255, 0, 64]);
+    assert.equal(await grayAlpha(options.last()), idle);
 
     // Editing the query takes the marks away.
     await field.press('End');
     await field.press('s');
     await expect(page.locator('.tw-block-guides')).toHaveCount(0);
+
+    // A filter change clears the focus and its guides.
+    await field.fill('move');
+    await field.press('ArrowDown');
+    await expect(bands).toHaveCount(2);
+    const blockNames = page.getByRole('checkbox', {name: 'Block names'});
+    await blockNames.uncheck();
+    await expect(bands).toHaveCount(0);
+    await blockNames.check();
 
     // Choosing with the keyboard closes the list and keeps the marks; Esc takes them away.
     await field.fill('move');
@@ -253,13 +294,39 @@ test('block icons and function roles follow the owning block, including hits ins
     await expect(results.locator('[data-role]')).toHaveText(['定義', '呼び出し']);
     await expect(results.first().locator('[data-shape="hat"] path')).toHaveCSS('fill', 'rgb(117, 49, 174)');
     await expect(results.last().locator('[data-shape="reporter"] path')).toHaveCSS('fill', 'rgb(117, 49, 174)');
+    await expect(results.locator('small')).toHaveText(['Dog', 'Dog']);
     await field.fill('42');
+    await expect(results.locator('small')).toHaveText('Dog · operator add 42');
     await expect(results.locator('[data-shape="reporter"] path')).toHaveCSS('fill', 'rgb(89, 192, 89)');
     await field.fill('operator_equals');
     await expect(results.locator('[data-shape="boolean"]')).toBeVisible();
     await field.fill('event_whenflagclicked');
     await expect(results.locator('[data-shape="hat"]')).toBeVisible();
     assert.deepEqual(await page.evaluate(() => (window as unknown as {centered: string[]}).centered), []);
+});
+
+test('named function details identify the function without repeating templates or JSON', async t => {
+    const browser = await chromium.launch({headless: true});
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.setContent(html);
+    await page.addStyleTag({content: css});
+    await page.addScriptTag({content: script});
+    const field = page.getByRole('combobox');
+    const results = page.getByRole('option');
+    await field.fill('Named Functions');
+    await expect(results.locator('small')).toHaveText([
+        'Dog · 合計 · Read only', 'Dog · 合計 · Read only', 'Dog · total · Read only', 'Dog · Read only'
+    ]);
+    await field.fill('bonus');
+    await expect(results.locator('.tw-project-search__label')).toHaveText('Call{"bonus":10}');
+    await expect(results.locator('small')).toHaveText('Dog · 合計');
+    await field.fill('object');
+    await expect(results.locator('small')).toHaveText('Dog · 合計');
+    await field.fill('total');
+    await expect(results.locator('small')).toHaveText('Dog');
+    await field.fill('extra');
+    await expect(results.locator('small')).toHaveText('Dog');
 });
 
 test('rows show the current costume or backdrop and follow changes without losing selection', async t => {
