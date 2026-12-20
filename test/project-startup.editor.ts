@@ -115,9 +115,19 @@ test('the real Editor honors startup modes, runs once, and leaves failed or disa
     if (process.env.STARTUP_TUTORIAL_SB3) {
         // Cancellation returns to a previous usable page; use a fresh tab to observe its stopped state.
         await page.close(); page = await context.newPage(); page.setDefaultTimeout(20000); page.on('pageerror', pageError);
-        const tutorial = await readFile(process.env.STARTUP_TUTORIAL_SB3);
-        await page.route('**/startup-tutorial.sb3', route => route.fulfill({contentType: 'application/zip', body: tutorial}));
-        await open({autoplay: '1', screen: 'editor', locale: 'ja'}, new URL('startup-tutorial.sb3', base).href);
+        // Exercise rejection with a separate unlisted fixture, independent of the official tutorial.
+        const unlisted = await JSZip.loadAsync(bytes);
+        const stage = project.targets[0];
+        const blocks = {...stage.blocks, fixture: {opcode: 'startupfixture_value', next: null, parent: null,
+            inputs: {}, fields: {}, shadow: false, topLevel: true, x: 30, y: 200}};
+        unlisted.file('project.json', JSON.stringify({...project, targets: [{...stage, blocks}], extensions: ['startupfixture'],
+            extensionURLs: {startupfixture: 'data:text/javascript,' + encodeURIComponent(
+                '// Name: Startup fixture\n// ID: startupfixture\n// Unsandboxed: required\nvoid 0;')}}));
+        const unlistedBytes = await unlisted.generateAsync({type: 'nodebuffer'});
+        await page.route('**/startup-unlisted.sb3', route => route.fulfill({contentType: 'application/zip', body: unlistedBytes}));
+        await open({autoplay: '1', screen: 'editor', lang: 'ja'}, new URL('startup-unlisted.sb3', base).href);
+        await page.getByRole('button', {name: '実行しない', exact: true}).waitFor();
+        assert.equal(await page.evaluate(() => (window as any).vm.runtime.threads.length), 0);
         await page.getByRole('button', {name: '実行しない', exact: true}).click();
         await page.waitForFunction(() => (window as any).ReduxStore?.getState().scratchGui.projectState.loadingState === 'NOT_LOADED');
         await page.evaluate(async url => {
@@ -126,17 +136,18 @@ test('the real Editor honors startup modes, runs once, and leaves failed or disa
         }, fixture);
         await page.waitForTimeout(150); assert.equal(await counter(), 0);
         results.push({extensionApprovalCancelledReplacementRuns: 0});
-        await open({autoplay: '1', screen: 'editor', locale: 'ja'}, new URL('startup-tutorial.sb3', base).href);
-        const approve = page.getByRole('button', {name: 'すべて有効にして実行', exact: true});
-        await approve.waitFor();
-        assert.equal(await page.evaluate(() => (window as any).vm.runtime.threads.length), 0);
-        await approve.click();
-        await page.waitForFunction(() => {
+        const tutorial = await readFile(process.env.STARTUP_TUTORIAL_SB3);
+        await page.route('**/startup-tutorial.sb3', route => route.fulfill({contentType: 'application/zip', body: tutorial}));
+        await open({autoplay: '1', screen: 'editor', lang: 'ja'}, new URL('startup-tutorial.sb3', base).href);
+        const running = page.waitForFunction(() => {
             const vm = (window as any).vm;
             return vm?.runtime?.targets.some((target: any) => target.getName() === 'Pura') &&
                 vm.runtime.threads.length > 0 &&
                 (window as any).ReduxStore.getState().scratchGui.projectState.loadingState.startsWith('SHOWING_');
         }, undefined, {timeout: 60000});
+        await Promise.race([running, page.locator('.twextsec-review').first()
+            .waitFor({state: 'attached', timeout: 60000})
+            .then(() => assert.fail('Unexpected extension approval in the official tutorial'))]);
         results.push({tutorial: path.basename(process.env.STARTUP_TUTORIAL_SB3), running: true});
     }
     assert.deepEqual(errors, []);

@@ -7,10 +7,6 @@ import {chromium, expect} from '@playwright/test';
 import JSZip from '@turbowarp/jszip';
 
 const base = process.env.TW_PLUS_TUTORIAL_TEST_URL;
-const files = new Map([
-    ['include.sb3', 'd05d52d1baab2cd3e9807b1d77b4d72320d457935af8162bba2742bd73482cfe'],
-    ['include-talk-4.0.sb3', 'df237149cd08e768c04bfa9422a1e421f963080897883d768c6517d77a2f21e8']
-]);
 
 test('lesson 7 stays in place while the exercise runs, stops, changes and saves',
     {skip: !base, timeout: 120000}, async t => {
@@ -30,7 +26,14 @@ test('lesson 7 stays in place while the exercise runs, stops, changes and saves'
         assert.equal(url.origin + url.pathname, editor.href);
         assert.equal(url.searchParams.get('project_url'), new URL('include.sb3', course).href);
         assert.equal(url.searchParams.get('tutorial_url'), new URL('include-talk-4.0.sb3', course).href);
-        // Only accept the extension prompt for the two reviewed, unchanged fixtures.
+        // Fixture integrity is independent of the editor's trust decision.
+        const response = await context.request.get(new URL('manifest.json', course).href);
+        assert.ok(response.ok());
+        const manifest = await response.json();
+        const files = new Map([
+            ['include.sb3', manifest.practice.find(item => item.id === 'include').sha256],
+            ['include-talk-4.0.sb3', manifest.talks.find(item => item.id === 'include').sha256]
+        ]);
         const verified = new Set<string>();
         context.on('response', async response => {
             const u = new URL(response.url());
@@ -42,15 +45,15 @@ test('lesson 7 stays in place while the exercise runs, stops, changes and saves'
         const [exercise] = await Promise.all([context.waitForEvent('page'), link.click()]);
         const panel = exercise.frameLocator('.plus-tutorial-panel iframe');
         const log = panel.locator('.plus-tutorial-chat [role=log]');
-        await expect.poll(async () => {
-            for (const frame of exercise.frames()) {
-                const u = new URL(frame.url());
-                if (u.origin !== root.origin || !verified.has(u.searchParams.get('project_url')!)) continue;
-                const allow = frame.getByRole('button', {name: /すべて有効にして実行|Enable all and run/});
-                if (await allow.isVisible()) await allow.click();
-            }
-            return log.isVisible();
-        }, {timeout: 45000}).toBe(true);
+        const approval = async (review: ReturnType<typeof exercise.locator>) => {
+            await review.first().waitFor({state: 'attached', timeout: 45000});
+            assert.fail('Unexpected extension approval in lesson 7');
+        };
+        await Promise.race([
+            approval(exercise.locator('.twextsec-review')),
+            approval(panel.locator('.twextsec-review')),
+            expect(log).toBeVisible({timeout: 45000})
+        ]);
         assert.equal(verified.size, 2);
         await expect(log).toContainText('昼と夜のブロックが長くなってきたよ');
         const bounds = (await log.boundingBox())!;
