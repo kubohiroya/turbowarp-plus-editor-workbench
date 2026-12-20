@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import React from 'react';
+import {hasProjectViews, projectMode} from '../project-view-mode.js';
 import {withWaitCursor, withoutWaitCursor} from '../busy-cursor.js';
 import {captureProjectLoad, duringProjectLoadApproval, reportProjectAssets, reportProjectFinishing}
     from '../project-load-progress.js';
@@ -103,10 +104,12 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         const diagnostics = createProjectDiagnostics();
         const document = settings.document || globalThis.document;
         const startupView = projectLoadState(document);
+        const search = settings.search ?? globalThis.location?.search ?? '';
+        const viewer = hasProjectViews() && projectMode(search);
         let disposed = false;
         const waitForUser = document ? <T>(ask: () => Promise<T>) =>
             duringProjectLoadApproval(vm, () => withoutWaitCursor(document, ask)) : undefined;
-        const gateTutorialProject = document && layoutPreference && waitForUser ?
+        const gateTutorialProject = !viewer && document && layoutPreference && waitForUser ?
             (io: Parameters<typeof gateTutorialLoad>[0]) => gateTutorialLoad(io,
                 () => !startupView?.isEmbedded?.() && !layoutPreference.read(), signal => {
                     const locale = settings.getLocale?.() ?? settings.locale ?? 'en';
@@ -178,8 +181,8 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         });
         // A link may name a block of the project it opens (`focus_*` in the query); show it once the project loads.
         const focusLocale = () => settings.getLocale?.() ?? settings.locale ?? 'en';
-        const stopFocus = vm.runtime ? installProjectFocus({
-            search: settings.search ?? globalThis.location?.search ?? '', project: vm.runtime, document,
+        const stopFocus = !viewer && vm.runtime ? installProjectFocus({
+            search, project: vm.runtime, document,
             loadState: () => properties.loadState(), subscribeLoad: listener => properties.subscribe(listener),
             setEditingTarget: id => vm.setEditingTarget?.(id), editingTargetId: () => vm.editingTarget?.id,
             workspace: () => (document?.defaultView as (Window & {ScratchBlocks?: {getMainWorkspace?(): any}}) | undefined)
@@ -191,7 +194,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         let decision: Promise<boolean> | undefined;
         const checkLayout = () => {
             const {phase, sequence} = properties.loadState();
-            if (phase !== 'loaded' || !layoutPreference || !document || startupView?.isEmbedded?.()) return;
+            if (viewer || phase !== 'loaded' || !layoutPreference || !document || startupView?.isEmbedded?.()) return;
             if (sequence === tutorialSequence) return decision;
             tutorialSequence = sequence;
             decision = undefined;
@@ -206,10 +209,10 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         checkLayout();
         // Older hosts do not distinguish the embed entry, which already owns autoplay.
         const stopStartup = startupView?.setScreenMode && startupView.isEmbedded && installProjectStartup({
-            search: settings.search ?? globalThis.location?.search ?? '', vm,
+            search, vm,
             loadState: () => properties.loadState(), subscribeLoad: listener => properties.subscribe(listener),
             viewState: startupView.current, subscribeView: startupView.subscribe,
-            setScreenMode: startupView.setScreenMode, embedded: startupView.isEmbedded?.(), beforePresentation: checkLayout
+            setScreenMode: viewer ? undefined : startupView.setScreenMode, embedded: startupView.isEmbedded?.(), beforePresentation: checkLayout
         });
         projects.set(vm, tools);
         syncFormat();

@@ -1616,3 +1616,49 @@ details.layout-menu button {
     min-width: 1024px !important;
     min-height: 640px !important;
 }
+
+/* Separate player and inspection surfaces never mount the editing workspace. */
+:global(.tw-project-view) {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    font: 15px/1.5 system-ui,sans-serif; color: #20365a; background: #edf3fe;
+}
+:global(.tw-project-view) > header {
+    display: flex; align-items: center; gap: 12px; background: white;
+    padding: 10px 16px; border-bottom: 1px solid #cfdced;
+}
+:global(.tw-project-view) > header strong { color: #3857c7; white-space: nowrap; }
+:global(.tw-project-view) > header span {
+    color: #31558b; background: #e4edff; border-radius: 6px;
+    padding: 4px 9px; font-weight: 650; white-space: nowrap;
+}
+:global(.tw-project-view) > header b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:global(.tw-project-view) > header button, :global(.tw-view-open) button, :global(.tw-view-inspector) nav button {
+    padding: 8px 14px; font: inherit; cursor: pointer; white-space: nowrap; border-radius: 7px;
+    border: 1px solid #cedbef; color: inherit; background: white;
+}
+:global(.tw-project-view) > header button, :global(.tw-view-open) button,
+:global(.tw-view-inspector) nav button[aria-pressed="true"] { background: #3758c8; border-color: #3758c8; color: white; }
+:global(.tw-project-view) > header button:hover, :global(.tw-view-open) button:hover { background: #2946ad; }
+:global(.tw-view-body) { display: flex; min-height: 0; flex: 1; overflow: auto; }
+:global(.tw-view-open) { margin: auto; padding: 28px; background: white; border-radius: 14px; width: min(500px, 94%); }
+:global(.tw-view-open) h1 { font-size: 24px; }
+:global(.tw-view-open) p { margin: 12px 0 22px; }
+:global(.tw-view-open) input { font: inherit; width: 100%; }
+:global(.tw-view-open) input[type="url"] { display: block; border: 1px solid #9bb1cc; border-radius: 6px; padding: 8px; }
+:global(.tw-view-open) form { display: flex; gap: 8px; align-items: end; margin-top: 20px; }
+:global(.tw-view-open) label { flex: 1; min-width: 0; }
+:global(.tw-view-inspector) { flex: 1; display: flex; flex-direction: column; min-width: 320px; background: white; border-right: 1px solid #cfdced; }
+:global(.tw-view-inspector) nav { display: flex; overflow: auto; gap: 6px; padding: 9px; }
+:global(.tw-view-code) { position: relative; flex: 1; min-height: 180px; overflow: hidden; }
+:global(.tw-view-code) p { position: absolute; inset: 35% 0 auto; text-align: center; }
+:global(.tw-view-blocks) { position: absolute; inset: 0; }
+:global(.tw-view-vars) { border-top: 1px solid #cfdced; padding: 10px 16px; max-height: 20vh; overflow: auto; }
+:global(.tw-view-vars) h2 { font-size: 14px; }
+:global(.tw-view-vars) > div { display: flex; gap: 14px; overflow-wrap: anywhere; }
+:global(.tw-view-vars) output { color: #97410c; }
+:global(.tw-view-player) { margin: auto; flex: none; padding: 16px; }
+@media (max-width: 880px) {
+    :global(.tw-view-body) { flex-direction: column-reverse; }
+    :global(.tw-view-inspector) { min-height: 320px; border-top: 1px solid #cfdced; }
+    :global(.tw-project-view) > header strong { display: none; }
+}
