@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 import {savedOptions} from './stage-runtime.ts';
+import {appendChatRuns, createTutorialFigures, type ChatFigure, type ChatRun, type FigureSource} from './tutorial-figure.ts';
 
 type Speaker = {target: string; name: string; side: 'left' | 'right'};
-type Line = {path: string; scene: string; section: string; speaker: Speaker; text: string; portrait: string};
+type Line = {path: string; scene: string; section: string; speaker: Speaker; text: string; portrait: string; runs?: readonly ChatRun[]; figure?: ChatFigure};
 
 function isSpeaker(value: unknown): value is Speaker {
     const s = value as Speaker;
@@ -36,6 +37,8 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     const doc = stage.ownerDocument;
     const view = doc.defaultView;
     const ja = /^ja\b/i.test(locale);
+    const figures = createTutorialFigures(doc, ja);
+    let source: FigureSource | undefined = runtime.kamishibaiChatPresentation;
     const state: Conversation = conversations.get(target) ?? {lines: [], native: false};
     conversations.set(target, state);
     const lines = state.lines;
@@ -96,6 +99,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     toggle.onclick = e => {
         e.stopPropagation();
         toggle.blur();
+        figures.close();
         state.native = !state.native;
         mode();
         syncPoint();
@@ -112,11 +116,14 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         picture(row, line.portrait);
         const content = add(row, 'div');
         add(content, 'b', line.speaker.name);
-        add(content, 'p', line.text);
+        const p = add(content, 'p');
+        if (line.runs) appendChatRuns(p, line.runs); else p.textContent = line.text;
+        if (line.figure && source) figures.append(content, line.figure, source);
     };
     const redraw = () => {
         log.replaceChildren(intro);
         lines.forEach((line, i) => draw(line, lines[i - 1]));
+        figures.releaseUnused(new Set(lines.flatMap(line => line.figure ? [line.figure.asset] : [])));
     };
     redraw();
     const report = (name: string, NAME = '') => {
@@ -195,21 +202,31 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         const surface = stage.querySelector('[data-bubble-surface][visibility="visible"]');
         const id = surface?.getAttribute('data-bubble-surface');
         const current = speakers.find(s => id?.startsWith(s.actor.id + ':'));
-        const text = surface?.querySelector('text')?.textContent;
-        if (!current || !text) return hide();
-        const {actor, speaker} = current;
         const path = report('currentActionPathReporter');
-        if (!path) return hide();
+        const nextSource = runtime.kamishibaiChatPresentation;
+        if (source !== nextSource) {
+            figures.clear();
+            source = nextSource;
+            lines.length = 0;
+            redraw();
+        }
+        const snapshot = nextSource?.getSnapshot?.();
+        const speech = snapshot?.path === path && snapshot.actor === current?.actor.id ? snapshot : undefined;
+        const runs: readonly ChatRun[] | undefined = speech?.runs;
+        const text = runs ? runs.map(run => run.type === 'ruby' ? run.base : run.text).join('') : surface?.querySelector('text')?.textContent;
+        if (!current || !text || !path) return hide();
+        const {actor, speaker} = current;
         const paused = report('storyStatusReporter') === 'paused';
         if (!hint.textContent || key.hidden !== paused) {
             key.hidden = paused;
             hint.textContent = paused ? (ja ? 'タップで再開' : 'Tap to resume') : (ja ? 'タップで次へ' : 'Tap to continue');
         }
         const last = lines.at(-1);
-        if (!root.hidden && path === last?.path && last.text === text && last.speaker.target === speaker.target) return;
+        if (!root.hidden && path === last?.path && last.text === text && last.speaker.target === speaker.target &&
+            JSON.stringify(last.runs) === JSON.stringify(runs) && JSON.stringify(last.figure) === JSON.stringify(speech?.figure)) return;
         const scene = report('currentSceneIdReporter');
         const section = report('storyVariableReporter', scene + '_title');
-        const line = {path, scene, section, text, speaker, portrait: portrait(actor)};
+        const line: Line = {path, scene, section, text, speaker, portrait: portrait(actor), runs, figure: speech?.figure};
         const index = config.history === false ? 0 : lines.findIndex(old => old.path === path);
         if (index < 0) {
             lines.push(line);
@@ -234,6 +251,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             render();
         });
     };
+    runtime.on('KAMISHIBAI_CHAT_PRESENTATION', schedule);
     const observer = new view.MutationObserver(records => {
         if (records.some(record => !root.contains(record.target))) schedule();
     });
@@ -244,6 +262,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         view.cancelAnimationFrame(frame);
         frame = 0;
         resetHelp();
+        figures.clear();
         state.cue = undefined;
         lines.length = 0;
         log.replaceChildren(intro);
@@ -285,6 +304,8 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     return {
         active,
         dispose() {
+            figures.dispose();
+            runtime.off('KAMISHIBAI_CHAT_PRESENTATION', schedule);
             clearPoint();
             if (popout) runtime.off('KAMISHIBAI_GUIDE_POINT', cue);
             view.cancelAnimationFrame(frame);
