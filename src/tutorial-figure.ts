@@ -38,6 +38,8 @@ export function createTutorialFigures(doc: Document, ja: boolean) {
         dialog = doc.createElement('dialog');
         dialog.className = 'plus-tutorial-figure-dialog';
         dialog.dataset.kamishibaiKeymapIgnore = '';
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-modal', 'true');
         dialog.setAttribute('aria-label', figure.caption || figure.alt);
         const dismiss = doc.createElement('button');
         dismiss.type = 'button'; dismiss.textContent = ja ? '閉じる' : 'Close';
