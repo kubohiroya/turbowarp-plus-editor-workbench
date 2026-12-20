@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import {projectMode} from './project-view-mode.js';
 import {showNotice} from './project-notice.js';
 import {createWorkbenchDialog, dialogButton, dialogTexts} from './workbench-dialog.js';
 import type {ProjectFileStorage} from './project-file-dialogs.js';
@@ -205,7 +206,13 @@ function createService(host: object, ports: TabPorts) {
 
     const launch = (request: ProjectTabRequest, receipt?: BrowserOpenReceipt) => {
         const id = view.crypto.randomUUID();
-        const url = startURL(view); url.searchParams.set(parameter, id);
+        const url = startURL(view);
+        if (projectMode(view.location.search)) {
+            // The new editor inherits no launch flags, source URL or storage binding.
+            url.search = '';
+            url.searchParams.set('lang', ports.locale());
+        }
+        url.searchParams.set(parameter, id);
         const outgoing = new view.BroadcastChannel(`tw-plus-project-open-${id}`);
         let child: Window | null;
         let timer: number | undefined;

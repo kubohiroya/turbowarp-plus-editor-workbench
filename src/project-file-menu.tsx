@@ -1,4 +1,5 @@
 import React from 'react';
+import {hasProjectViews, openProjectView} from './project-view-mode.js';
 import {isMacPlatform} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
 import {openNewProjectDialog} from './project-file-dialogs.js';
 import type {Action, FolderActions, NewProjectChoices, NewProjectRequest, NewProjectResult,
@@ -287,6 +288,10 @@ export default function ProjectFileMenu({locale, MenuItem, MenuSection, close, e
         <MenuSection>
             {e.catalog && item(['projects', ja ? 'プロジェクト一覧…' : 'Projects…', () => e.catalog!(createNew)])}
             {item(['open', ja ? 'SB3ファイルを開く…' : 'Open SB3 File…', e.open])}
+            {hasProjectViews() && item(['open-view', ja ? '閲覧専用で開く…' : 'Open for viewing…',
+                () => openProjectView('view', locale)])}
+            {hasProjectViews() && item(['open-play', ja ? '再生専用で開く…' : 'Open for playback…',
+                () => openProjectView('play', locale)])}
             {Boolean(e.openURL || e.folder || e.openRemote || externalYaml) &&
                 submenu('open-other', ja ? '別の場所から開く' : 'Open from Another Location', <>
                     {e.openURL && item(['open-url', ja ? 'SB3ファイルのURLを開く…' : 'Open SB3 File URL…', e.openURL])}

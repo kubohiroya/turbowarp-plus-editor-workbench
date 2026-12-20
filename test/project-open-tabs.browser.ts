@@ -63,7 +63,8 @@ document.documentElement.dataset.ready = 'true';
 `;
 
 async function browserFixture(t: TestContext) {
-    const modules = new Set(['/project-open-tabs.js', '/project-notice.js', '/project-load-failure.js', '/workbench-dialog.js']);
+    const modules = new Set(['/project-open-tabs.js', '/project-view-mode.js', '/project-notice.js',
+        '/project-load-failure.js', '/workbench-dialog.js']);
     // The dialog frame of the windows package, without its React components (see test/fixtures/windows-dialog.js).
     const windows = new Map([
         ['/windows/index.js', new URL('./fixtures/windows-dialog.js', import.meta.url)],
