@@ -1662,3 +1662,64 @@ details.layout-menu button {
     :global(.tw-view-inspector) { min-height: 320px; border-top: 1px solid #cfdced; }
     :global(.tw-project-view) > header strong { display: none; }
 }
+
+/* The lesson owns its frame. The regular editor, including Save, owns the exercise. */
+:global(#app[data-tutorial-exercise]), :global(.plus-tutorial-panel) {
+    --tutorial-width: clamp(320px, 27vw, 440px);
+}
+:global(#app[data-tutorial-exercise]) {
+    position: absolute;
+    inset: 0 var(--tutorial-width) 0 0;
+    overflow: auto;
+}
+:global(.plus-tutorial-panel) {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: var(--tutorial-width);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    border-left: 1px solid #95acc5;
+    background: #edf5ff;
+    color: #203c5d;
+    font: 14px/1.55 system-ui, sans-serif;
+}
+:global(.plus-tutorial-panel) header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    min-height: 48px;
+    background: #223d60;
+    color: white;
+    font-weight: 700;
+}
+:global(.plus-tutorial-panel) button {
+    border: 1px solid #a8c5e5;
+    color: inherit;
+    background: transparent;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+:global(.plus-tutorial-panel) button:hover { background: #486b95; }
+:global(.plus-tutorial-panel) iframe { width: 100%; flex: 1; border: 0; min-height: 0; }
+:global(.plus-tutorial-panel) p { padding: 12px 16px; }
+:global([data-tutorial-player]:has(.plus-tutorial-chat[data-native="false"]:not([hidden]))) {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    /* Above the embed player controls, below modal dialogs. */
+    z-index: 501;
+}
+:global([data-tutorial-player]:has(.plus-tutorial-chat[data-native="false"]:not([hidden])) > :has(> canvas)),
+:global([data-tutorial-player]:has(.plus-tutorial-chat[data-native="false"]:not([hidden])) canvas) {
+    width: 100% !important;
+    height: 100% !important;
+}
+@media (max-width: 1280px) {
+    :global(#app[data-tutorial-exercise]) { inset: 0 0 42vh; }
+    :global(.plus-tutorial-panel) { inset: 58vh 0 0; width: auto; }
+    :global(.plus-tutorial-panel) p:not([role="alert"]) { display: none; }
+}

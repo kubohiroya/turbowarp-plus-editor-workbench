@@ -26,6 +26,7 @@ import {createNewProjectHandler} from '../new-project.js';
 import {showNotice} from '../project-notice.js';
 import {installProjectFocus} from '../project-focus.js';
 import {prepareLayoutChange, requestTutorialLayout, type LayoutPreference} from '../layout-preference.js';
+import {installTutorialSession} from '../tutorial-session.ts';
 import {installProjectStartup, isTutorialProject, type StartupScreenMode} from '../project-startup.js';
 import {renderProjectCommitDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-commit-dialog';
 import {renderProjectPublicationDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-publication-dialog';
@@ -53,6 +54,7 @@ export interface ProjectToolsPorts {
     projectLoadState(document: Document | undefined): {
         current(): string; isShown(): boolean; subscribe(listener: () => void): () => void;
         setScreenMode?(mode: StartupScreenMode): void;
+        tutorialPlayer?: string;
         isEmbedded?(): boolean;
         isRunning?(): boolean;
     } | undefined;
@@ -214,6 +216,8 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             viewState: startupView.current, subscribeView: startupView.subscribe,
             setScreenMode: viewer ? undefined : startupView.setScreenMode, embedded: startupView.isEmbedded?.(), beforePresentation: checkLayout
         });
+        const stopTutorial = !viewer && startupView?.tutorialPlayer && document?.defaultView &&
+            installTutorialSession(document, startupView.tutorialPlayer, properties, vm, focusLocale(), startupView);
         projects.set(vm, tools);
         syncFormat();
         let disposal;
@@ -223,7 +227,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                 vm.runtime?.off?.('PROJECT_LOADED', finishProject);
                 tools.catalog?.dispose();
                 disposed = true;
-                stopLayout?.(); stopStartup?.(); stopFocus?.(); unsubscribeFormat(); unsubscribe(); dialogs?.dispose(); properties.dispose(); diagnostics.dispose();
+                stopTutorial?.(); stopLayout?.(); stopStartup?.(); stopFocus?.(); unsubscribeFormat(); unsubscribe(); dialogs?.dispose(); properties.dispose(); diagnostics.dispose();
                 if (projects.get(vm) === tools) {
                     projects.delete(vm);
                     fileSaves.get(vm)?.abort();
