@@ -9,7 +9,7 @@ import {SpriteEditorToolbar, spriteEditorSections} from '@kubohiroya/turbowarp-p
 import {editClonedSpriteVariable, SpriteCloneInspector, SpriteClonePagination, SpriteCloneVariables}
     from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-clone-inspector';
 import {assetImage} from './costume-image.js';
-import {centerProjectComment} from './project-search-box.js';
+import {centerProjectComment, type WorkspaceSearchNavigation} from './project-search-box.js';
 import {DuplicateCodeHost} from './duplicate-code.js';
 import {activateTargetView, connectProjectSearchNavigation, openVariableSearch,
     type SearchNavigation} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
@@ -490,7 +490,11 @@ export function createEditorTabLayout({welcomeBrand, desktopCodeEnabled, openDes
         }, [vm, locale, multiView]);
         React.useLayoutEffect(() => {
             if (!multiView) return;
-            const current: SearchNavigation = {
+            const current: WorkspaceSearchNavigation = {
+                subscribeWorkspaceUpdates(listener) {
+                    vm.on('workspaceUpdate', listener);
+                    return () => vm.removeListener('workspaceUpdate', listener);
+                },
                 getViews: () => spriteTabs.controller.current,
                 getTarget: id => vm.runtime.getTargetById(id),
                 getEditingTarget: () => vm.editingTarget,
