@@ -7,7 +7,7 @@ import {activateTargetView, connectProjectReplaceOpener, connectVariableSearchOp
 import {applyProjectSearchReplacement, replacementText, type ReplaceOutcome} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-replace';
 import {markWorkspaceBlocks, type GuideWorkspace, type WorkspaceBlockGuides} from '@kubohiroya/turbowarp-plus-editor-block-guides';
 import {assetImage, type CostumeAsset} from './costume-image.js';
-import {searchBlockIcons} from './search-block-icon.tsx';
+import {searchBlockPresentation} from './search-block-icon.tsx';
 
 const pageSize = 60;
 const filters: {kinds: SearchKind[]; label: [string, string]}[] = [
@@ -26,7 +26,7 @@ type SearchBoxProps = {
     getMessages(): Record<string, string>;
     documents?: SearchDocuments;
     /** Show `result`. `matches` are all the results of the search, for marking the other matches too. */
-    select(result: SearchResult, matches: readonly SearchResult[]): void;
+    select(result: SearchResult, matches: readonly SearchResult[], mode?: 'preview' | 'navigate'): void;
     replace(result: SearchResult, value: string): Promise<ReplaceOutcome>;
     /** Remove the marks a selected result left in the code area. */
     unmark?(): void;
@@ -115,7 +115,7 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
         if (yaml.length) groups.push({kind: 'yaml', title: japanese ? 'YAML 本文' : 'YAML text', results: yaml});
         return groups;
     }, [open, project, getMessages, query, japanese, kinds, yamlDocuments, revision, variableSearch]);
-    const blockIcon = React.useMemo(() => groups.length ? searchBlockIcons(project, japanese) : undefined,
+    const presentBlock = React.useMemo(() => groups.length ? searchBlockPresentation(project, japanese) : undefined,
         [groups, project, japanese]);
     const visible = React.useMemo(() => groups.flatMap(group => group.results.slice(0, limit)), [groups, limit]);
     const thumbnailAssets = useTargetThumbnails(project, visible);
@@ -233,7 +233,8 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
 
     React.useLayoutEffect(() => {
         if (activeIndex >= 0) input.current.ownerDocument.getElementById(optionId(activeIndex))?.scrollIntoView({block: 'nearest'});
-    }, [activeIndex]);
+        else if (open) unmark?.();
+    }, [activeIndex, open, unmark]);
 
     function close() {
         setOpen(false);
@@ -346,7 +347,9 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
                         setLimit(limit + pageSize);
                     } else if (visible.length) {
                         const next = event.key === 'ArrowDown' ? activeIndex + 1 : (activeIndex < 0 ? -1 : activeIndex - 1);
-                        setActive(visible[(next + visible.length) % visible.length]);
+                        const result = visible[(next + visible.length) % visible.length];
+                        setActive(result);
+                        select(result, groups.flatMap(group => group.results), 'preview');
                     }
                 } else if (event.key === 'Enter' && confirmMatch.current) {
                     event.preventDefault();
@@ -425,16 +428,17 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
                             const name = result.kind === 'yaml' ? result.document.filename :
                                 result.target.isStage ? (japanese ? 'ステージ' : 'Stage') : result.target.getName();
                             const thumbnail = result.kind !== 'yaml' && assetImage(thumbnailAssets.get(result.target));
+                            const {icon, detail} = 'block' in result ? presentBlock(result) : {icon: null, detail: result.detail};
                             const access = 'variableAccess' in result && result.variableAccess;
                             return <div key={index} id={optionId(index)} role="option" className="tw-project-search__option"
                                 aria-selected={result === active} onPointerDown={event => event.preventDefault()}
                                 onClick={() => choose(result)}>
                                 <span className="tw-project-search__label">
-                                    {'block' in result && blockIcon(result)}
+                                    {icon}
                                     <span>{result.label}</span>
                                 </span>
                                 <small>
-                                    <span>{[name, result.detail, access && variableAccessLabels[access][japanese ? 0 : 1],
+                                    <span>{[name, detail, access && variableAccessLabels[access][japanese ? 0 : 1],
                                         !canEdit(result) && (japanese ? '閲覧専用' : 'Read only')].filter(Boolean).join(' · ')}</span>
                                     {thumbnail && <img className="tw-project-search__thumbnail" alt="" src={thumbnail}
                                         data-stage={result.target.isStage || undefined}
@@ -494,8 +498,7 @@ function isGuideWorkspace(workspace: unknown): workspace is GuideWorkspace {
 }
 
 /**
- * Marks the matches of a search in the code area with yellow bands and scrollbar ticks, the chosen one
- * stronger than the rest, so the block a result points at can be told apart. Returns nothing when the
+ * Marks the current match in yellow and the other matches in gray. Returns nothing when the
  * result is not a block or the code area is not showing.
  */
 export function markSearchMatches(workspace: unknown, result: SearchResult, matches: readonly SearchResult[]) {
@@ -512,6 +515,7 @@ export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' 
     const frame = React.useRef<number>();
     const marks = React.useRef<WorkspaceBlockGuides>();
     const unmark = React.useCallback(() => {
+        window.cancelAnimationFrame(frame.current);
         marks.current?.dispose();
         marks.current = undefined;
     }, []);
@@ -524,10 +528,7 @@ export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' 
         update();
         return () => { connection.listeners.delete(update); };
     }, [connection]);
-    React.useLayoutEffect(() => () => {
-        window.cancelAnimationFrame(frame.current);
-        unmark();
-    }, [navigation, unmark]);
+    React.useLayoutEffect(() => unmark, [navigation, unmark]);
 
     if (!navigation) return null;
     const moveToResult = (result: ProjectSearchResult) => {
@@ -543,8 +544,15 @@ export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' 
                 current.section === moved.section;
         };
     };
-    const select = (result: SearchResult, matches: readonly SearchResult[]) => {
+    const select: SearchBoxProps['select'] = (result, matches, mode = 'navigate') => {
         unmark();
+        // Arrow keys move the highlight without scrolling or switching sprites.
+        if (mode === 'preview') {
+            if ('block' in result && result.target === navigation.getEditingTarget()) {
+                marks.current = markSearchMatches(navigation.replacementContext?.()?.workspace, result, matches);
+            }
+            return;
+        }
         if (result.kind === 'yaml') {
             documents?.openYamlPreview(result.document.reference, result.range);
             return;
@@ -552,7 +560,6 @@ export function ProjectSearch(search: Omit<SearchBoxProps, 'select' | 'replace' 
         const {target} = result;
         const isDestination = moveToResult(result);
         if (!isDestination) return;
-        window.cancelAnimationFrame(frame.current);
         frame.current = window.requestAnimationFrame(() => {
             if (!isDestination()) return;
             if ('asset' in result) {

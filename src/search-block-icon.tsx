@@ -58,9 +58,18 @@ function shapeOf(block: BlockResult['block'], live?: RenderedBlock, definition?:
     return 'stack';
 }
 
+// The generic block description includes the extension template and every JSON input.
+function namedFunctionDetail({block, target, label}: BlockResult) {
+    const input = block.inputs?.NAME;
+    const literal = input?.block && target.blocks.getBlock(input.block);
+    const value = block.fields?.FUNCTION?.value ?? (literal?.shadow ? literal.fields?.TEXT?.value : undefined);
+    const name = String(value ?? '').trim();
+    return name && name !== label.trim() ? name : undefined;
+}
+
 // Only the current sprite has rendered blocks. Use VM extension definitions and the theme palette
 // for other sprites without switching targets or instantiating any blocks while typing.
-export function searchBlockIcons(project: SearchProject, japanese: boolean) {
+export function searchBlockPresentation(project: SearchProject, japanese: boolean) {
     const navigation = connectionFor(project).navigation;
     const context = navigation?.replacementContext?.();
     const editing = navigation?.getEditingTarget();
@@ -69,7 +78,8 @@ export function searchBlockIcons(project: SearchProject, japanese: boolean) {
     const definitions = new Map<string, Definition>();
     for (const item of runtime.getBlocksJSON?.() ?? []) if (item?.type) definitions.set(item.type, item);
 
-    return ({block, target}: BlockResult) => {
+    return (result: BlockResult) => {
+        const {block, target} = result;
         const {opcode} = block;
         const live = target === editing ? context?.workspace.getBlockById(block.id) as RenderedBlock : undefined;
         const definition = definitions.get(opcode);
@@ -81,7 +91,7 @@ export function searchBlockIcons(project: SearchProject, japanese: boolean) {
         const call = opcode === 'procedures_call' ||
             (named && ['callFunction', 'startFunction', 'callFunctionFromMenu'].includes(operation));
         const shape = define ? 'hat' : named && call && !definition && !live ? 'reporter' : shapeOf(block, live, definition);
-        return <>
+        const icon = <>
             <svg className="tw-project-search__block" width="28" height="18" viewBox="0 0 28 18"
                 aria-hidden="true" data-shape={shape}>
                 <path d={paths[shape]} style={{color: colour}} fill="currentColor" stroke="#000" strokeOpacity=".2"/>
@@ -90,5 +100,7 @@ export function searchBlockIcons(project: SearchProject, japanese: boolean) {
                 {define ? (japanese ? '定義' : 'Definition') : (japanese ? '呼び出し' : 'Call')}
             </span>}
         </>;
+        const detail = named && (define || call) && result.detail ? namedFunctionDetail(result) : result.detail;
+        return {icon, detail};
     };
 }

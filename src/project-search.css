@@ -105,6 +105,7 @@
     padding: 5px 8px;
     overflow-wrap: anywhere;
     cursor: pointer;
+    background: rgba(128, 128, 128, .08);
 }
 
 .tw-project-search__label {
@@ -155,9 +156,8 @@
     outline: 1px solid var(--ui-black-transparent, #c6cfda);
 }
 
-.tw-project-search__option:hover {
-    background: rgba(250, 204, 21, .12);
-    background: color-mix(in srgb, var(--tw-block-guide-color, #facc15) 12%, transparent);
+.tw-project-search__option[aria-selected="false"]:hover {
+    background: rgba(128, 128, 128, .16);
 }
 
 /* Match the workspace bands, with less tint behind light text in dark mode. */
