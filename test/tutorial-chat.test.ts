@@ -311,3 +311,29 @@ test('scripts without unit titles keep the story title and add no divider', asyn
     assert.equal(stage.querySelector('[role=log] :is(hr, h2)'), null);
     chat.dispose();
 });
+
+test('a changed expression appears once as a sticker under that speaker\'s line', async () => {
+    const {mount, runtime, stage, speak} = fixture();
+    const faces = {Pura: 0, Moko: 0};
+    runtime.targets = ['Pura', 'Moko'].map(id => ({id, getName: () => id,
+        get currentCostume() {return faces[id];},
+        getCostumes: () => [0, 1].map(n => ({asset: {dataFormat: 'png', encodeDataURI: () => `data:image/png;base64,${id}${n}`}}))}));
+    const chat = mount();
+    const stamps = () => [...stage.querySelectorAll('article')].map(row => row.querySelector('img.plus-tutorial-stamp')?.getAttribute('src') ?? null);
+    await speak('Pura', 'first', 1, 'こんにちは');
+    await speak('Moko', 'first', 2, 'やあ');
+    faces.Moko = 1;
+    await speak('Pura', 'first', 3, 'どうしたの？');
+    await speak('Moko', 'first', 4, 'うーん');
+    await speak('Moko', 'first', 5, 'まだ考え中');
+    assert.deepEqual(stamps(), [null, null, null, 'data:image/png;base64,Moko1', null]);
+    assert.equal(stage.querySelectorAll('article')[3].dataset.side, 'right');
+    assert.equal(stage.querySelector('img.plus-tutorial-stamp').alt, 'モコの表情');
+    // Stepping back to the changed line keeps the sticker; stepping before it removes it.
+    await speak('Moko', 'first', 4, 'うーん');
+    assert.deepEqual(stamps(), [null, null, null, 'data:image/png;base64,Moko1']);
+    faces.Moko = 0;
+    await speak('Moko', 'first', 2, 'やあ');
+    assert.deepEqual(stamps(), [null, null]);
+    chat.dispose();
+});

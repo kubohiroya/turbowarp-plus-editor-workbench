@@ -1624,6 +1624,14 @@ details.layout-menu button {
 :global(.plus-tutorial-chat) [data-side="right"] b { text-align: right; }
 :global(.plus-tutorial-chat) [data-side="right"] p { background: #92ef88; }
 :global(.plus-tutorial-chat) [data-side="right"] p::before { left: auto; right: -6px; transform: scaleX(-1); }
+:global(.plus-tutorial-chat) article img.plus-tutorial-stamp {
+    display: block;
+    width: 120px;
+    height: 116px;
+    margin-top: 8px;
+    object-fit: contain;
+}
+:global(.plus-tutorial-chat) [data-side="right"] img.plus-tutorial-stamp { margin-left: auto; }
 :global(.plus-tutorial-chat) footer {
     justify-content: center;
     font-size: 13px;
