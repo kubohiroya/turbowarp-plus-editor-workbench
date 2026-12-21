@@ -106,6 +106,36 @@ test('chat follows live speech, steps back, survives docking and releases listen
     assert.equal(runtime.listenerCount('TW_PLUS_TUTORIAL_HELP_READY'), 0);
 });
 
+test('the title follows script position through jumps, rewinds and script edits', async () => {
+    const {runtime, stage, mount, speak} = fixture();
+    const source = {text: `scenes:
+  first:
+    - stage: board
+    - Moko.say: {text: A}
+    - broadcastMessageAndWait: ready
+    - Pura.say: {text: B}
+    - goto: second
+  second:
+    - Pura.say: {text: C}
+`};
+    Object.assign(runtime.extensionStorage.kubohiroyakamishibairuntime4, {source});
+    const chat = mount();
+    const heading = () => stage.querySelector('header strong').textContent;
+    await speak('Moko', 'first', 1, 'A');
+    assert.equal(heading(), '章題(1/3)');
+    await speak('Pura', 'second', 0, 'C');
+    assert.equal(heading(), '章題(3/3)');
+    await speak('Pura', 'first', 3, 'B');
+    assert.equal(heading(), '章題(2/3)');
+    source.text += '    - Moko.say: {text: D}\n';
+    await speak('Moko', 'second', 1, 'D');
+    assert.equal(heading(), '章題(4/4)');
+    source.text = 'scenes: [';
+    await speak('Moko', 'first', 1, 'A');
+    assert.equal(heading(), '章題');
+    chat.dispose();
+});
+
 test('point is opt-in, matched to the current speech and withdrawn on navigation and stop', async () => {
     const {config, stage, runtime, mount, speak} = fixture();
     Object.assign(config, {guidePractices: {demo: {name: 'practice', prefix: 'demo:'}}});

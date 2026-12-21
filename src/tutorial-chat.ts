@@ -1,9 +1,36 @@
 // SPDX-License-Identifier: MPL-2.0
 import {savedOptions} from './stage-runtime.ts';
+import {isMap, isScalar, isSeq, parseDocument} from 'yaml';
 import {appendChatRuns, createTutorialFigures, type ChatFigure, type ChatRun, type FigureSource} from './tutorial-figure.ts';
 
 type Speaker = {target: string; name: string; side: 'left' | 'right'};
 type Line = {path: string; scene: string; section: string; speaker: Speaker; text: string; portrait: string; runs?: readonly ChatRun[]; figure?: ChatFigure};
+
+// The runtime reports action paths, including setup and waits. Index only dialogue,
+// in source order, without expanding aliases or retaining unrevealed speech.
+function speechPositions(source: string) {
+    const positions = new Map<string, number>();
+    try {
+        const document = parseDocument(source, {logLevel: 'silent'});
+        const scenes = document.get('scenes');
+        if (document.errors.length || !isMap(scenes)) return;
+        for (const {key, value} of scenes.items) {
+            if (!isScalar(key) || typeof key.value !== 'string' || !isSeq(value)) return;
+            const id = key.value.replaceAll('~', '~0').replaceAll('/', '~1');
+            for (const [index, action] of value.items.entries()) {
+                if (!isMap(action)) return;
+                const command = action.items[0]?.key;
+                if (isScalar(command) && typeof command.value === 'string' && command.value.endsWith('.say')) {
+                    positions.set(`/scenes/${id}/actions/${index}`, positions.size + 1);
+                }
+            }
+        }
+        return positions;
+    } catch {
+        // Optional progress must never prevent playback.
+        return;
+    }
+}
 
 function isSpeaker(value: unknown): value is Speaker {
     const s = value as Speaker;
@@ -52,7 +79,11 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         return child;
     }
     const header = add(root, 'header');
-    const title = add(header, 'strong');
+    const heading = add(header, 'strong');
+    const title = add(heading, 'span');
+    const progress = add(heading, 'span');
+    let indexedSource: string | undefined;
+    let positions: Map<string, number> | undefined;
     const actions = add(header, 'div');
     const toggle = add(actions, 'button');
     toggle.type = 'button';
@@ -109,6 +140,10 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         const last = log.lastElementChild as HTMLElement;
         if (last) log.scrollTop = Math.min(last.offsetTop - 8, log.scrollHeight - log.clientHeight);
     };
+    // The SVG arrives after the initial scroll, without resizing the log viewport.
+    log.addEventListener('load', event => {
+        if (active() && event.target instanceof view.HTMLImageElement && event.target.closest('.plus-tutorial-figure')) scroll();
+    }, true);
     const draw = (line: Line, previous?: Line) => {
         if (line.scene !== previous?.scene && line.section) add(log, 'h3', line.section);
         const row = add(log, 'article');
@@ -168,11 +203,13 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         helpLifetime = undefined;
         helpUnit = '';
     };
-    const updateHelp = (scene: string) => {
+    const storyComponent = () => {
         const storage = runtime.extensionStorage;
-        const component = storage?.kubohiroyakamishibai4?.components?.kubohiroyakamishibairuntime4 ??
+        return storage?.kubohiroyakamishibai4?.components?.kubohiroyakamishibairuntime4 ??
             storage?.kubohiroyakamishibairuntime4;
-        const entry = component?.sourceDocuments?.entryPath;
+    };
+    const updateHelp = (scene: string) => {
+        const entry = storyComponent()?.sourceDocuments?.entryPath;
         const unit = scene.includes('__') ? scene.split('__')[0] :
             typeof entry === 'string' ? entry.match(/^([a-z0-9_-]+)\.k4\.yml$/)?.[1] : undefined;
         if (unit === helpUnit) return;
@@ -236,6 +273,14 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             redraw();
         }
         title.textContent = report('storyVariableReporter', 'title') || log.getAttribute('aria-label');
+        const component = storyComponent();
+        const script = component?.artifact?.controlProfile === 'tutorial' ? component.source?.text : undefined;
+        if (script !== indexedSource) {
+            indexedSource = script;
+            positions = typeof script === 'string' ? speechPositions(script) : undefined;
+        }
+        const number = positions?.get(path);
+        progress.textContent = number ? `(${number}/${positions.size})` : '';
         updateHelp(scene);
         if (root.hidden) {
             root.hidden = false;
