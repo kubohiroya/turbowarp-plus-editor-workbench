@@ -72,7 +72,7 @@ export function requestTutorialLayout(preference: LayoutPreference, document: Do
     const pending = pendingTutorial.get(preference);
     if (pending) return pending;
     const question = askConfirmation(document, locale, locale.startsWith('ja') ? {
-        title: '新レイアウトでチュートリアルを開きますか？',
+        title: '新レイアウトで講座を開きますか？',
         message: 'プラとモコは新レイアウトのボタンやパネルを使って説明します。切り替えると、次回からも新レイアウトで開きます。Plus メニューでいつでも元に戻せます。',
         confirmLabel: '切り替えて続ける'
     } : {
