@@ -8,6 +8,7 @@
  */
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {showProjectLoadFailure} from '../project-load-failure.js';
+import {showNotice} from '../project-notice.js';
 import {changesCode, stepRuntime} from './extension-updates.js';
 import type {ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanStep, ProjectExtensionRequest,
     createExtensionUpdates} from './extension-updates.js';
@@ -325,8 +326,12 @@ export async function applyExtensionPlan(document: Document, locale: string, upd
         // Applying reloads the project, and a reload closes this dialog. Closing it must not
         // cancel the Loader half way through its own load: the original could then not be
         // restored either. So the change runs to the end once it starts, whatever the dialog does.
-        await updates.apply(plan);
+        const applied = await updates.apply(plan);
         if (form.isConnected) close();
+        if (applied === 'new-page') showNotice(document, label(
+            '更新した作品を新しいタブで開きます。新しいコードは同じページでは読み込めないためです。このタブの作品は元のままです。',
+            'The updated project opens in a new tab, because new code cannot load in the same page. This tab keeps the original project.'),
+            {locale});
         return undefined;
     } catch (error) {
         const {code, originalProject, isRecoveryCurrent} = (error ?? {}) as {
@@ -347,6 +352,9 @@ export async function applyExtensionPlan(document: Document, locale: string, upd
             code === 'PROJECT_RECOVERY_REQUIRED' ? label(
                 '適用に失敗し、元の作品へも戻せませんでした。保存せずに、元のファイルを開き直してください。',
                 'Applying failed and the original project could not be restored. Do not save; reopen the original file.') :
+            code === 'NEW_PAGE_REQUIRED' || code === 'NEW_PAGE_UNAVAILABLE' ? label(
+                '新しいタブを開けなかったため、適用しませんでした。作品は元のままです。',
+                'A new tab could not be opened, so nothing was applied; the project is unchanged.') :
             code === 'PROJECT_REPLACED' ? label(
                 '別の作品が開かれました。この画面を開き直してください。',
                 'Another project was opened. Open this screen again.') :

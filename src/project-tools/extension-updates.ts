@@ -72,7 +72,19 @@ export interface ExtensionUpdateHost {
     /** Lists the stable versions a reference publishes, for `latest-compatible`. */
     listVersions?: ListVersions;
     fetch?: typeof fetch;
+    /** IDs of the extensions this page has loaded. TurboWarp cannot unload one or load other code under its ID. */
+    loadedExtensions?(): Iterable<string>;
+    /**
+     * Open an SB3 in a new page, leaving this one as it is. Returns false when it could not start.
+     * Needed when the plan changes the code of an extension this page has loaded.
+     */
+    openInNewPage?(file: File): boolean;
+    /** The file name, without extension, an SB3 opened in a new page is given. */
+    fileName?(): string;
 }
+
+/** How `apply` delivered the change. */
+export type ExtensionUpdateApplied = 'reloaded' | 'new-page';
 
 export class ExtensionUpdateError extends Error {
     readonly code: string;
@@ -219,7 +231,7 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
                 }
             }
             const expected = plan.steps.map(stepKey).join('\n');
-            await host.authoring.apply(requests, signal ? {signal} : {}, async original => {
+            const prepare = async (original: ArrayBuffer | Uint8Array) => {
                 assertSameProject();
                 const {archive, project} = await readSb3(host.zip, original);
                 const now = await planProjectExtensionUpdate(archive, project, requests, planOptions(signal));
@@ -231,8 +243,28 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
                     {...(host.fetch ? {fetch: host.fetch} : {}), ...(signal ? {signal} : {})});
                 return {projectBytes: await writeSb3(host.zip, result.archive, result.project),
                     manifest: discoverManifest(result.project)};
-            }, host.snapshot);
+            };
+            // An extension this page has loaded keeps its code and its registrations (block editors,
+            // previews) until the page goes away, so new code under the same ID cannot load here.
+            // The upgraded project opens in a new page instead, and this one keeps the original.
+            const loaded = new Set(host.loadedExtensions?.() ?? []);
+            if (plan.steps.some(step => changesCode(step) && loaded.has(step.id))) {
+                if (!host.openInNewPage) {
+                    throw new ExtensionUpdateError('New code for a loaded extension needs a new page.', 'NEW_PAGE_REQUIRED');
+                }
+                const {projectBytes} = await prepare(await host.snapshot());
+                assertSameProject();
+                const name = `${host.fileName?.() || 'Project'}.sb3`;
+                const file = new File([projectBytes as Uint8Array<ArrayBuffer>], name, {type: 'application/x.scratch.sb3'});
+                if (!host.openInNewPage(file)) {
+                    throw new ExtensionUpdateError('A new page could not be opened.', 'NEW_PAGE_UNAVAILABLE');
+                }
+                planned = undefined;
+                return 'new-page' satisfies ExtensionUpdateApplied;
+            }
+            await host.authoring.apply(requests, signal ? {signal} : {}, prepare, host.snapshot);
             planned = undefined;
+            return 'reloaded' satisfies ExtensionUpdateApplied;
         }
     };
 }

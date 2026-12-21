@@ -25,6 +25,7 @@ import type {NewProjectChoices, NewProjectRequest, NewProjectResult, ProjectFile
     from '../project-file-dialogs.js';
 import {createNewProjectHandler} from '../new-project.js';
 import {showNotice} from '../project-notice.js';
+import {openProjectInNewTab} from '../project-open-tabs.js';
 import {installProjectFocus} from '../project-focus.js';
 import {prepareLayoutChange, requestTutorialLayout, type LayoutPreference} from '../layout-preference.js';
 import {installTutorialSession} from '../tutorial-session.ts';
@@ -354,7 +355,10 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             collectPendingEdits: flushPendingSurfaceEdits,
             zip: JSZip,
             projectKey: () => tools.properties.loadState().sequence,
-            ...(tools.fetchImpl ? {fetch: tools.fetchImpl} : {})
+            ...(tools.fetchImpl ? {fetch: tools.fetchImpl} : {}),
+            loadedExtensions: () => vm.extensionManager?._loadedExtensions?.keys() ?? [],
+            openInNewPage: file => openProjectInNewTab(vm, {kind: 'file', file}),
+            fileName: () => defaultSaveName(tools.properties)
         });
     }
 
