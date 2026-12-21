@@ -57,7 +57,16 @@ async function readBack(bytes: Uint8Array) {
     return {archive, project};
 }
 
-function host(initial: Uint8Array, {execution = 'sandboxed' as 'sandboxed' | 'unsandboxed'} = {}) {
+interface HostOptions {
+    execution?: 'sandboxed' | 'unsandboxed';
+    /** IDs the page has loaded; their new code must open in a new page. */
+    pageLoaded?: string[];
+    /** What opening a new page returns; leave out for a host that cannot open one. */
+    newPage?: boolean;
+}
+
+function host(initial: Uint8Array, {execution = 'sandboxed', pageLoaded, newPage}: HostOptions = {}) {
+    const opened: File[] = [];
     let current = initial;
     const listed: string[] = [];
     const resolved: string[] = [];
@@ -79,6 +88,9 @@ function host(initial: Uint8Array, {execution = 'sandboxed' as 'sandboxed' | 'un
     const updates = () => {
         const session = createExtensionUpdates({
             authoring, zip: JSZip as any, snapshot: async () => current, projectKey: () => 1, fetch: fetchImpl,
+            ...(pageLoaded ? {loadedExtensions: () => pageLoaded} : {}),
+            ...(newPage === undefined ? {} : {openInNewPage: (file: File) => { opened.push(file); return newPage; }}),
+            fileName: () => 'legacy',
             listVersions: async reference => {
                 listed.push(reference);
                 return versions.map(version => ({version, reference: `${packageName}@${version}`}));
@@ -95,7 +107,7 @@ function host(initial: Uint8Array, {execution = 'sandboxed' as 'sandboxed' | 'un
         };
         return session;
     };
-    return {updates, listed, resolved, loaded, planned};
+    return {updates, listed, resolved, loaded, planned, opened};
 }
 
 test('a header suggestion is used only once confirmed, then plans the newest compatible release', async () => {
@@ -129,7 +141,7 @@ test('a header suggestion is used only once confirmed, then plans the newest com
     assert.deepEqual(after.source, {kind: 'npm', package: packageName, version: '1.1.0'});
 });
 
-async function open(t, project: Uint8Array, options: Parameters<typeof host>[1] = {}) {
+async function open(t, project: Uint8Array, options: HostOptions = {}) {
     const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
     t.after(() => dom.window.close());
     const {document} = dom.window;
@@ -261,6 +273,62 @@ test('the screen asks to confirm a wider execution mode before the row can be up
     const {archive, project} = await readBack(context.loaded[0]);
     const [after] = await listProjectExtensions(archive, project);
     assert.equal(after.execution, 'unsandboxed');
+});
+
+test('new code for an extension the page has loaded opens in a new page and leaves this one as it is', async () => {
+    const context = host(await legacySb3({withOther: true}), {pageLoaded: [id, other], newPage: true});
+    const updates = context.updates();
+    const {plan} = await updates.planUpgrades({confirmedSuggestions: [id], allowExecutionChange: [], only: [id]});
+    assert.equal(await updates.apply(plan), 'new-page');
+    assert.equal(context.loaded.length, 0, 'this page is not reloaded');
+    assert.equal(context.opened.length, 1);
+    const [file] = context.opened;
+    assert.equal(file.name, 'legacy.sb3');
+    const {archive, project} = await readBack(new Uint8Array(await file.arrayBuffer()));
+    const after = await listProjectExtensions(archive, project);
+    const sample = after.find(item => item.id === id)!;
+    assert.equal(sample.format, 'remote-cacheable');
+    assert.equal(sample.version, '1.1.0');
+    assert.equal(after.find(item => item.id === other)!.format, 'embedded-data');
+    await assert.rejects(updates.apply(plan), {code: 'PLAN_STALE'}, 'a plan is applied once');
+});
+
+test('code a page has not loaded still reloads in place', async () => {
+    const context = host(await legacySb3(), {pageLoaded: [other], newPage: true});
+    const updates = context.updates();
+    const {plan} = await updates.planUpgrades({confirmedSuggestions: [id]});
+    assert.equal(await updates.apply(plan), 'reloaded');
+    assert.equal(context.loaded.length, 1);
+    assert.equal(context.opened.length, 0);
+});
+
+test('without a new page, new code for a loaded extension is not applied at all', async () => {
+    for (const [newPage, code] of [[undefined, 'NEW_PAGE_REQUIRED'], [false, 'NEW_PAGE_UNAVAILABLE']] as const) {
+        const context = host(await legacySb3(), {pageLoaded: [id], newPage});
+        const updates = context.updates();
+        const {plan} = await updates.planUpgrades({confirmedSuggestions: [id]});
+        await assert.rejects(updates.apply(plan), {code});
+        assert.equal(context.loaded.length, 0, `${code}: this page is not reloaded`);
+    }
+});
+
+test('the screen closes and says the upgraded project opens in a new tab', async t => {
+    const screen = await open(t, await legacySb3(), {execution: 'unsandboxed', pageLoaded: [id], newPage: true});
+    const {row, select, upgrade, until, dom, context, document} = screen;
+    const tick = (selector: string) => {
+        const box = row(id)!.querySelector<HTMLInputElement>(selector)!;
+        box.checked = true;
+        box.dispatchEvent(new dom.window.Event('change'));
+    };
+    tick('[data-extension-confirm]');
+    await until(() => row(id)?.querySelector('[data-extension-execution-confirm]') !== null);
+    tick('[data-extension-execution-confirm]');
+    await until(() => select(id)?.disabled === false && !upgrade.disabled);
+    screen.submit();
+    await until(() => screen.closed === 1);
+    assert.equal(context.loaded.length, 0);
+    assert.equal(context.opened.length, 1);
+    assert.match(document.body.textContent!, /opens in a new tab/);
 });
 
 test('Japanese strings follow the locale', async t => {
