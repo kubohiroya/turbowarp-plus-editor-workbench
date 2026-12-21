@@ -122,9 +122,22 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         popout.hidden = true;
         const checkbox = add(popout, 'input');
         checkbox.type = 'checkbox';
+        // A course can opt in. Keep an explicit opt-out across same-tab lesson changes.
+        const preference = 'tw-plus-tutorial-popout-disabled';
+        const automatic = config.guideAutoPopout === true;
+        if (automatic && state.popout === undefined) {
+            state.popout = true;
+            try {state.popout = view.sessionStorage.getItem(preference) !== '1';} catch { /* Storage may be unavailable. */ }
+        }
         checkbox.checked = !!state.popout;
         checkbox.onchange = () => {
             state.popout = checkbox.checked;
+            if (automatic) {
+                try {
+                    if (checkbox.checked) view.sessionStorage.removeItem(preference);
+                    else view.sessionStorage.setItem(preference, '1');
+                } catch { /* The conversation still remembers the choice. */ }
+            }
             syncPoint();
         };
         popout.append(ja ? 'とびだすガイド' : 'Pop-out guide');
@@ -248,6 +261,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         const {signal} = pointing;
         runtime.emit?.('TW_PLUS_TUTORIAL_POINT', {
             point: state.cue.point, practice, signal, text: line.text,
+            origin: () => log.getBoundingClientRect(),
             onSpeechVisible(visible: boolean) {
                 if (!signal.aborted) root.toggleAttribute('data-popout', visible);
             },
