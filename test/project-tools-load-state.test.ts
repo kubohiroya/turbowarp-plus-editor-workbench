@@ -170,3 +170,38 @@ for (const metadataEnabled of [false, true]) {
         assert.equal(document.querySelector('[data-testid="project-diagnostics"]'), null);
     });
 }
+
+test('the legacy File menu opens Upgrade Extensions when the Loader can author the project', async t => {
+    const {setExtensionAuthoringHost} = await import('@kubohiroya/turbowarp-extension-loader/scratch-vm');
+    const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
+    const {document} = dom.window;
+    dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    t.after(() => dom.window.close());
+    const vm = {loadProject: async (_input: unknown) => {}, toJSON: () => '{"targets":[]}', runtime: {}};
+    const tools = createProjectTools({
+        installEditorExtensionHost: () => ({enabled: true, dispose() {}}),
+        installProjectProperties: createProjectProperties({
+            beginProjectArchiveRead: () => undefined, projectSerializationOptions: () => undefined
+        }),
+        ...createProjectDialogService({snackbarStyles: {snackbar: 'test-snackbar'}}),
+        editorProjectArchives: {}, projectToolsEnabled: true, manualProjectURIEnabled: false,
+        readStartupFlags: () => ({saveWorkspace: false}), projectLoadState: () => undefined
+    });
+    const host = tools.installProjectToolsHost(vm, {document, locale: 'ja'});
+    t.after(() => host.dispose());
+    const MenuItem = () => null;
+    const MenuSection = () => null;
+    let closed = 0;
+    const items = () => ([] as any[]).concat(tools.renderFileMenu({
+        vm, locale: 'ja', MenuItem, MenuSection, onRequestClose() { closed++; }
+    })?.props.children ?? []);
+    assert.equal(items().some(item => item.key === 'extension-upgrade'), false, 'no authoring host, no item');
+
+    setExtensionAuthoringHost(vm, {apply: async () => {}} as any);
+    const upgrade = items().find(item => item.key === 'extension-upgrade');
+    assert.ok(upgrade);
+    assert.equal(upgrade.props.children.props.children, '機能拡張をアップグレードする…');
+    upgrade.props.onClick();
+    assert.equal(closed, 1);
+    assert.ok(document.querySelector('[data-testid="project-extension-upgrades"]'));
+});

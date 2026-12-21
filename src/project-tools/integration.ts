@@ -593,6 +593,11 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                     {offerSb3Formats: tools.offerSb3Formats, openExtensions: authoring ? () => tools.dialogs.showView(
                         locale.startsWith('ja') ? '機能拡張' : 'Extensions', locale, (document, close) =>
                             renderExtensionUpdateForm(document, locale, close, extensionUpdates(vm, tools, authoring))) : undefined});
+            } else if (type === 'extension-upgrade') {
+                const authoring = getExtensionAuthoringHost(vm);
+                if (authoring) tools.dialogs.showView(locale.startsWith('ja') ? '機能拡張をアップグレード' : 'Upgrade Extensions',
+                    locale, (document, close) =>
+                        renderExtensionUpgradeForm(document, locale, close, extensionUpdates(vm, tools, authoring)));
             } else if (type === 'payloads') {
                 openPayloadFormats(vm, tools, locale);
             } else if (type === 'bundle-assets') {
@@ -602,6 +607,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         };
         const entries = [
             ['properties', '作品のプロパティ…', 'Project Properties…', tools.propertiesEnabled || tools.projectURIEnabled],
+            ['extension-upgrade', '機能拡張をアップグレードする…', 'Upgrade Extensions…', Boolean(getExtensionAuthoringHost(vm))],
             ['payloads', '作品データの形式…', 'Project Data Formats…', tools.payloads?.canEdit],
             ['bundle-assets', 'バンドル素材を作品に追加…', 'Add Bundle Material to Project…', tools.payloads?.canConvert],
             ['diagnostics', '作品の診断…', 'Project Diagnostics…', true]
