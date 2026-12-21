@@ -174,8 +174,19 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
         }
     };
     let planned: {plan: ProjectExtensionPlan; requests: Record<string, ProjectExtensionRequest>} | undefined;
+    // An extension this page has loaded keeps its code and its registrations (block editors,
+    // previews) until the page goes away, so new code under the same ID cannot load here.
+    const opensInNewPage = (steps: readonly ProjectExtensionPlanStep[]) => {
+        const loaded = new Set(host.loadedExtensions?.() ?? []);
+        return steps.some(step => changesCode(step) && loaded.has(step.id));
+    };
 
     return {
+        /**
+         * Whether applying these steps opens the changed project in a new page, leaving this one
+         * as it is, rather than reloading it here.
+         */
+        opensInNewPage,
         /** Every extension the project uses, as its own records describe it. */
         async list(): Promise<readonly ProjectExtension[]> {
             assertSameProject();
@@ -244,11 +255,8 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
                 return {projectBytes: await writeSb3(host.zip, result.archive, result.project),
                     manifest: discoverManifest(result.project)};
             };
-            // An extension this page has loaded keeps its code and its registrations (block editors,
-            // previews) until the page goes away, so new code under the same ID cannot load here.
-            // The upgraded project opens in a new page instead, and this one keeps the original.
-            const loaded = new Set(host.loadedExtensions?.() ?? []);
-            if (plan.steps.some(step => changesCode(step) && loaded.has(step.id))) {
+            // The changed project opens in a new page instead, and this one keeps the original.
+            if (opensInNewPage(plan.steps)) {
                 if (!host.openInNewPage) {
                     throw new ExtensionUpdateError('New code for a loaded extension needs a new page.', 'NEW_PAGE_REQUIRED');
                 }
