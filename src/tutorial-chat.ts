@@ -59,8 +59,15 @@ type Conversation = {lines: Line[]; native: boolean; popout?: boolean; cue?: {pa
 // Docking and full screen can replace the viewport while the same story is playing.
 const conversations = new WeakMap<object, Conversation>();
 const portraits = new WeakMap<object, string>();
+// Kamishibai's setSkin swaps the drawn skin without changing currentCostume.
+// Prefer the costume whose skin is on screen, so expression changes are seen.
+function shownCostume(actor) {
+    const costumes = actor.getCostumes?.() ?? [];
+    const skin = actor.runtime?.renderer?._allDrawables?.[actor.drawableID]?.skin?.id;
+    return (skin !== undefined && costumes.find(costume => costume?.skinId === skin)) || costumes[actor.currentCostume];
+}
 function portrait(actor): string {
-    const asset = actor.getCostumes?.()[actor.currentCostume]?.asset;
+    const asset = shownCostume(actor)?.asset;
     if (asset?.dataFormat !== 'png' || !asset.encodeDataURI) return '';
     if (!portraits.has(asset)) portraits.set(asset, asset.encodeDataURI());
     return portraits.get(asset);

@@ -337,3 +337,25 @@ test('a changed expression appears once as a sticker under that speaker\'s line'
     assert.deepEqual(stamps(), [null, null]);
     chat.dispose();
 });
+
+test('a skin swapped by the story counts as the shown expression even when the costume number stays', async () => {
+    const {mount, runtime, stage, speak} = fixture();
+    const drawables = [{skin: {id: 10}}, {skin: {id: 20}}];
+    const renderer = {_allDrawables: drawables};
+    runtime.targets = ['Pura', 'Moko'].map((id, drawableID) => ({id, drawableID, runtime: {renderer}, getName: () => id,
+        currentCostume: 0,
+        getCostumes: () => [0, 1].map(n => ({skinId: drawableID * 10 + 10 + n,
+            asset: {dataFormat: 'png', encodeDataURI: () => `data:image/png;base64,${id}${n}`}}))}));
+    const chat = mount();
+    await speak('Moko', 'first', 1, 'うーん');
+    drawables[1].skin = {id: 21};
+    await speak('Moko', 'first', 2, 'できた！');
+    const rows = [...stage.querySelectorAll('article')];
+    assert.equal(rows[1].querySelector(':scope > img').getAttribute('src'), 'data:image/png;base64,Moko1');
+    assert.equal(rows[1].querySelector('img.plus-tutorial-stamp').getAttribute('src'), 'data:image/png;base64,Moko1');
+    // Without a readable renderer, the costume number is still used.
+    drawables[0].skin = undefined;
+    await speak('Pura', 'first', 3, 'よかったね');
+    assert.equal(stage.querySelectorAll('article')[2].querySelector(':scope > img').getAttribute('src'), 'data:image/png;base64,Pura0');
+    chat.dispose();
+});
