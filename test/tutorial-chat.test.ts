@@ -130,10 +130,63 @@ test('the title follows script position through jumps, rewinds and script edits'
     source.text += '    - Moko.say: {text: D}\n';
     await speak('Moko', 'second', 1, 'D');
     assert.equal(heading(), '章題(4/4)');
+    assert.equal(stage.querySelector('footer nav'), null);
     source.text = 'scenes: [';
     await speak('Moko', 'first', 1, 'A');
     assert.equal(heading(), '章題');
     chat.dispose();
+});
+
+test('last speech offers the next project and the catalog, including after a final tap', async () => {
+    const {runtime, stage, mount, speak, config, frame} = fixture();
+    Object.assign(config, {lessonNavigation: {course: 'intro', next: 'keyword-search'}});
+    Object.assign(runtime.extensionStorage.kubohiroyakamishibairuntime4, {
+        source: {text: 'scenes: {first: [{Moko.say: A}, {Pura.say: B}]}'}
+    });
+    const opened = [];
+    stage.ownerDocument.defaultView.open = (...args) => {opened.push(args); return null;};
+    const chat = mount();
+    const nav = stage.querySelector('footer nav');
+    await speak('Moko', 'first', 0, 'A');
+    assert.ok(nav.hidden);
+    await speak('Pura', 'first', 1, 'B');
+    assert.equal(nav.hidden, false);
+    const buttons = [...nav.querySelectorAll('button')];
+    assert.deepEqual(buttons.map(b => b.textContent), ['次の単元へ', '講座一覧へ']);
+    for (const b of buttons) b.click();
+    const next = new URL(opened[0][0]);
+    assert.equal(next.origin + next.pathname, 'https://kubohiroya.github.io/turbowarp-plus-editor/editor.html');
+    assert.equal(next.searchParams.get('project_url'), 'https://kubohiroya.github.io/turbowarp-plus-guides-intro/work/keyword-search-4.0.sb3');
+    assert.equal(next.searchParams.get('autoplay'), '1');
+    assert.equal(opened[1][0], 'https://kubohiroya.github.io/turbowarp-plus-guides-intro/talk-lessons/index.html');
+    assert.ok(opened.every(args => args[1] === '_blank' && args[2] === 'noopener,noreferrer'));
+    await speak('Moko', 'first', 0, 'A');
+    assert.ok(nav.hidden);
+    await speak('Pura', 'first', 1, 'B');
+    const get = runtime.getOpcodeFunction;
+    runtime.getOpcodeFunction = opcode => opcode.endsWith('__storyStatusReporter') ? () => 'finished' : get(opcode);
+    stage.querySelector('svg').replaceChildren();
+    runtime.emit('KAMISHIBAI_CHAT_PRESENTATION');
+    await frame();
+    assert.ok(chat.active() && !nav.hidden);
+    runtime.emit('PROJECT_STOP_ALL');
+    assert.ok(!chat.active());
+    chat.dispose();
+});
+
+test('last unit only links the catalog and malformed destinations never create buttons', async () => {
+    for (const next of [null, '../other', 'https://example.org', '']) {
+        const {runtime, stage, mount, speak, config} = fixture();
+        Object.assign(config, {lessonNavigation: {course: 'intro', next}});
+        Object.assign(runtime.extensionStorage.kubohiroyakamishibairuntime4, {
+            source: {text: 'scenes: {first: [{Moko.say: A}]}'}
+        });
+        const chat = mount();
+        await speak('Moko', 'first', 0, 'A');
+        const buttons = stage.querySelectorAll('footer nav:not([hidden]) button');
+        assert.deepEqual([...buttons].map(b => b.textContent), next === null ? ['講座一覧へ'] : []);
+        chat.dispose();
+    }
 });
 
 test('point is opt-in, matched to the current speech and withdrawn on navigation and stop', async () => {
