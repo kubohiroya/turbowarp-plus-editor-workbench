@@ -70,7 +70,7 @@ test('the open section keeps the SB3 file at the top level and groups other loca
 
 test('submenus show one group at a time and Escape returns focus to its button', async t => {
     const menu = await mountMenu(t, 'ja', undefined, undefined, {
-        exportProject: () => menu.calls.push('export'), properties() {}, payloads() {}, extensions() {}
+        exportProject: () => menu.calls.push('export'), properties() {}, payloads() {}, extensions() {}, upgradeExtensions() {}
     });
     const opening = menu.group('open-other');
     const publishing = menu.group('export-publish');
@@ -80,7 +80,8 @@ test('submenus show one group at a time and Escape returns focus to its button',
     assert.equal(settings.button.textContent, '作品の設定');
     assert.deepEqual(publishing.items, [['package', '書き出し…'], ['git', '']]);
     assert.deepEqual(settings.items, [
-        ['properties', '作品のプロパティ'], ['payloads', '組み込みデータ…'], ['extension', '機能拡張…']
+        ['properties', '作品のプロパティ'], ['payloads', '組み込みデータ…'], ['extension', '機能拡張…'],
+        ['extension-upgrade', '機能拡張をアップグレードする…']
     ]);
     for (const group of [opening, publishing, settings]) {
         assert.equal(group.button.getAttribute('aria-expanded'), 'false');

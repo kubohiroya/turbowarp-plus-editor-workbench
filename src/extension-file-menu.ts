@@ -59,7 +59,8 @@ const glyphs = {
     properties: 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',
     payloads: 'M9 5 4 12l5 7 M15 5l5 7-5 7 M14 4l-4 16',
     'bundle-assets': 'M4 5h16v14H4z M12 8v8 M8 12h8',
-    diagnostics: 'M3 12h4l2-5 4 10 2-5h6'
+    diagnostics: 'M3 12h4l2-5 4 10 2-5h6',
+    'extension-upgrade': 'M12 19V6 M6 11l6-6 6 6 M5 21h14'
 };
 
 const iconSize = 16;

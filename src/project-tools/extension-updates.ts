@@ -11,16 +11,27 @@
  * the original if anything fails. This module only connects the two and keeps the plan the person
  * saw the one that is applied.
  */
-import {applyProjectExtensionUpdate, listProjectExtensions, planProjectExtensionUpdate}
+import {applyProjectExtensionUpdate, listProjectExtensions, planProjectExtensionUpdate, planProjectExtensionUpgrades}
     from '@kubohiroya/sb3-toolchain/project-extensions';
 import type {ProjectArchive, ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanOptions,
-    ProjectExtensionPlanStep, ProjectExtensionRequest} from '@kubohiroya/sb3-toolchain/project-extensions';
-import {resolvePublishedExtension} from '@kubohiroya/sb3-toolchain/web-distribution';
+    ProjectExtensionPlanStep, ProjectExtensionRequest, ProjectExtensionUpgrade, ProjectExtensionUpgradePlan}
+    from '@kubohiroya/sb3-toolchain/project-extensions';
+import {listPublishedExtensionVersions, resolvePublishedExtension} from '@kubohiroya/sb3-toolchain/web-distribution';
 import {discoverManifest} from '@kubohiroya/turbowarp-extension-loader';
 
-export type {ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanStep, ProjectExtensionRequest};
+export type {ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanStep, ProjectExtensionRequest,
+    ProjectExtensionUpgrade, ProjectExtensionUpgradePlan};
 
 type Resolve = NonNullable<ProjectExtensionPlanOptions['resolve']>;
+type ListVersions = NonNullable<ProjectExtensionPlanOptions['listVersions']>;
+
+/** What the person chose on the upgrade screen. */
+export interface ExtensionUpgradeChoices {
+    /** IDs whose header-suggested source the person confirmed. */
+    confirmedSuggestions?: readonly string[];
+    /** Plan only these IDs; by default every extension the project uses. */
+    only?: readonly string[];
+}
 
 interface ZipEntry {
     dir: boolean;
@@ -53,6 +64,8 @@ export interface ExtensionUpdateHost {
     /** Identifies the open project; a different value means another project replaced it. */
     projectKey(): unknown;
     resolve?: Resolve;
+    /** Lists the stable versions a reference publishes, for `latest-compatible`. */
+    listVersions?: ListVersions;
     fetch?: typeof fetch;
 }
 
@@ -123,8 +136,21 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
         }
         return pending;
     };
+    // Listed versions are kept for the session too, so the release an upgrade picks stays the one shown.
+    const listed = new Map<string, ReturnType<ListVersions>>();
+    const listVersions: ListVersions = host.listVersions ?? ((reference, options) =>
+        listPublishedExtensionVersions(reference, {...options, ...(host.fetch ? {fetchImpl: host.fetch} : {})}));
+    const cachedListVersions: ListVersions = (reference, options) => {
+        let pending = listed.get(reference);
+        if (!pending) {
+            pending = listVersions(reference, options);
+            listed.set(reference, pending);
+            pending.catch(() => { if (listed.get(reference) === pending) listed.delete(reference); });
+        }
+        return pending;
+    };
     const planOptions = (signal?: AbortSignal): ProjectExtensionPlanOptions => ({
-        resolve: cachedResolve, ...(host.fetch ? {fetch: host.fetch} : {}), ...(signal ? {signal} : {})});
+        resolve: cachedResolve, listVersions: cachedListVersions, ...(host.fetch ? {fetch: host.fetch} : {}), ...(signal ? {signal} : {})});
     const assertSameProject = () => {
         if (host.projectKey() !== key) {
             throw new ExtensionUpdateError('Another project was opened; open this screen again.', 'PROJECT_REPLACED');
@@ -148,6 +174,24 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
             assertSameProject();
             planned = {plan, requests: structuredClone(requests)};
             return plan;
+        },
+        /**
+         * Plan the newest compatible release of each extension, stored as `remote-cacheable`.
+         * The plan is kept like `plan`'s, so `apply` takes it when nothing in it is blocked; a host
+         * plans again with `only` set to the extensions it will apply.
+         */
+        async planUpgrades(choices: ExtensionUpgradeChoices = {}, signal?: AbortSignal): Promise<ProjectExtensionUpgradePlan> {
+            assertSameProject();
+            planned = undefined;
+            const {archive, project} = await readSb3(host.zip, await host.snapshot());
+            const result = await planProjectExtensionUpgrades(archive, project, {...planOptions(signal),
+                format: 'remote-cacheable',
+                ...(choices.confirmedSuggestions ? {confirmedSuggestions: [...choices.confirmedSuggestions]} : {}),
+                ...(choices.only ? {only: [...choices.only]} : {})});
+            assertSameProject();
+            planned = {plan: result.plan,
+                requests: structuredClone(Object.fromEntries(result.upgrades.map(item => [item.id, item.request])))};
+            return result;
         },
         /**
          * Apply the plan last made. The project is planned again as it is now, with the versions

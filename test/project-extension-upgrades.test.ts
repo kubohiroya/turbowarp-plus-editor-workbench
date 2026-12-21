@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: MPL-2.0
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {test} from 'node:test';
+import JSZip from '@turbowarp/jszip';
+import {JSDOM} from 'jsdom';
+import {listProjectExtensions} from '@kubohiroya/sb3-toolchain/project-extensions';
+import {createExtensionUpdates} from '../dist/project-tools/extension-updates.js';
+import {renderExtensionUpgradeForm} from '../dist/project-tools/extension-upgrade-form.js';
+
+const id = 'sample';
+const other = 'other';
+const packageName = '@outside-editor/sample';
+const hex = (value: Uint8Array) => createHash('sha256').update(value).digest('hex');
+const encode = (value: string) => new TextEncoder().encode(value);
+/** Code whose header names its ID, version and package, as Kamishibai's build stamps it. */
+const bundleOf = (version: string) =>
+    `// Name: Sample\n// ID: sample\n// Version: ${version}\n// Package: ${packageName}\n// License: MIT\n\n// extension ${version}\n`;
+const dataUrl = (source: string) => `data:application/javascript;base64,${Buffer.from(source).toString('base64')}`;
+const versions = ['1.0.0', '1.1.0', '2.0.0'];
+
+function published(version: string) {
+    const bytes = encode(bundleOf(version));
+    const apiBytes = encode(JSON.stringify({id, formatVersion: 1,
+        blocks: [{opcode: 'go', blockType: 'COMMAND', arguments: []}], menus: []}));
+    return {
+        distribution: {formatVersion: 1, id, package: packageName, version, name: 'Sample', description: 'Sample',
+            license: 'MIT', execution: 'sandboxed', resources: {schemaVersion: 1, resources: []},
+            bundle: {file: 'sample.js', size: bytes.length, sha256: hex(bytes)},
+            api: {file: 'extension-manifest.json', size: apiBytes.length, sha256: hex(apiBytes)}},
+        source: {provider: 'npm', package: packageName, version, integrity: `sha512-${'A'.repeat(86)}==`},
+        bytes, apiBytes,
+        measurements: {downloadBytes: 0, expandedBytes: 0, cacheBytes: 0, temporaryDiskBytes: 0}
+    } as any;
+}
+
+/**
+ * An SB3 saved by TurboWarp with its extensions as file-loaded `data:` URLs: Sample, whose header
+ * names its source, and optionally Other, which names none.
+ */
+async function legacySb3({withOther = false} = {}) {
+    const zip = new JSZip();
+    const extensionURLs: Record<string, string> = {[id]: dataUrl(bundleOf('1.0.0'))};
+    if (withOther) extensionURLs[other] = dataUrl('// Name: Other\n// ID: other\n\n// other\n');
+    zip.file('project.json', JSON.stringify({targets: [{isStage: true, name: 'Stage',
+        blocks: {a: {opcode: 'sample_go', topLevel: true}}, variables: {}, costumes: []}],
+    meta: {semver: '3.0.0'}, extensions: Object.keys(extensionURLs), extensionURLs}));
+    return zip.generateAsync({type: 'uint8array'});
+}
+
+async function readBack(bytes: Uint8Array) {
+    const zip = await JSZip.loadAsync(bytes);
+    const archive: Record<string, Uint8Array> = {};
+    for (const [name, entry] of Object.entries(zip.files)) archive[name] = await entry.async('uint8array');
+    const project = JSON.parse(new TextDecoder().decode(archive['project.json']));
+    delete archive['project.json'];
+    return {archive, project};
+}
+
+function host(initial: Uint8Array) {
+    let current = initial;
+    const listed: string[] = [];
+    const resolved: string[] = [];
+    const loaded: Uint8Array[] = [];
+    const authoring = {
+        async apply(_request, _options, prepare, snapshot) {
+            const prepared = await prepare(await snapshot());
+            loaded.push(prepared.projectBytes);
+            current = prepared.projectBytes;
+        }
+    };
+    // The published address serves the published bytes, so a reference form can be verified.
+    const fetchImpl = (async (url: string) => {
+        const version = /@(\d+\.\d+\.\d+)\//u.exec(String(url))?.[1];
+        if (!version) return new Response('not found', {status: 404});
+        return new Response(bundleOf(version), {status: 200, headers: {'content-type': 'application/javascript'}});
+    }) as typeof fetch;
+    const planned: unknown[] = [];
+    const updates = () => {
+        const session = createExtensionUpdates({
+            authoring, zip: JSZip as any, snapshot: async () => current, projectKey: () => 1, fetch: fetchImpl,
+            listVersions: async reference => {
+                listed.push(reference);
+                return versions.map(version => ({version, reference: `${packageName}@${version}`}));
+            },
+            resolve: async reference => {
+                resolved.push(reference);
+                return published(reference.slice(reference.lastIndexOf('@') + 1));
+            }
+        });
+        const planUpgrades = session.planUpgrades;
+        session.planUpgrades = (choices, signal) => {
+            planned.push(structuredClone(choices));
+            return planUpgrades(choices, signal);
+        };
+        return session;
+    };
+    return {updates, listed, resolved, loaded, planned};
+}
+
+test('a header suggestion is used only once confirmed, then plans the newest compatible release', async () => {
+    const context = host(await legacySb3());
+    const updates = context.updates();
+    const [listed] = await updates.list();
+    assert.deepEqual(listed.suggestedReference, {reference: packageName, version: '1.0.0', package: packageName,
+        basis: 'code-header'});
+
+    const unconfirmed = await updates.planUpgrades();
+    const [row] = unconfirmed.upgrades;
+    assert.equal(row.needsConfirmation, true);
+    assert.ok(row.blockedBy.includes('INSTALLED_VERSION_UNKNOWN'));
+    assert.equal(unconfirmed.plan.blocked, true);
+    assert.deepEqual(context.listed, [], 'an unconfirmed suggestion is never looked up');
+
+    const confirmed = await updates.planUpgrades({confirmedSuggestions: [id]});
+    const [upgrade] = confirmed.upgrades;
+    assert.equal(upgrade.needsConfirmation, false);
+    assert.equal(upgrade.upgrade, true);
+    assert.deepEqual(upgrade.blockedBy, []);
+    assert.equal(upgrade.step.to.version, '1.1.0', '2.0.0 is outside ^1.0.0');
+    assert.equal(upgrade.step.to.format, 'remote-cacheable');
+    assert.ok(upgrade.step.diagnostics.some(item => item.code === 'NEWER_MAJOR_AVAILABLE'));
+
+    await updates.apply(confirmed.plan);
+    const {archive, project} = await readBack(context.loaded[0]);
+    const [after] = await listProjectExtensions(archive, project);
+    assert.equal(after.format, 'remote-cacheable');
+    assert.equal(after.version, '1.1.0');
+    assert.deepEqual(after.source, {kind: 'npm', package: packageName, version: '1.1.0'});
+});
+
+async function open(t, project: Uint8Array) {
+    const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
+    t.after(() => dom.window.close());
+    const {document} = dom.window;
+    const context = host(project);
+    let closed = 0;
+    const view = renderExtensionUpgradeForm(document as any, 'en', () => { closed++; }, context.updates());
+    t.after(() => view.dispose());
+    document.body.append(view.element);
+    const until = async (condition: () => boolean) => {
+        for (let attempt = 0; attempt < 400 && !condition(); attempt++) await new Promise(resolve => setTimeout(resolve, 5));
+        assert.ok(condition());
+    };
+    const upgrade = [...document.querySelectorAll('button')].find(item => item.textContent === 'Upgrade')!;
+    const row = (name: string) => document.querySelector<HTMLElement>(`[data-extension-id="${name}"]`);
+    const select = (name: string) => row(name)?.querySelector<HTMLInputElement>('[data-extension-select]');
+    await until(() => row(id) !== null);
+    return {dom, document, context, upgrade, row, select, until, get closed() { return closed; },
+        submit: () => (view.element as HTMLFormElement).requestSubmit()};
+}
+
+test('the screen shows the candidate source and gates the row on its confirmation', async t => {
+    const screen = await open(t, await legacySb3());
+    const {row, select, upgrade, until, dom} = screen;
+    const suggestion = row(id)!.querySelector('[data-extension-suggestion]')!;
+    assert.match(suggestion.textContent!, /sample/);
+    assert.match(suggestion.textContent!, /1\.0\.0/);
+    assert.match(suggestion.textContent!, new RegExp(packageName));
+    assert.equal(select(id)!.disabled, true);
+    assert.equal(select(id)!.checked, false);
+    assert.equal(upgrade.disabled, true);
+    assert.ok(row(id)!.querySelector('[data-extension-blocked]'));
+
+    const confirm = row(id)!.querySelector<HTMLInputElement>('[data-extension-confirm]')!;
+    confirm.checked = true;
+    confirm.dispatchEvent(new dom.window.Event('change'));
+    await until(() => select(id)?.disabled === false);
+    assert.equal(select(id)!.checked, true, 'an upgradable row starts selected');
+    assert.equal(upgrade.disabled, false);
+    assert.equal(row(id)!.querySelector('[data-extension-versions]')!.textContent, '1.0.0 → 1.1.0');
+    assert.ok(row(id)!.querySelector('[data-code="NEWER_MAJOR_AVAILABLE"]'), 'a newer major is shown, not chosen');
+    assert.equal(row(id)!.querySelector<HTMLInputElement>('[data-extension-confirm]')!.checked, true);
+    assert.deepEqual(screen.context.planned.at(-1), {confirmedSuggestions: [id]});
+
+    // Unticking the row leaves nothing to upgrade.
+    select(id)!.checked = false;
+    select(id)!.dispatchEvent(new dom.window.Event('change'));
+    assert.equal(upgrade.disabled, true);
+    assert.equal(screen.context.loaded.length, 0, 'showing and choosing never change the project');
+});
+
+test('upgrading plans again with only the selected, unblocked rows and applies that plan', async t => {
+    const screen = await open(t, await legacySb3({withOther: true}));
+    const {row, select, upgrade, until, dom, context} = screen;
+    // Other names no source, so it stays blocked and can never be selected.
+    assert.equal(select(other)!.disabled, true);
+    assert.ok(row(other)!.querySelector('[data-code="INSTALLED_VERSION_UNKNOWN"]'));
+    const confirm = row(id)!.querySelector<HTMLInputElement>('[data-extension-confirm]')!;
+    confirm.checked = true;
+    confirm.dispatchEvent(new dom.window.Event('change'));
+    await until(() => !upgrade.disabled);
+
+    screen.submit();
+    await until(() => screen.closed === 1);
+    assert.deepEqual(context.planned.at(-1), {confirmedSuggestions: [id], only: [id]});
+    assert.equal(context.loaded.length, 1);
+    const {archive, project} = await readBack(context.loaded[0]);
+    const after = await listProjectExtensions(archive, project);
+    const sample = after.find(item => item.id === id)!;
+    assert.equal(sample.format, 'remote-cacheable');
+    assert.equal(sample.version, '1.1.0');
+    const kept = after.find(item => item.id === other)!;
+    assert.equal(kept.format, 'embedded-data', 'an extension left out keeps its code');
+});
+
+test('Japanese strings follow the locale', async t => {
+    const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
+    t.after(() => dom.window.close());
+    const context = host(await legacySb3());
+    const view = renderExtensionUpgradeForm(dom.window.document as any, 'ja', () => {}, context.updates());
+    t.after(() => view.dispose());
+    assert.ok([...view.element.querySelectorAll('button')].some(item => item.textContent === 'アップグレード'));
+    assert.match(view.element.textContent!, /機能拡張ローダー/);
+});

@@ -192,6 +192,8 @@ The **Extensions** screen (from the File menu's extension entry, and from **Exte
 
 The rules are `@kubohiroya/sb3-toolchain`'s `./project-extensions`, the same functions its `extensions update-sb3` command runs (turbowarp-plus-editor#901). **Check Changes** resolves and verifies without changing the project. **Apply** plans again against the project as it is then, using the versions already resolved, and changes nothing unless the steps are the ones shown. The Loader's authoring controller then loads the result through the usual project load: new code asks for permission again, the project becomes unsaved, and the original is restored if loading fails. Opening another project in the meantime refuses the plan.
 
+**Upgrade Extensions…** (File menu, Project Settings) upgrades every extension the project embeds or depends on, in one pass, to the newest stable release within `^installed` (`planProjectExtensionUpgrades`), stored as `remote-cacheable` so the Extension Loader loads it from the published source. Each row shows the current and target version and can be left out; a newer major version is only reported. Code whose source is unknown but whose header names an ID, version and package or repository shows that candidate, and is upgraded only after the person ticks the confirmation. Rows that something blocks (for example an unknown installed version) cannot be selected. **Upgrade** plans again with only the selected rows and applies that plan the same way as **Apply** above; the Loader asks again for permission when the new code loads.
+
 ### Project search box
 
 The search box in the menu bar (`./project-search`) searches the whole project as you type and opens a results panel under it.

@@ -17,6 +17,7 @@ import {createProjectDiagnostics} from './diagnostics.js';
 import {projectInfoTitle} from './project-info-key.js';
 import {createExtensionUpdates} from './extension-updates.js';
 import {renderExtensionUpdateForm} from './extension-update-form.js';
+import {renderExtensionUpgradeForm} from './extension-upgrade-form.js';
 import {flushPendingSurfaceEdits} from '@kubohiroya/turbowarp-plus-editor-windows/surfaces';
 import {isValidSaveName, projectFileDialogTitle, renderExportView, renderExtensionsForm, renderSaveAsForm, saveProjectAs,
     suggestSaveName} from '../project-file-dialogs.js';
@@ -494,6 +495,10 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             diagnostics: hasProperties ? undefined : () => dialogs.showDiagnostics(locale),
             payloads: payloads?.canEdit ? openPayloads : undefined,
             extensions: add || authoring ? openExtensions : undefined,
+            // The newest compatible releases, loaded from their published source (#901).
+            upgradeExtensions: authoring ? () => dialogs.showView(label('機能拡張をアップグレード', 'Upgrade Extensions'), locale,
+                (document, close) => renderExtensionUpgradeForm(document, locale, close, extensionUpdates(vm, tools, authoring))) :
+                undefined,
             exportProject: (run: () => void) => dialogs.showView(label('書き出し', 'Export'), locale,
                 (document, close) => renderExportView(document, locale, close, run))
         };
