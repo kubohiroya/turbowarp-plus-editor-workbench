@@ -63,21 +63,24 @@ async function readBack(bytes: Uint8Array) {
     return {archive, project};
 }
 
-function host(initial: Uint8Array) {
+function host(initial: Uint8Array, pageLoaded?: string[]) {
     let current = initial;
+    const opened: File[] = [];
     let key = 1;
     const resolved: string[] = [];
     const loaded: {bytes: Uint8Array; manifest: unknown}[] = [];
     const authoring = fakeAuthoring((bytes, manifest) => { loaded.push({bytes, manifest}); current = bytes; });
     const updates = () => createExtensionUpdates({
         authoring, zip: JSZip as any, snapshot: async () => current, projectKey: () => key,
+        ...(pageLoaded ? {loadedExtensions: () => pageLoaded,
+            openInNewPage: (file: File) => { opened.push(file); return true; }} : {}),
         resolve: async reference => {
             resolved.push(reference);
             const version = reference.slice(reference.lastIndexOf('@') + 1);
             return published(version === 'latest' ? '1.1.0' : version);
         }
     });
-    return {updates, authoring, resolved, loaded,
+    return {updates, authoring, resolved, loaded, opened,
         set project(value: Uint8Array) { current = value; }, replace() { key++; }};
 }
 
@@ -192,6 +195,41 @@ test('the screen applies only the plan its last check showed', async t => {
     await until(() => closed === 1);
     assert.equal(context.loaded.length, 1);
     view.dispose();
+});
+
+test('the screen says new code for a loaded extension opens in a new tab, not a reload here', async t => {
+    for (const pageLoaded of [undefined, [id]]) {
+        const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
+        t.after(() => dom.window.close());
+        const {document} = dom.window;
+        const context = host(await legacySb3(), pageLoaded);
+        const view = renderExtensionUpdateForm(document as any, 'en', () => {}, context.updates());
+        t.after(() => view.dispose());
+        document.body.append(view.element);
+        const until = async (condition: () => boolean) => {
+            for (let attempt = 0; attempt < 200 && !condition(); attempt++) await new Promise(resolve => setTimeout(resolve, 5));
+            assert.ok(condition());
+        };
+        const button = (text: string) => [...document.querySelectorAll('button')].find(item => item.textContent === text)!;
+        await until(() => document.querySelector(`[data-extension-id="${id}"]`) !== null);
+        const version = document.getElementById(`extension-version-${id}`) as HTMLSelectElement;
+        const reference = document.getElementById(`extension-reference-${id}`) as HTMLInputElement;
+        version.value = 'latest';
+        version.dispatchEvent(new dom.window.Event('change'));
+        reference.value = packageName;
+        reference.dispatchEvent(new dom.window.Event('input'));
+        button('Check Changes').click();
+        const apply = button('Apply');
+        await until(() => !apply.disabled);
+        const status = document.querySelector('[role="status"]')!.textContent!;
+        if (pageLoaded) {
+            assert.match(status, /opens the changed project in a new tab/);
+            assert.doesNotMatch(status, /reloads the project/);
+        } else {
+            assert.match(status, /Applying reloads the project/);
+            assert.doesNotMatch(status, /new tab/);
+        }
+    }
 });
 
 test('the screen shows execution conditions for an update with unchanged code', async t => {

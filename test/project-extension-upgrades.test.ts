@@ -194,7 +194,7 @@ test('the screen shows the candidate source and gates the row on its confirmatio
 
 test('upgrading plans again with only the selected, unblocked rows and applies that plan', async t => {
     const screen = await open(t, await legacySb3({withOther: true}));
-    const {row, select, upgrade, until, dom, context} = screen;
+    const {row, select, upgrade, until, dom, context, document} = screen;
     // Other names no source, so it stays blocked and can never be selected.
     assert.equal(select(other)!.disabled, true);
     assert.ok(row(other)!.querySelector('[data-code="INSTALLED_VERSION_UNKNOWN"]'));
@@ -202,6 +202,7 @@ test('upgrading plans again with only the selected, unblocked rows and applies t
     confirm.checked = true;
     confirm.dispatchEvent(new dom.window.Event('change'));
     await until(() => !upgrade.disabled);
+    assert.match(document.querySelector('[role="status"]')!.textContent!, /Upgrading reloads the project/);
 
     screen.submit();
     await until(() => screen.closed === 1);
@@ -324,6 +325,9 @@ test('the screen closes and says the upgraded project opens in a new tab', async
     await until(() => row(id)?.querySelector('[data-extension-execution-confirm]') !== null);
     tick('[data-extension-execution-confirm]');
     await until(() => select(id)?.disabled === false && !upgrade.disabled);
+    const status = document.querySelector('[role="status"]')!.textContent!;
+    assert.match(status, /opens the upgraded project in a new tab/);
+    assert.doesNotMatch(status, /reloads the project/);
     screen.submit();
     await until(() => screen.closed === 1);
     assert.equal(context.loaded.length, 0);

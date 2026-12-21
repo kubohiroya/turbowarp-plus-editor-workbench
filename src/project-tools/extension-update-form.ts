@@ -280,10 +280,13 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             const reload = result.steps.some(step => step.change !== 'none');
             status.textContent = result.blocked ?
                 label('適用できない変更があります。内容を確かめてください。', 'Some changes cannot be applied. Review them.') :
-                [reload ? label('適用すると作品を読み込み直します。元に戻す操作の履歴は消えます。',
-                    'Applying reloads the project; its undo history is cleared.') : '',
-                label('適用後の作品は未保存です。保存は通常の保存操作で行います。',
-                    'The project is unsaved after applying. Save it as usual.')].filter(Boolean).join(' ');
+                updates.opensInNewPage(result.steps) ?
+                    label('適用すると、変更した作品を新しいタブで開きます。このタブの作品は元のままです。新しいタブの作品は未保存です。',
+                        'Applying opens the changed project in a new tab; the project in this tab stays as it is. The new tab\'s project is unsaved.') :
+                    [reload ? label('適用すると作品を読み込み直します。元に戻す操作の履歴は消えます。',
+                        'Applying reloads the project; its undo history is cleared.') : '',
+                    label('適用後の作品は未保存です。保存は通常の保存操作で行います。',
+                        'The project is unsaved after applying. Save it as usual.')].filter(Boolean).join(' ');
         } catch (error) {
             if (!controller.signal.aborted) status.textContent = error.message;
         } finally {

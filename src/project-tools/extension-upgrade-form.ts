@@ -188,8 +188,11 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
         list.replaceChildren(...result.upgrades.map(renderRow));
         status.textContent = !result.upgrades.length ? label('使用中の機能拡張はありません。', 'No extensions in use.') :
             !result.upgrades.some(isUpgradable) ? label('アップグレードできる機能拡張はありません。', 'No extension can be upgraded.') :
-                label('アップグレードすると作品を読み込み直します。元に戻す操作の履歴は消え、作品は未保存になります。',
-                    'Upgrading reloads the project; its undo history is cleared and it is left unsaved.');
+                updates.opensInNewPage(result.upgrades.filter(isUpgradable).map(item => item.step)) ?
+                    label('アップグレードすると、更新した作品を新しいタブで開きます。このタブの作品は元のままです。新しいタブの作品は未保存です。',
+                        'Upgrading opens the upgraded project in a new tab; the project in this tab stays as it is. The new tab\'s project is unsaved.') :
+                    label('アップグレードすると作品を読み込み直します。元に戻す操作の履歴は消え、作品は未保存になります。',
+                        'Upgrading reloads the project; its undo history is cleared and it is left unsaved.');
     };
 
     /** What the person confirmed so far; only these IDs are ever passed on. */
