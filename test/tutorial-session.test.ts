@@ -24,7 +24,7 @@ test('the exercise and lesson use separate launch options and a fixed player', (
     assert.equal(tutorialSource(source, player), undefined);
 });
 
-function fixture() {
+function fixture(locale = 'ja') {
     const {window} = new JSDOM('<div id="app"></div>', {url: pair.href});
     const doc = window.document;
     const listeners = new Set<() => void>();
@@ -33,7 +33,7 @@ function fixture() {
     const dispose = installTutorialSession(doc, player.href, {
         loadState: () => state,
         subscribe(listener) {listeners.add(listener); return () => {listeners.delete(listener);};}
-    }, {stopAll() {stops++;}, runtime: {}}, 'ja');
+    }, {stopAll() {stops++;}, runtime: {}}, locale);
     const update = (phase: string, sequence = 1) => {
         state = {phase, sequence};
         for (const f of listeners) f();
@@ -57,6 +57,24 @@ test('ending a lesson stops once and leaves the exercise editor in place', () =>
     dispose!();
     assert.equal(stops(), 1);
     window.close();
+});
+
+test('the panel names the lesson and the exercise instead of numbering them', () => {
+    // The exercise itself carries no number, so ② would point at nothing on screen.
+    for (const [locale, name, hint] of [
+        ['ja', '講座の会話', /^左の画面は練習作品です。.*練習作品だけに効きます。$/],
+        ['en', 'Lesson', /^Your practice project is on the left\..*only that project\.$/]
+    ] as const) {
+        const {doc, frame, dispose, window} = fixture(locale);
+        const panel = doc.querySelector('.plus-tutorial-panel')!;
+        assert.equal(panel.getAttribute('aria-label'), name);
+        assert.equal(frame.title, name);
+        assert.equal(panel.querySelector('header')!.firstChild!.textContent, name);
+        assert.match(panel.querySelector('p')!.textContent!, hint);
+        assert.doesNotMatch(panel.textContent!, /[①②]/);
+        dispose!();
+        window.close();
+    }
 });
 
 test('a new project cannot be stopped by the previous lesson', () => {

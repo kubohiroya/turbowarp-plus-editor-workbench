@@ -159,7 +159,7 @@ export function installTutorialSession(doc: Document, playerPath: string, projec
     const panel = doc.createElement('aside');
     panel.className = 'plus-tutorial-panel';
     const heading = doc.createElement('header');
-    const title = ja ? '① 講座の会話' : '① Lesson';
+    const title = ja ? '講座の会話' : 'Lesson';
     panel.setAttribute('aria-label', title);
     const close = doc.createElement('button');
     close.type = 'button';
@@ -172,8 +172,8 @@ export function installTutorialSession(doc: Document, playerPath: string, projec
     let candidate: HTMLIFrameElement | undefined;
     let candidateTimer: number | undefined;
     const hint = doc.createElement('p');
-    hint.textContent = ja ? '②は編集中の作品です。緑の旗と赤い停止ボタンは②だけに効きます。' :
-        '② is your project. The green flag and stop button control only your project.';
+    hint.textContent = ja ? '左の画面は練習作品です。緑の旗と赤い停止ボタンは、練習作品だけに効きます。' :
+        'Your practice project is on the left. The green flag and stop button control only that project.';
     heading.append(title, close);
     panel.append(heading, frame, hint);
     let sequence: number;
