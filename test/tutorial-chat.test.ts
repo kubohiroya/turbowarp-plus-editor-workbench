@@ -281,3 +281,33 @@ test('help follows units, not individual lines, and releases pending work on sto
     assert.equal(requests[2].signal.aborted, true);
     assert.equal(runtime.listenerCount('TW_PLUS_TUTORIAL_HELP_READY'), 0);
 });
+
+test('combined units name the current unit in the header and divide the timeline', async () => {
+    const {mount, stage, speak, content} = fixture();
+    Object.assign(content, {title: '講座', chapter_01__title: '第1単元', chapter_01__motivation_title: '動機',
+        chapter_02__title: '第2単元', chapter_02__motivation_title: '動機'});
+    const chat = mount();
+    const heading = () => stage.querySelector('header strong span').textContent;
+    const timeline = () => [...stage.querySelectorAll('[role=log] > :is(hr, h2, h3)')]
+        .map(node => node.tagName === 'HR' ? '---' : node.tagName + ':' + node.textContent);
+    await speak('Moko', 'chapter_01__motivation', 0, 'A');
+    await speak('Pura', 'chapter_01__motivation', 1, 'B');
+    assert.equal(heading(), '第1単元');
+    assert.deepEqual(timeline(), ['H2:第1単元', 'H3:動機']);
+    await speak('Moko', 'chapter_02__motivation', 0, 'C');
+    assert.equal(heading(), '第2単元');
+    assert.deepEqual(timeline(), ['H2:第1単元', 'H3:動機', '---', 'H2:第2単元', 'H3:動機']);
+    await speak('Pura', 'chapter_01__motivation', 1, 'B');
+    assert.equal(heading(), '第1単元');
+    assert.deepEqual(timeline(), ['H2:第1単元', 'H3:動機']);
+    chat.dispose();
+});
+
+test('scripts without unit titles keep the story title and add no divider', async () => {
+    const {mount, stage, speak} = fixture();
+    const chat = mount();
+    await speak('Moko', 'other__first', 0, 'A');
+    assert.equal(stage.querySelector('header strong span').textContent, '章題');
+    assert.equal(stage.querySelector('[role=log] :is(hr, h2)'), null);
+    chat.dispose();
+});

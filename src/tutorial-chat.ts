@@ -4,7 +4,8 @@ import {isMap, isScalar, isSeq, parseDocument} from 'yaml';
 import {appendChatRuns, createTutorialFigures, type ChatFigure, type ChatRun, type FigureSource} from './tutorial-figure.ts';
 
 type Speaker = {target: string; name: string; side: 'left' | 'right'};
-type Line = {path: string; scene: string; section: string; speaker: Speaker; text: string; portrait: string; runs?: readonly ChatRun[]; figure?: ChatFigure};
+type Line = {path: string; scene: string; section: string; speaker: Speaker; text: string; portrait: string; runs?: readonly ChatRun[]; figure?: ChatFigure;
+    unit?: string; unitTitle?: string};
 
 // The runtime reports action paths, including setup and waits. Index only dialogue,
 // in source order, without expanding aliases or retaining unrevealed speech.
@@ -186,6 +187,11 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         if (active() && event.target instanceof view.HTMLImageElement && event.target.closest('.plus-tutorial-figure')) scroll();
     }, true);
     const draw = (line: Line, previous?: Line) => {
+        // Mark where the story enters another unit, as the stage heading does.
+        if (line.unit && line.unitTitle && (line.unit !== previous?.unit || line.unitTitle !== previous?.unitTitle)) {
+            if (previous) add(log, 'hr');
+            add(log, 'h2', line.unitTitle);
+        }
         if (line.scene !== previous?.scene && line.section) add(log, 'h3', line.section);
         const row = add(log, 'article');
         row.dataset.side = line.speaker.side;
@@ -249,10 +255,16 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         return storage?.kubohiroyakamishibai4?.components?.kubohiroyakamishibairuntime4 ??
             storage?.kubohiroyakamishibairuntime4;
     };
-    const updateHelp = (scene: string) => {
+    const unitOf = (scene: string) => {
         const entry = storyComponent()?.sourceDocuments?.entryPath;
-        const unit = scene.includes('__') ? scene.split('__')[0] :
+        return scene.includes('__') ? scene.split('__')[0] :
             typeof entry === 'string' ? entry.match(/^([a-z0-9_-]+)\.k4\.yml$/)?.[1] : undefined;
+    };
+    // Combined lessons keep each unit's title as `<unit>__title`; a single unit uses `title`.
+    const unitTitleOf = (scene: string, unit: string | undefined) => scene.includes('__') ?
+        (unit ? report('storyVariableReporter', unit + '__title') : '') : report('storyVariableReporter', 'title');
+    const updateHelp = (scene: string) => {
+        const unit = unitOf(scene);
         if (unit === helpUnit) return;
         resetHelp();
         if (!unit) return;
@@ -311,7 +323,9 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             JSON.stringify(last.runs) === JSON.stringify(runs) && JSON.stringify(last.figure) === JSON.stringify(speech?.figure)) return;
         const scene = report('currentSceneIdReporter');
         const section = report('storyVariableReporter', scene + '_title');
-        const line: Line = {path, scene, section, text, speaker, portrait: portrait(actor), runs, figure: speech?.figure};
+        const unit = unitOf(scene);
+        const unitTitle = unitTitleOf(scene, unit);
+        const line: Line = {path, scene, section, text, speaker, portrait: portrait(actor), runs, figure: speech?.figure, unit, unitTitle};
         const index = config.history === false ? 0 : lines.findIndex(old => old.path === path);
         if (index < 0) {
             lines.push(line);
@@ -320,7 +334,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             lines.splice(index, lines.length - index, line);
             redraw();
         }
-        title.textContent = report('storyVariableReporter', 'title') || log.getAttribute('aria-label');
+        title.textContent = unitTitle || report('storyVariableReporter', 'title') || log.getAttribute('aria-label');
         const component = storyComponent();
         const script = component?.artifact?.controlProfile === 'tutorial' ? component.source?.text : undefined;
         if (script !== indexedSource) {
