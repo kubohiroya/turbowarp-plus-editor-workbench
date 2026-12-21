@@ -5,7 +5,7 @@ import {appendChatRuns, createTutorialFigures, type ChatFigure, type ChatRun, ty
 
 type Speaker = {target: string; name: string; side: 'left' | 'right'};
 type Line = {path: string; scene: string; section: string; speaker: Speaker; text: string; portrait: string; runs?: readonly ChatRun[]; figure?: ChatFigure;
-    unit?: string; unitTitle?: string};
+    unit?: string; unitTitle?: string; stamp?: boolean};
 
 // The runtime reports action paths, including setup and waits. Index only dialogue,
 // in source order, without expanding aliases or retaining unrevealed speech.
@@ -201,6 +201,13 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         const p = add(content, 'p');
         if (line.runs) appendChatRuns(p, line.runs); else p.textContent = line.text;
         if (line.figure && source) figures.append(content, line.figure, source);
+        // A changed expression is shown once, as a sticker below the speech.
+        if (line.stamp && line.portrait) {
+            const stamp = add(content, 'img');
+            stamp.className = 'plus-tutorial-stamp';
+            stamp.alt = ja ? line.speaker.name + 'の表情' : line.speaker.name + "'s expression";
+            stamp.src = line.portrait;
+        }
     };
     const redraw = () => {
         log.replaceChildren(intro);
@@ -325,8 +332,11 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         const section = report('storyVariableReporter', scene + '_title');
         const unit = unitOf(scene);
         const unitTitle = unitTitleOf(scene, unit);
-        const line: Line = {path, scene, section, text, speaker, portrait: portrait(actor), runs, figure: speech?.figure, unit, unitTitle};
         const index = config.history === false ? 0 : lines.findIndex(old => old.path === path);
+        const face = portrait(actor);
+        const before = (index < 0 ? lines : lines.slice(0, index)).findLast(old => old.speaker.target === speaker.target);
+        const line: Line = {path, scene, section, text, speaker, portrait: face, runs, figure: speech?.figure, unit, unitTitle,
+            stamp: !!face && !!before?.portrait && before.portrait !== face};
         if (index < 0) {
             lines.push(line);
             draw(line, last);
