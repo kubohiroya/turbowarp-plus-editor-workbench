@@ -210,6 +210,32 @@ test('last unit only links the catalog and malformed destinations never create b
     }
 });
 
+test('an opted-in course starts automatically and keeps the learner choice across projects', async () => {
+    const {config, stage, runtime, mount, speak} = fixture();
+    Object.assign(config, {guideAutoPopout: true, guidePractices: {demo: {name: 'practice', prefix: ''}}});
+    const seen = [];
+    runtime.on('TW_PLUS_TUTORIAL_POINT', event => seen.push(event));
+    const store = new Map();
+    Object.defineProperty(stage.ownerDocument.defaultView, 'sessionStorage', {value: {
+        getItem: key => store.get(key), setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key)
+    }});
+    const toggle = () => stage.querySelector('label input') as HTMLInputElement;
+    for (const enabled of [true, false, true]) {
+        const project = {};
+        runtime.getTargetForStage = () => project;
+        const chat = mount();
+        const count = seen.length;
+        runtime.emit('KAMISHIBAI_GUIDE_POINT', {path: '/scenes/demo__first/actions/2', point: 'editor.stage'});
+        await speak('Pura', 'demo__first', '2', 'Here');
+        assert.equal(toggle().checked, enabled);
+        assert.equal(seen.length, count + Number(enabled));
+        toggle().click();
+        assert.equal(seen.at(-1).signal.aborted, enabled);
+        assert.ok(seen.at(-1).origin());
+        chat.dispose();
+    }
+});
+
 test('point is opt-in, matched to the current speech and withdrawn on navigation and stop', async () => {
     const {config, stage, runtime, mount, speak} = fixture();
     Object.assign(config, {guidePractices: {demo: {name: 'practice', prefix: 'demo:'}}});
