@@ -38,6 +38,21 @@ function isSpeaker(value: unknown): value is Speaker {
         (s.side === 'left' || s.side === 'right');
 }
 
+// Only accept identifiers. Project data must not supply a destination URL.
+function lessonDestinations(navigation: {course?: unknown; next?: unknown}, ja: boolean) {
+    const course = navigation?.course;
+    if (typeof course !== 'string' || !/^[a-z0-9-]+$/.test(course)) return;
+    const root = new URL(`https://kubohiroya.github.io/turbowarp-plus-guides-${course}/`);
+    const catalog = new URL('talk-lessons/index.html', root);
+    const id = navigation.next;
+    if (id === null) return {catalog};
+    if (typeof id !== 'string' || !/^[a-z0-9_-]+$/.test(id)) return;
+    const next = new URL('/turbowarp-plus-editor/editor.html', root);
+    next.search = new URLSearchParams({lang: ja ? 'ja' : 'en', autoplay: '1', screen: 'editor',
+        project_url: new URL(`work/${id}-4.0.sb3`, root).href}).toString();
+    return {catalog, next};
+}
+
 type Conversation = {lines: Line[]; native: boolean; popout?: boolean; cue?: {path: string; point: unknown}};
 // Docking and full screen can replace the viewport while the same story is playing.
 const conversations = new WeakMap<object, Conversation>();
@@ -120,6 +135,24 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     const footer = add(root, 'footer');
     const hint = add(footer, 'span');
     const key = add(footer, 'kbd', 'Space');
+    const destinations = lessonDestinations(config.lessonNavigation, ja);
+    const navigation = destinations && add(footer, 'nav');
+    if (navigation) {
+        navigation.hidden = true;
+        navigation.setAttribute('aria-label', ja ? '単元の移動' : 'Lesson navigation');
+        navigation.dataset.kamishibaiKeymapIgnore = '';
+        const action = (label: string, url: URL) => {
+            const button = add(navigation, 'button', label);
+            button.type = 'button';
+            button.title = ja ? '新しいタブで開く' : 'Open in a new tab';
+            button.onclick = event => {
+                event.stopPropagation();
+                view.open(url.href, '_blank', 'noopener,noreferrer');
+            };
+        };
+        if (destinations.next) action(ja ? '次の単元へ' : 'Next lesson', destinations.next);
+        action(ja ? '講座一覧へ' : 'Course index', destinations.catalog);
+    }
     stage.append(root);
     const active = () => !root.hidden && !state.native;
     const mode = () => {
@@ -251,7 +284,14 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         const speech = snapshot?.path === path && snapshot.actor === current?.actor.id ? snapshot : undefined;
         const runs: readonly ChatRun[] | undefined = speech?.runs;
         const text = runs ? runs.map(run => run.type === 'ruby' ? run.base : run.text).join('') : surface?.querySelector('text')?.textContent;
-        if (!current || !text || !path) return hide();
+        if (!current || !text || !path) {
+            // Keep the last speech and actions available after a final stage tap.
+            if (navigation && !navigation.hidden && report('storyStatusReporter') === 'finished') {
+                clearPoint();
+                return;
+            }
+            return hide();
+        }
         const {actor, speaker} = current;
         const paused = report('storyStatusReporter') === 'paused';
         if (!hint.textContent || key.hidden !== paused) {
@@ -281,6 +321,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         }
         const number = positions?.get(path);
         progress.textContent = number ? `(${number}/${positions.size})` : '';
+        if (navigation) navigation.hidden = !number || number !== positions.size;
         updateHelp(scene);
         if (root.hidden) {
             root.hidden = false;

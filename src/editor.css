@@ -1621,6 +1621,25 @@ details.layout-menu button {
     font: 12px/1.5 system-ui, sans-serif;
 }
 :global(.plus-tutorial-chat) footer::after { content: "›"; font-size: 22px; line-height: 1; }
+:global(.plus-tutorial-chat) footer:has(nav:not([hidden])) > :not(nav),
+:global(.plus-tutorial-chat) footer:has(nav:not([hidden]))::after { display: none; }
+:global(.plus-tutorial-chat) footer nav:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+}
+:global(.plus-tutorial-chat) footer nav button {
+    min-height: 38px;
+    padding: 6px 17px;
+    border-radius: 20px;
+    border: 1px solid #285990;
+    background: #285990;
+    font-size: 14px;
+}
+:global(.plus-tutorial-chat) footer nav button + button { background: white; color: #214b7d; }
+:global(.plus-tutorial-chat) footer nav button:hover { background: #163f72; color: white; }
+:global(.plus-tutorial-chat) footer nav button:focus-visible { outline: 3px solid #5286c2; outline-offset: 2px; }
 
 /* The GUI adds logical stage dimensions to its page minimum. A responsive stage
    inside a dock tab must measure the page without feeding its size back to it. */
