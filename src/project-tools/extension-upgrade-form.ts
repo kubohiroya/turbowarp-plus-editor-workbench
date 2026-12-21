@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: MPL-2.0
+/**
+ * Upgrade Extensions: move every extension the open project embeds or depends on to the newest
+ * published release its installed version is compatible with (`^installed`), stored as
+ * `remote-cacheable` so the Extension Loader loads it from the published source.
+ *
+ * Which release is compatible, and what blocks a step, belong to `@kubohiroya/sb3-toolchain`'s
+ * `planProjectExtensionUpgrades`. This screen shows that plan, lets the person leave rows out and
+ * confirm where code of unknown source says it comes from, plans again with only the rows left
+ * selected (a plan with any blocked step cannot be applied), and applies it through the same path
+ * as the extensions screen.
+ */
+import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
+import {applyExtensionPlan} from './extension-update-form.js';
+import type {ProjectExtension, ProjectExtensionUpgrade, ProjectExtensionUpgradePlan, createExtensionUpdates}
+    from './extension-updates.js';
+
+type Updates = ReturnType<typeof createExtensionUpdates>;
+
+/** Whether the person can select a row: it changes something and nothing blocks it. */
+export const isUpgradable = (item: ProjectExtensionUpgrade) =>
+    item.blockedBy.length === 0 && item.step.change !== 'none';
+
+/** What a row promises: the code and where it is loaded from. A re-plan must promise the same. */
+const promise = (item: ProjectExtensionUpgrade) =>
+    JSON.stringify([item.id, item.step.change, item.step.to.sha256, item.step.to.version ?? null, item.step.to.url ?? null]);
+
+export function renderExtensionUpgradeForm(document: Document, locale: string, close: () => void, updates: Updates) {
+    const ja = locale.startsWith('ja');
+    const label = (jp: string, en: string) => ja ? jp : en;
+    const make = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, text?: string, attributes: Record<string, string> = {}) => {
+        const node = document.createElement(tag);
+        if (text !== undefined) node.textContent = text;
+        for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+        return node;
+    };
+    const severities = {error: label('エラー', 'Error'), warning: label('警告', 'Warning'), info: label('情報', 'Info')};
+    const sourceText = (source: ProjectExtension['source']) =>
+        source.kind === 'npm' ? `npm ${source.package}@${source.version}` :
+            source.kind === 'github' ? `GitHub ${source.repository} ${source.tag}` :
+                source.kind === 'build' ? label('ビルド', 'Build') : label('取得元不明', 'Unknown source');
+    const unknownVersion = label('版不明', 'unknown version');
+
+    const controller = new AbortController();
+    const form = make('form', undefined, {'data-testid': 'project-extension-upgrades'});
+    form.append(make('p', label(
+        '作品が埋め込んでいる、または依存している機能拡張を、それぞれ互換性のある最新の公開版へまとめて更新します。更新後は公開元から機能拡張ローダーが読み込む形式（HTTPS から取得・キャッシュ可）で保存します。',
+        'Upgrade every extension this project embeds or depends on to its newest compatible published release, in one pass. Each is then stored as a reference the Extension Loader fetches from its published source (HTTPS, caching allowed).')));
+    const notes = make('ul');
+    for (const text of [
+        label('互換性は版番号（^ の範囲）で判断します。新しいメジャー版があっても自動では移りません。',
+            'Compatibility follows the version number (the ^ range). A newer major version is reported but never chosen.'),
+        label('新しいコードは、作品を読み込み直すときに機能拡張ローダーが改めて実行の許可を確認します。',
+            'The Extension Loader asks again for permission to run the new code when the project reloads.')
+    ]) notes.append(make('li', text));
+    form.append(notes);
+    const list = make('ul', undefined, {'data-extension-list': ''});
+    const status = make('p', label('互換性のある公開版を確認中…', 'Looking for compatible releases…'), {role: 'status'});
+    const cancel = make('button', label('キャンセル', 'Cancel'), {type: 'button'});
+    cancel.onclick = close;
+    const upgrade = make('button', label('アップグレード', 'Upgrade'), {type: 'submit'});
+    upgrade.disabled = true;
+    form.append(list, status, dialogActions(document, dialogAction(cancel, 'cancel'), dialogAction(upgrade, 'confirm')));
+
+    /** IDs whose suggested source the person confirmed. */
+    const confirmed = new Set<string>();
+    /** IDs the person unticked; kept when the list is planned again. */
+    const deselected = new Set<string>();
+    let shown: ProjectExtensionUpgradePlan | undefined;
+    let busy = false;
+    const selectedIds = () => shown ? shown.upgrades.filter(item => isUpgradable(item) && !deselected.has(item.id))
+        .map(item => item.id) : [];
+    const setBusy = (value: boolean) => {
+        busy = value;
+        for (const input of list.querySelectorAll('input')) input.disabled = value || input.hasAttribute('data-unavailable');
+        upgrade.disabled = value || !selectedIds().length;
+    };
+
+    const renderRow = (item: ProjectExtensionUpgrade) => {
+        const {current, step} = item;
+        const row = make('li', undefined, {'data-extension-id': item.id});
+        const select = make('input', undefined, {type: 'checkbox', 'data-extension-select': ''});
+        select.id = `extension-upgrade-${item.id}`;
+        const upgradable = isUpgradable(item);
+        select.checked = upgradable && !deselected.has(item.id);
+        if (!upgradable) select.setAttribute('data-unavailable', '');
+        select.disabled = !upgradable;
+        select.onchange = () => {
+            if (select.checked) deselected.delete(item.id); else deselected.add(item.id);
+            upgrade.disabled = busy || !selectedIds().length;
+        };
+        const title = make('label', undefined, {for: select.id});
+        title.append(select, ` ${item.id}`);
+        row.append(make('h3'));
+        row.firstElementChild!.append(title);
+        // A confirmed header suggestion is what the installed version is taken from.
+        const from = step.from.version ?? current.version ??
+            (item.needsConfirmation ? undefined : current.suggestedReference?.version) ?? unknownVersion;
+        const to = step.to.version ?? unknownVersion;
+        const summary = step.change === 'none' ? `${from} · ${label('変更なし', 'No change')}` :
+            step.change === 'version' || step.change === 'version-and-format' ? `${from} → ${to}` :
+                `${from} → ${to} · ${label('保存形式のみ変更', 'Stored form only')}`;
+        row.append(make('p', summary, {'data-extension-versions': ''}));
+        row.append(make('p', `${sourceText(current.source)} → ${sourceText(step.to.source)}`));
+
+        const suggestion = current.suggestedReference;
+        if (suggestion) {
+            // Code of unknown source names where it says it comes from. It is used only once the person confirms it.
+            const box = make('fieldset', undefined, {'data-extension-suggestion': ''});
+            box.append(make('legend', label('コード冒頭に書かれた取得元の候補', 'Source named in the code header')));
+            const facts = make('dl');
+            for (const [name, value] of [
+                ['ID', item.id],
+                [label('版', 'Version'), suggestion.version ?? unknownVersion],
+                ...(suggestion.package ? [[label('npm パッケージ', 'npm package'), suggestion.package]] : []),
+                ...(suggestion.repository ? [[label('リポジトリ', 'Repository'), suggestion.repository]] : [])
+            ]) facts.append(make('dt', name), make('dd', value));
+            box.append(facts);
+            const confirm = make('input', undefined, {type: 'checkbox', 'data-extension-confirm': ''});
+            confirm.id = `extension-upgrade-confirm-${item.id}`;
+            confirm.checked = confirmed.has(item.id);
+            confirm.onchange = () => {
+                if (confirm.checked) confirmed.add(item.id); else confirmed.delete(item.id);
+                void plan();
+            };
+            const confirmLabel = make('label', undefined, {for: confirm.id});
+            confirmLabel.append(confirm, ` ${label(
+                'この取得元と版がこの機能拡張のものであることを確認しました',
+                'I confirm this source and version belong to this extension')}`);
+            box.append(confirmLabel);
+            row.append(box);
+        }
+        const diagnostics = step.diagnostics.filter(note => !(note.code === 'SOURCE_SUGGESTED' && suggestion));
+        if (diagnostics.length) {
+            const notes = make('ul');
+            for (const note of diagnostics) notes.append(make('li', `${severities[note.severity]}: ${note.message}`,
+                {'data-severity': note.severity, 'data-code': note.code}));
+            row.append(notes);
+        }
+        if (item.blockedBy.length) row.append(make('p', item.needsConfirmation ?
+            label('取得元を確認するまでアップグレードできません。', 'Confirm the source to upgrade this extension.') :
+            label('この機能拡張はアップグレードできません。', 'This extension cannot be upgraded.'), {'data-extension-blocked': ''}));
+        return row;
+    };
+
+    const render = (result: ProjectExtensionUpgradePlan) => {
+        shown = result;
+        list.replaceChildren(...result.upgrades.map(renderRow));
+        status.textContent = !result.upgrades.length ? label('使用中の機能拡張はありません。', 'No extensions in use.') :
+            !result.upgrades.some(isUpgradable) ? label('アップグレードできる機能拡張はありません。', 'No extension can be upgraded.') :
+                label('アップグレードすると作品を読み込み直します。元に戻す操作の履歴は消え、作品は未保存になります。',
+                    'Upgrading reloads the project; its undo history is cleared and it is left unsaved.');
+    };
+
+    /** Plan every extension, with the suggestions confirmed so far. */
+    async function plan() {
+        if (busy) return;
+        setBusy(true);
+        status.textContent = label('互換性のある公開版を確認中…', 'Looking for compatible releases…');
+        try {
+            const result = await updates.planUpgrades({confirmedSuggestions: [...confirmed]}, controller.signal);
+            if (!controller.signal.aborted) render(result);
+        } catch (error) {
+            if (!controller.signal.aborted) status.textContent = (error as Error).message;
+        } finally {
+            if (!controller.signal.aborted) setBusy(false);
+        }
+    }
+    void plan();
+
+    form.onsubmit = async event => {
+        event.preventDefault();
+        const only = selectedIds();
+        if (busy || !shown || !only.length) return;
+        const expected = new Map(shown.upgrades.map(item => [item.id, promise(item)]));
+        setBusy(true);
+        status.textContent = label('アップグレード中…', 'Upgrading…');
+        try {
+            // A plan with any blocked step cannot be applied: plan again with only the selected rows.
+            const result = await updates.planUpgrades({confirmedSuggestions: [...confirmed], only}, controller.signal);
+            if (controller.signal.aborted) return;
+            if (result.plan.blocked || result.upgrades.some(item => !isUpgradable(item) || expected.get(item.id) !== promise(item))) {
+                // Something changed since the list was shown: show it again rather than apply what was not shown.
+                setBusy(false);
+                await plan();
+                if (!controller.signal.aborted) status.textContent = label(
+                    '作品か公開版が変わりました。内容を確かめてから、もう一度アップグレードしてください。',
+                    'The project or a published release changed. Review the list and upgrade again.');
+                return;
+            }
+            const message = await applyExtensionPlan(document, locale, updates, result.plan, form, close,
+                () => controller.signal.aborted);
+            if (message !== undefined) status.textContent = message;
+        } catch (error) {
+            if (!controller.signal.aborted && form.isConnected) status.textContent = (error as Error).message;
+        } finally {
+            if (!controller.signal.aborted && form.isConnected && busy) setBusy(false);
+        }
+    };
+
+    return {element: form, dispose() { controller.abort(); }};
+}

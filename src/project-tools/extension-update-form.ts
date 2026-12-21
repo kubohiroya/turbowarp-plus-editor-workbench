@@ -300,39 +300,56 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         setBusy(true);
         status.textContent = label('適用中…', 'Applying…');
         try {
-            // Applying reloads the project, and a reload closes this dialog. Closing it must not
-            // cancel the Loader half way through its own load: the original could then not be
-            // restored either. So the change runs to the end once it starts, whatever the dialog does.
-            await updates.apply(current);
-            if (form.isConnected) close();
-        } catch (error) {
-            const {code, originalProject, isRecoveryCurrent} = (error ?? {}) as {
-                code?: string; originalProject?: unknown; isRecoveryCurrent?: () => boolean;
-            };
-            // A reload closes this form. Recovery must still offer the snapshot taken before Apply.
-            if (code === 'PROJECT_RECOVERY_REQUIRED' && isRecoveryCurrent?.() === false) return;
-            if (code === 'PROJECT_RECOVERY_REQUIRED' &&
-                (originalProject instanceof ArrayBuffer || originalProject instanceof Uint8Array)) {
-                showProjectLoadFailure(document, {locale, cancelled: false, recoveryProject: originalProject});
-                if (form.isConnected) close();
-                return;
+            const message = await applyExtensionPlan(document, locale, updates, current, form, close,
+                () => controller.signal.aborted);
+            if (message !== undefined) {
+                invalidate();
+                status.textContent = message;
             }
-            if (controller.signal.aborted || !form.isConnected) return;
-            invalidate();
-            status.textContent = code === 'PLAN_CHANGED' ? label(
-                '作品か公開版が確認後に変わりました。もう一度確認してください。',
-                'The project or a published version changed after the check. Check again.') :
-                code === 'PROJECT_RECOVERY_REQUIRED' ? label(
-                    '適用に失敗し、元の作品へも戻せませんでした。保存せずに、元のファイルを開き直してください。',
-                    'Applying failed and the original project could not be restored. Do not save; reopen the original file.') :
-                code === 'PROJECT_REPLACED' ? label(
-                    '別の作品が開かれました。この画面を開き直してください。',
-                    'Another project was opened. Open this screen again.') :
-                    `${label('適用できませんでした。作品は元のままです。', 'Could not apply the changes; the project is unchanged.')} ${error.message}`;
         } finally {
             if (!controller.signal.aborted) setBusy(false);
         }
     };
 
     return {element: form, dispose() { controller.abort(); }};
+}
+
+/**
+ * Apply a plan a screen showed, and close the screen when it is done. Returns the message to show
+ * when the change failed and the screen is still open; `undefined` when there is nothing to show.
+ */
+export async function applyExtensionPlan(document: Document, locale: string, updates: Updates,
+    plan: ProjectExtensionPlan, form: HTMLElement, close: () => void, aborted: () => boolean): Promise<string | undefined> {
+    const label = (jp: string, en: string) => locale.startsWith('ja') ? jp : en;
+    try {
+        // Applying reloads the project, and a reload closes this dialog. Closing it must not
+        // cancel the Loader half way through its own load: the original could then not be
+        // restored either. So the change runs to the end once it starts, whatever the dialog does.
+        await updates.apply(plan);
+        if (form.isConnected) close();
+        return undefined;
+    } catch (error) {
+        const {code, originalProject, isRecoveryCurrent} = (error ?? {}) as {
+            code?: string; originalProject?: unknown; isRecoveryCurrent?: () => boolean;
+        };
+        // A reload closes this form. Recovery must still offer the snapshot taken before Apply.
+        if (code === 'PROJECT_RECOVERY_REQUIRED' && isRecoveryCurrent?.() === false) return undefined;
+        if (code === 'PROJECT_RECOVERY_REQUIRED' &&
+            (originalProject instanceof ArrayBuffer || originalProject instanceof Uint8Array)) {
+            showProjectLoadFailure(document, {locale, cancelled: false, recoveryProject: originalProject});
+            if (form.isConnected) close();
+            return undefined;
+        }
+        if (aborted() || !form.isConnected) return undefined;
+        return code === 'PLAN_CHANGED' ? label(
+            '作品か公開版が確認後に変わりました。もう一度確認してください。',
+            'The project or a published version changed after the check. Check again.') :
+            code === 'PROJECT_RECOVERY_REQUIRED' ? label(
+                '適用に失敗し、元の作品へも戻せませんでした。保存せずに、元のファイルを開き直してください。',
+                'Applying failed and the original project could not be restored. Do not save; reopen the original file.') :
+            code === 'PROJECT_REPLACED' ? label(
+                '別の作品が開かれました。この画面を開き直してください。',
+                'Another project was opened. Open this screen again.') :
+                `${label('適用できませんでした。作品は元のままです。', 'Could not apply the changes; the project is unchanged.')} ${(error as Error)?.message ?? ''}`;
+    }
 }

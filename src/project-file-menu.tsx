@@ -237,6 +237,8 @@ export default function ProjectFileMenu({locale, MenuItem, MenuSection, close, e
         diagnostics?: Action;
         payloads?: Action;
         extensions?: Action;
+        /** Upgrade every extension the project uses to its newest compatible release. */
+        upgradeExtensions?: Action;
         restore: Action;
         git?: React.ReactNode;
     };
@@ -278,6 +280,7 @@ export default function ProjectFileMenu({locale, MenuItem, MenuSection, close, e
         ['properties', ja ? '作品のプロパティ' : 'Project Properties', e.properties],
         ['payloads', ja ? '組み込みデータ…' : 'Project Data…', e.payloads],
         ['extension', ja ? '機能拡張…' : 'Extensions…', e.extensions],
+        ['extension-upgrade', ja ? '機能拡張をアップグレードする…' : 'Upgrade Extensions…', e.upgradeExtensions],
         ['diagnostics', ja ? '作品の診断…' : 'Project Diagnostics…', e.diagnostics]
     ] as Entry[]).filter(([, , callback]) => callback);
     const externalYaml = e.externalYamlAction ?
