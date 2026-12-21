@@ -27,6 +27,7 @@ import {showNotice} from '../project-notice.js';
 import {installProjectFocus} from '../project-focus.js';
 import {prepareLayoutChange, requestTutorialLayout, type LayoutPreference} from '../layout-preference.js';
 import {installTutorialSession} from '../tutorial-session.ts';
+import {installNextWorkTabs} from '../next-work.ts';
 import {installProjectStartup, isTutorialProject, type StartupScreenMode} from '../project-startup.js';
 import {renderProjectCommitDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-commit-dialog';
 import {renderProjectPublicationDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-publication-dialog';
@@ -218,6 +219,9 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         });
         const stopTutorial = !viewer && startupView?.tutorialPlayer && document?.defaultView &&
             installTutorialSession(document, startupView.tutorialPlayer, properties, vm, focusLocale(), startupView);
+        // A play-mode tab or the standalone player hands a finished work on to the next one.
+        const stopNextWork = document?.defaultView && vm.runtime?.on &&
+            installNextWorkTabs(document, properties, vm, focusLocale, Boolean(startupView?.isEmbedded?.()));
         projects.set(vm, tools);
         syncFormat();
         let disposal;
@@ -227,7 +231,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                 vm.runtime?.off?.('PROJECT_LOADED', finishProject);
                 tools.catalog?.dispose();
                 disposed = true;
-                stopTutorial?.(); stopLayout?.(); stopStartup?.(); stopFocus?.(); unsubscribeFormat(); unsubscribe(); dialogs?.dispose(); properties.dispose(); diagnostics.dispose();
+                stopTutorial?.(); stopNextWork?.(); stopLayout?.(); stopStartup?.(); stopFocus?.(); unsubscribeFormat(); unsubscribe(); dialogs?.dispose(); properties.dispose(); diagnostics.dispose();
                 if (projects.get(vm) === tools) {
                     projects.delete(vm);
                     fileSaves.get(vm)?.abort();

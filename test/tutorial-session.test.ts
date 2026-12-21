@@ -97,3 +97,87 @@ test('a failed lesson is unloaded and the exercise is kept', () => {
     assert.equal(doc.querySelector('aside'), null);
     window.close();
 });
+
+test('the next lesson loads hidden and replaces the current one only once it has started', () => {
+    const {window, frame, doc, stops} = fixture();
+    const replies: unknown[] = [];
+    frame.contentWindow!.postMessage = ((data: unknown) => {replies.push(data);}) as Window['postMessage'];
+    const send = (source: Window | null, data: unknown) => window.dispatchEvent(new window.MessageEvent('message',
+        {source, origin: player.origin, data}));
+    send(frame.contentWindow, {type: 'tw-plus-tutorial-next', url: base + 'talk-2.sb3'});
+    const frames = [...doc.querySelectorAll('iframe')];
+    assert.equal(frames.length, 2);
+    const next = frames[1];
+    assert.equal(new URL(next.src).searchParams.get('project_url'), base + 'talk-2.sb3');
+    assert.equal(next.getAttribute('aria-hidden'), 'true');
+    assert.equal(next.style.visibility, 'hidden');
+    // Only the hidden lesson can report that it started.
+    send(frame.contentWindow, 'tw-plus-tutorial-started');
+    assert.equal(frame.isConnected, true);
+    send(next.contentWindow, 'tw-plus-tutorial-started');
+    assert.equal(frame.isConnected, false);
+    assert.equal(next.style.visibility, '');
+    assert.equal(next.hasAttribute('aria-hidden'), false);
+    assert.equal(stops(), 0);
+    // The old lesson's closing message no longer ends the session; the new one's does.
+    send(frame.contentWindow, 'tw-plus-tutorial-ended');
+    assert.ok(doc.querySelector('aside'));
+    send(next.contentWindow, 'tw-plus-tutorial-ended');
+    assert.equal(doc.querySelector('aside'), null);
+    assert.equal(stops(), 1);
+    assert.deepEqual(replies, []);
+    window.close();
+});
+
+test('a next lesson that fails or is not allowed returns the current lesson to its title', () => {
+    for (const url of [base + 'talk-2.sb3', 'https://example.net/talk-2.sb3', base + 'work.sb3', base + 'page.html']) {
+        const {window, frame, doc, stops} = fixture();
+        const replies: unknown[] = [];
+        frame.contentWindow!.postMessage = ((data: unknown) => {replies.push(data);}) as Window['postMessage'];
+        const send = (source: Window | null, data: unknown) => window.dispatchEvent(new window.MessageEvent('message',
+            {source, origin: player.origin, data}));
+        send(frame.contentWindow, {type: 'tw-plus-tutorial-next', url});
+        const next = doc.querySelectorAll('iframe')[1];
+        if (next) send(next.contentWindow, 'tw-plus-tutorial-failed');
+        assert.equal(doc.querySelectorAll('iframe').length, 1, url);
+        assert.equal(frame.isConnected, true);
+        assert.deepEqual(replies, ['tw-plus-tutorial-next-failed'], url);
+        assert.equal(stops(), 0);
+        window.close();
+    }
+});
+
+test('a lesson player offers its next lesson to the panel and returns to its title if that fails', () => {
+    const lesson = new URL(player);
+    lesson.search = `?lang=ja&project_url=${encodeURIComponent(base + 'talk.sb3')}&autoplay=1&twPlusTutorialPanel=1`;
+    const {window} = new JSDOM('<div data-gui-stage></div>', {url: lesson.href});
+    const posted: unknown[] = [];
+    const parent = {postMessage(data: unknown) {posted.push(data);}};
+    Object.defineProperty(window, 'parent', {value: parent, configurable: true});
+    const listeners = new Map<string, Set<(payload?: unknown) => void>>();
+    const runtime = {
+        on(name: string, f: (payload?: unknown) => void) {(listeners.get(name) ?? listeners.set(name, new Set()).get(name)!).add(f);},
+        off(name: string, f: (payload?: unknown) => void) {listeners.get(name)?.delete(f);},
+        emit(name: string, payload?: unknown) {for (const f of listeners.get(name) ?? []) f(payload);}
+    };
+    const dispose = installTutorialSession(window.document, player.href, {
+        loadState: () => ({phase: 'loading', sequence: 1}),
+        subscribe() {return () => {};}
+    }, {stopAll() {}, runtime}, 'ja');
+    assert.ok(dispose);
+    let failures = 0;
+    runtime.emit('KAMISHIBAI_NEXT_WORK', {next: 'talk-2.sb3', accept: () => () => {failures++;}});
+    assert.deepEqual(posted, [{type: 'tw-plus-tutorial-next', url: base + 'talk-2.sb3'}]);
+    // Only the panel can report that the next lesson failed.
+    window.dispatchEvent(new window.MessageEvent('message', {source: window, origin: player.origin,
+        data: 'tw-plus-tutorial-next-failed'}));
+    assert.equal(failures, 0);
+    window.dispatchEvent(new window.MessageEvent('message', {source: parent as unknown as Window, origin: player.origin,
+        data: 'tw-plus-tutorial-next-failed'}));
+    assert.equal(failures, 1);
+    // A lesson outside the launch rules is not offered.
+    runtime.emit('KAMISHIBAI_NEXT_WORK', {next: 'https://example.net/x.sb3', accept: () => () => {}});
+    assert.equal(posted.length, 1);
+    dispose!();
+    window.close();
+});
