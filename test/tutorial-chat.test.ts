@@ -365,6 +365,19 @@ test('a changed expression appears once as a sticker under that speaker\'s line'
     chat.dispose();
 });
 
+test('faces drawn as PNG or SVG are shown, and other formats are not', async () => {
+    for (const [dataFormat, shown] of [['png', true], ['svg', true], ['gif', false]] as const) {
+        const {mount, runtime, stage, speak} = fixture();
+        const uri = `data:image/${dataFormat};base64,AA==`;
+        runtime.targets = ['Pura', 'Moko'].map(id => ({id, getName: () => id, currentCostume: 0,
+            getCostumes: () => [{asset: {dataFormat, encodeDataURI: () => uri}}]}));
+        const chat = mount();
+        await speak('Pura', 'first', 1, 'こんにちは');
+        assert.equal([...stage.querySelectorAll('article img')].some(img => img.getAttribute('src') === uri), shown, dataFormat);
+        chat.dispose();
+    }
+});
+
 test('a skin swapped by the story counts as the shown expression even when the costume number stays', async () => {
     const {mount, runtime, stage, speak} = fixture();
     const drawables = [{skin: {id: 10}}, {skin: {id: 20}}];

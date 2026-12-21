@@ -68,7 +68,8 @@ function shownCostume(actor) {
 }
 function portrait(actor): string {
     const asset = shownCostume(actor)?.asset;
-    if (asset?.dataFormat !== 'png' || !asset.encodeDataURI) return '';
+    // An <img> never runs scripts or loads outside files from an SVG, so it is as safe as a PNG.
+    if (!['png', 'svg'].includes(asset?.dataFormat) || !asset.encodeDataURI) return '';
     if (!portraits.has(asset)) portraits.set(asset, asset.encodeDataURI());
     return portraits.get(asset);
 }
