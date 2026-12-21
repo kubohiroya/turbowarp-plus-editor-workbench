@@ -27,7 +27,8 @@ function fixture() {
             if (opcode.endsWith('__storyVariableReporter')) return ({NAME}) => content[NAME];
         }
     });
-    const mount = () => mountTutorialChat(runtime, stage, 'ja', () => {});
+    const mount = (onNextLesson?: (project: string) => void) =>
+        mountTutorialChat(runtime, stage, 'ja', () => {}, onNextLesson);
     const frame = () => new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
     const speak = async (speaker, section, id, text) => {
         scene = section;
@@ -153,13 +154,15 @@ test('last speech offers the next project and the catalog, including after a fin
     assert.equal(nav.hidden, false);
     const buttons = [...nav.querySelectorAll('button')];
     assert.deepEqual(buttons.map(b => b.textContent), ['次の単元へ', '講座一覧へ']);
+    assert.deepEqual(buttons.map(b => b.title), ['このタブで開く', '新しいタブで開く']);
     for (const b of buttons) b.click();
     const next = new URL(opened[0][0]);
     assert.equal(next.origin + next.pathname, 'https://kubohiroya.github.io/turbowarp-plus-editor/editor.html');
     assert.equal(next.searchParams.get('project_url'), 'https://kubohiroya.github.io/turbowarp-plus-guides-intro/work/keyword-search-4.0.sb3');
     assert.equal(next.searchParams.get('autoplay'), '1');
     assert.equal(opened[1][0], 'https://kubohiroya.github.io/turbowarp-plus-guides-intro/talk-lessons/index.html');
-    assert.ok(opened.every(args => args[1] === '_blank' && args[2] === 'noopener,noreferrer'));
+    assert.equal(opened[0][1], '_self');
+    assert.deepEqual(opened[1].slice(1), ['_blank', 'noopener,noreferrer']);
     await speak('Moko', 'first', 0, 'A');
     assert.ok(nav.hidden);
     await speak('Pura', 'first', 1, 'B');
@@ -171,6 +174,23 @@ test('last speech offers the next project and the catalog, including after a fin
     assert.ok(chat.active() && !nav.hidden);
     runtime.emit('PROJECT_STOP_ALL');
     assert.ok(!chat.active());
+    chat.dispose();
+});
+
+test('embedded chat hands the next project to the panel without navigating the player', async () => {
+    const {runtime, stage, mount, speak, config} = fixture();
+    Object.assign(config, {lessonNavigation: {course: 'intro', next: 'chapter_02'}});
+    Object.assign(runtime.extensionStorage.kubohiroyakamishibairuntime4, {
+        source: {text: 'scenes: {first: [{Moko.say: A}]}'}
+    });
+    const projects = [];
+    const opened = [];
+    stage.ownerDocument.defaultView.open = (...args) => {opened.push(args); return null;};
+    const chat = mount(url => projects.push(url));
+    await speak('Moko', 'first', 0, 'A');
+    stage.querySelector('footer nav:not([hidden]) button').click();
+    assert.deepEqual(projects, ['https://kubohiroya.github.io/turbowarp-plus-guides-intro/work/chapter_02-4.0.sb3']);
+    assert.deepEqual(opened, []);
     chat.dispose();
 });
 

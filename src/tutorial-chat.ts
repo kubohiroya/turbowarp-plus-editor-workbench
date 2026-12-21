@@ -47,10 +47,11 @@ function lessonDestinations(navigation: {course?: unknown; next?: unknown}, ja: 
     const id = navigation.next;
     if (id === null) return {catalog};
     if (typeof id !== 'string' || !/^[a-z0-9_-]+$/.test(id)) return;
+    const project = new URL(`work/${id}-4.0.sb3`, root).href;
     const next = new URL('/turbowarp-plus-editor/editor.html', root);
     next.search = new URLSearchParams({lang: ja ? 'ja' : 'en', autoplay: '1', screen: 'editor',
-        project_url: new URL(`work/${id}-4.0.sb3`, root).href}).toString();
-    return {catalog, next};
+        project_url: project}).toString();
+    return {catalog, next, project};
 }
 
 type Conversation = {lines: Line[]; native: boolean; popout?: boolean; cue?: {path: string; point: unknown}};
@@ -64,7 +65,8 @@ function portrait(actor): string {
     return portraits.get(asset);
 }
 
-export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, refresh: () => void) {
+export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, refresh: () => void,
+    onNextLesson?: (project: string) => void) {
     const config = savedOptions(runtime).plusPresentation;
     if (config?.layout !== 'chat' || !Array.isArray(config.speakers) || !config.speakers.length ||
         !config.speakers.every(isSpeaker) || (config.history !== undefined && typeof config.history !== 'boolean')) return;
@@ -141,17 +143,23 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         navigation.hidden = true;
         navigation.setAttribute('aria-label', ja ? '単元の移動' : 'Lesson navigation');
         navigation.dataset.kamishibaiKeymapIgnore = '';
-        const action = (label: string, url: URL) => {
+        const action = (label: string, title: string, activate: () => void) => {
             const button = add(navigation, 'button', label);
             button.type = 'button';
-            button.title = ja ? '新しいタブで開く' : 'Open in a new tab';
+            button.title = title;
             button.onclick = event => {
                 event.stopPropagation();
-                view.open(url.href, '_blank', 'noopener,noreferrer');
+                activate();
             };
         };
-        if (destinations.next) action(ja ? '次の単元へ' : 'Next lesson', destinations.next);
-        action(ja ? '講座一覧へ' : 'Course index', destinations.catalog);
+        if (destinations.next) {
+            action(ja ? '次の単元へ' : 'Next lesson', ja ? 'このタブで開く' : 'Open in this tab', () => {
+                if (onNextLesson) onNextLesson(destinations.project);
+                else view.open(destinations.next.href, '_self');
+            });
+        }
+        action(ja ? '講座一覧へ' : 'Course index', ja ? '新しいタブで開く' : 'Open in a new tab',
+            () => view.open(destinations.catalog.href, '_blank', 'noopener,noreferrer'));
     }
     stage.append(root);
     const active = () => !root.hidden && !state.native;

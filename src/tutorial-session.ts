@@ -59,6 +59,7 @@ function installPlayer(doc: Document, project: Project, runtime: any, locale: st
     let chat: ReturnType<typeof mountTutorialChat>;
     let stage: HTMLElement;
     const notify = (type: unknown) => view.parent.postMessage(type, view.location.origin);
+    const requestNext = (url: string) => notify({type: next, url});
     const exit = () => notify(ended);
     // Tell the panel once this lesson is on screen and running, so a previous lesson can close.
     let running = false;
@@ -80,7 +81,7 @@ function installPlayer(doc: Document, project: Project, runtime: any, locale: st
         const url = handOff ? undefined : nextWorkURL(offer, currentProjectURL(location), location);
         if (!url) return;
         handOff = (offer as NextWorkOffer).accept();
-        notify({type: next, url: url.href});
+        requestNext(url.href);
     };
     runtime.on?.(nextWorkEvent, offered);
     const reply = (event: MessageEvent) => {
@@ -110,7 +111,7 @@ function installPlayer(doc: Document, project: Project, runtime: any, locale: st
         if (!next || next === stage) return;
         chat?.dispose();
         stage = next;
-        chat = mountTutorialChat(runtime, stage, locale, () => {});
+        chat = mountTutorialChat(runtime, stage, locale, () => {}, requestNext);
         if (chat) stage.dataset.tutorialPlayer = '';
         announce();
     };
