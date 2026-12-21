@@ -310,7 +310,7 @@ export function ProjectInfoMenu({
                     });
                 }}>
                 <span className="tw-info-menu__tutorial-icon" aria-hidden="true" />
-                {japanese ? 'TurboWarp Plus Editorチュートリアル' : 'TurboWarp Plus Editor tutorial'}
+                {japanese ? 'TurboWarp Plus Editor講座' : 'TurboWarp Plus Editor tutorial'}
                 {newTabIcon}
             </a>}
             <a className="tw-info-menu__entry" href={sourceUrl}
