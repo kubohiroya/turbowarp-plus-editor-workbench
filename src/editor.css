@@ -1547,6 +1547,24 @@ details.layout-menu button {
     height: auto;
     filter: drop-shadow(0 3px 2px #31568226);
 }
+:global(.plus-tutorial-chat) hr {
+    max-width: 700px;
+    margin: 26px auto 0;
+    border: 0;
+    border-top: 2px solid #48688e66;
+}
+:global(.plus-tutorial-chat) h2 {
+    max-width: 700px;
+    margin: 12px auto 0;
+    padding: 0 8px;
+    font: 700 16px/1.45 system-ui, sans-serif;
+    letter-spacing: 0.04em;
+    text-align: center;
+    text-wrap: balance;
+    color: #1e405f;
+}
+:global(.plus-tutorial-chat) figure + h2 { margin-top: 18px; }
+:global(.plus-tutorial-chat) h2 + article { margin-top: 14px; }
 :global(.plus-tutorial-chat) h3 {
     width: fit-content;
     margin: 14px auto 12px;
