@@ -1483,13 +1483,25 @@ details.layout-menu button {
     font: 600 12px/1.4 system-ui, sans-serif;
 }
 :global(.plus-tutorial-chat) header label input { margin: 0; accent-color: #60dbcb; }
-:global(.plus-tutorial-chat) strong {
-    flex: 1 1 112px;
+:global(.plus-tutorial-chat) header > strong {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 180px;
+    min-width: 0;
     line-height: 1.4;
+}
+:global(.plus-tutorial-chat) header > strong > span:first-child {
+    min-width: 0;
+    text-wrap: balance;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
+}
+:global(.plus-tutorial-chat) header > strong > span:last-child {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 :global(.plus-tutorial-chat) button {
     font: 600 12px/1.6 system-ui, sans-serif;
@@ -1506,7 +1518,7 @@ details.layout-menu button {
 :global(.plus-tutorial-chat[data-native="true"]),
 :global(.plus-tutorial-chat[data-native="true"]) header { background: transparent; }
 :global(.plus-tutorial-chat[data-native="true"]) header { justify-content: end; }
-:global(.plus-tutorial-chat[data-native="true"]) strong,
+:global(.plus-tutorial-chat[data-native="true"]) header > strong,
 :global(.plus-tutorial-chat[data-native="true"]) footer,
 :global(.plus-tutorial-chat[data-native="true"]) [role="log"] { display: none; }
 :global(.plus-tutorial-chat) [role="log"] {
@@ -1554,8 +1566,8 @@ details.layout-menu button {
 :global(.plus-tutorial-chat) article + article { margin-top: 13px; }
 :global(.plus-tutorial-chat)[data-popout] figure img,
 :global(.plus-tutorial-chat)[data-popout] article:last-child { opacity: .72; }
-:global(.plus-tutorial-chat) article > div { max-width: 77%; }
-:global(.plus-tutorial-chat) article img {
+:global(.plus-tutorial-chat) article > div { max-width: 77%; min-width: 0; }
+:global(.plus-tutorial-chat) article > img {
     width: 12%;
     max-width: 50px;
     aspect-ratio: 1;
@@ -1724,19 +1736,19 @@ details.layout-menu button {
     :global(.plus-tutorial-panel) p:not([role="alert"]) { display: none; }
 }
 
-:global(.plus-tutorial-chat) article p strong.plus-tutorial-inline {
+:global(.plus-tutorial-chat article p strong.plus-tutorial-inline) {
     display: inline; font-weight: 700; color: inherit; overflow: visible;
 }
-:global(.plus-tutorial-chat) button.plus-tutorial-figure {
+:global(.plus-tutorial-chat button.plus-tutorial-figure) {
     display: block; margin-top: 8px; padding: 6px; border-radius: 10px;
-    max-width: min(100%, 230px); width: 230px; background: #fff; color: #142d45;
+    max-width: 100%; width: 360px; background: #fff; color: #142d45;
     text-align: center; border: 1px solid #97acc4; box-sizing: border-box; pointer-events: auto;
 }
-:global(.plus-tutorial-chat) button.plus-tutorial-figure img {
+:global(.plus-tutorial-chat button.plus-tutorial-figure img) {
     display: block; width: 100%; max-width: none; height: auto; aspect-ratio: auto;
     border-radius: 4px; box-shadow: none; object-fit: contain;
 }
-:global(.plus-tutorial-chat) button.plus-tutorial-figure:hover {background: #edf3fb;}
+:global(.plus-tutorial-chat button.plus-tutorial-figure:hover) {background: #edf3fb;}
 :global(.plus-tutorial-figure-dialog) {
     border: none; border-radius: 14px; padding: 14px; margin: auto; color: #142d45;
     background: #fff; box-sizing: border-box; width: min(92vw, 1100px); max-height: 92dvh;

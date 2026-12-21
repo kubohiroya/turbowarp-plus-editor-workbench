@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-plus-editor-workbench",
-  "version": "0.74.0",
+  "version": "0.74.1",
   "description": "The TurboWarp Plus Editor workbench: layout, dockable sprite tabs, stage, debugger tab and file menu",
   "type": "module",
   "license": "MPL-2.0",
@@ -302,7 +302,8 @@
     "@kubohiroya/turbowarp-plus-editor-sprite-panes": "^0.14.2",
     "@kubohiroya/turbowarp-script-transfer": "^0.4.2",
     "@kubohiroya/turbowarp-title-menu": "^0.11.2",
-    "dockview": "8.10.0"
+    "dockview": "8.10.0",
+    "yaml": "2.9.1"
   },
   "peerDependencies": {
     "@kubohiroya/turbowarp-plus-editor-git": ">=0.37.0 <0.39.0",
