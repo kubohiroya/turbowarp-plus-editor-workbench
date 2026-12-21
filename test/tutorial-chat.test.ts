@@ -2,6 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
+import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
 import {mountTutorialChat} from '../src/tutorial-chat.ts';
 
@@ -358,4 +359,11 @@ test('a skin swapped by the story counts as the shown expression even when the c
     await speak('Pura', 'first', 3, 'よかったね');
     assert.equal(stage.querySelectorAll('article')[2].querySelector(':scope > img').getAttribute('src'), 'data:image/png;base64,Pura0');
     chat.dispose();
+});
+
+test('the sticker size rule names the stamp class globally so CSS modules keep the plain class the chat sets', async () => {
+    const css = await readFile(new URL('../src/editor.css', import.meta.url), 'utf8');
+    const rules = css.split('\n').filter(line => line.includes('plus-tutorial-stamp'));
+    assert.ok(rules.length > 0);
+    for (const rule of rules) assert.match(rule, /img:global\(\.plus-tutorial-stamp\)/);
 });
