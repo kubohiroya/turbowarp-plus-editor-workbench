@@ -19,13 +19,13 @@ const bundleOf = (version: string) =>
 const dataUrl = (source: string) => `data:application/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const versions = ['1.0.0', '1.1.0', '2.0.0'];
 
-function published(version: string) {
+function published(version: string, execution: 'sandboxed' | 'unsandboxed' = 'sandboxed') {
     const bytes = encode(bundleOf(version));
     const apiBytes = encode(JSON.stringify({id, formatVersion: 1,
         blocks: [{opcode: 'go', blockType: 'COMMAND', arguments: []}], menus: []}));
     return {
         distribution: {formatVersion: 1, id, package: packageName, version, name: 'Sample', description: 'Sample',
-            license: 'MIT', execution: 'sandboxed', resources: {schemaVersion: 1, resources: []},
+            license: 'MIT', execution, resources: {schemaVersion: 1, resources: []},
             bundle: {file: 'sample.js', size: bytes.length, sha256: hex(bytes)},
             api: {file: 'extension-manifest.json', size: apiBytes.length, sha256: hex(apiBytes)}},
         source: {provider: 'npm', package: packageName, version, integrity: `sha512-${'A'.repeat(86)}==`},
@@ -57,7 +57,7 @@ async function readBack(bytes: Uint8Array) {
     return {archive, project};
 }
 
-function host(initial: Uint8Array) {
+function host(initial: Uint8Array, {execution = 'sandboxed' as 'sandboxed' | 'unsandboxed'} = {}) {
     let current = initial;
     const listed: string[] = [];
     const resolved: string[] = [];
@@ -85,7 +85,7 @@ function host(initial: Uint8Array) {
             },
             resolve: async reference => {
                 resolved.push(reference);
-                return published(reference.slice(reference.lastIndexOf('@') + 1));
+                return published(reference.slice(reference.lastIndexOf('@') + 1), execution);
             }
         });
         const planUpgrades = session.planUpgrades;
@@ -129,11 +129,11 @@ test('a header suggestion is used only once confirmed, then plans the newest com
     assert.deepEqual(after.source, {kind: 'npm', package: packageName, version: '1.1.0'});
 });
 
-async function open(t, project: Uint8Array) {
+async function open(t, project: Uint8Array, options: Parameters<typeof host>[1] = {}) {
     const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
     t.after(() => dom.window.close());
     const {document} = dom.window;
-    const context = host(project);
+    const context = host(project, options);
     let closed = 0;
     const view = renderExtensionUpgradeForm(document as any, 'en', () => { closed++; }, context.updates());
     t.after(() => view.dispose());
@@ -171,7 +171,7 @@ test('the screen shows the candidate source and gates the row on its confirmatio
     assert.equal(row(id)!.querySelector('[data-extension-versions]')!.textContent, '1.0.0 → 1.1.0');
     assert.ok(row(id)!.querySelector('[data-code="NEWER_MAJOR_AVAILABLE"]'), 'a newer major is shown, not chosen');
     assert.equal(row(id)!.querySelector<HTMLInputElement>('[data-extension-confirm]')!.checked, true);
-    assert.deepEqual(screen.context.planned.at(-1), {confirmedSuggestions: [id]});
+    assert.deepEqual(screen.context.planned.at(-1), {confirmedSuggestions: [id], allowExecutionChange: []});
 
     // Unticking the row leaves nothing to upgrade.
     select(id)!.checked = false;
@@ -193,7 +193,7 @@ test('upgrading plans again with only the selected, unblocked rows and applies t
 
     screen.submit();
     await until(() => screen.closed === 1);
-    assert.deepEqual(context.planned.at(-1), {confirmedSuggestions: [id], only: [id]});
+    assert.deepEqual(context.planned.at(-1), {confirmedSuggestions: [id], allowExecutionChange: [], only: [id]});
     assert.equal(context.loaded.length, 1);
     const {archive, project} = await readBack(context.loaded[0]);
     const after = await listProjectExtensions(archive, project);
@@ -202,6 +202,65 @@ test('upgrading plans again with only the selected, unblocked rows and applies t
     assert.equal(sample.version, '1.1.0');
     const kept = after.find(item => item.id === other)!;
     assert.equal(kept.format, 'embedded-data', 'an extension left out keeps its code');
+});
+
+test('a release that runs unsandboxed is requested only for the IDs the person confirmed', async () => {
+    const context = host(await legacySb3(), {execution: 'unsandboxed'});
+    const updates = context.updates();
+    // A data: URL without a Plus Manifest counts as sandboxed, so the newer release widens it.
+    const unconfirmed = await updates.planUpgrades({confirmedSuggestions: [id]});
+    const [row] = unconfirmed.upgrades;
+    assert.equal(row.needsConfirmation, false);
+    assert.equal(row.needsExecutionConfirmation, true);
+    assert.ok(row.blockedBy.includes('EXECUTION_WIDENED'));
+    assert.equal(unconfirmed.plan.blocked, true);
+
+    const elsewhere = await updates.planUpgrades({confirmedSuggestions: [id], allowExecutionChange: [other]});
+    assert.equal(elsewhere.upgrades[0].needsExecutionConfirmation, true, 'confirming another ID does not count');
+
+    const confirmed = await updates.planUpgrades({confirmedSuggestions: [id], allowExecutionChange: [id]});
+    const [upgrade] = confirmed.upgrades;
+    assert.equal(upgrade.needsExecutionConfirmation, false);
+    assert.deepEqual(upgrade.blockedBy, []);
+    assert.equal(upgrade.step.to.execution, 'unsandboxed');
+    assert.equal(confirmed.plan.blocked, false);
+
+    await updates.apply(confirmed.plan);
+    const {archive, project} = await readBack(context.loaded[0]);
+    const [after] = await listProjectExtensions(archive, project);
+    assert.equal(after.version, '1.1.0');
+    assert.equal(after.execution, 'unsandboxed');
+});
+
+test('the screen asks to confirm a wider execution mode before the row can be upgraded', async t => {
+    const screen = await open(t, await legacySb3(), {execution: 'unsandboxed'});
+    const {row, select, upgrade, until, dom, context} = screen;
+    assert.equal(row(id)!.querySelector('[data-extension-execution]'), null, 'nothing to confirm before the source is known');
+    const confirm = row(id)!.querySelector<HTMLInputElement>('[data-extension-confirm]')!;
+    confirm.checked = true;
+    confirm.dispatchEvent(new dom.window.Event('change'));
+    await until(() => row(id)?.querySelector('[data-extension-execution]') !== null);
+    const box = row(id)!.querySelector('[data-extension-execution]')!;
+    assert.ok(box.querySelector('[data-code="EXECUTION_WIDENED"]'), 'the change is named while the row is blocked');
+    assert.equal(select(id)!.disabled, true);
+    assert.equal(upgrade.disabled, true);
+    assert.match(row(id)!.querySelector('[data-extension-blocked]')!.textContent!, /how it runs/);
+
+    const allow = box.querySelector<HTMLInputElement>('[data-extension-execution-confirm]')!;
+    allow.checked = true;
+    allow.dispatchEvent(new dom.window.Event('change'));
+    await until(() => select(id)?.disabled === false);
+    assert.equal(row(id)!.querySelector<HTMLInputElement>('[data-extension-execution-confirm]')!.checked, true,
+        'the confirmation stays shown once given');
+    assert.match(row(id)!.querySelector('[data-extension-execution]')!.textContent!, /Sandboxed → Unsandboxed/);
+    assert.equal(upgrade.disabled, false);
+
+    screen.submit();
+    await until(() => screen.closed === 1);
+    assert.deepEqual(context.planned.at(-1), {confirmedSuggestions: [id], allowExecutionChange: [id], only: [id]});
+    const {archive, project} = await readBack(context.loaded[0]);
+    const [after] = await listProjectExtensions(archive, project);
+    assert.equal(after.execution, 'unsandboxed');
 });
 
 test('Japanese strings follow the locale', async t => {

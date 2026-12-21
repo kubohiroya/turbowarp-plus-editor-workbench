@@ -29,6 +29,11 @@ type ListVersions = NonNullable<ProjectExtensionPlanOptions['listVersions']>;
 export interface ExtensionUpgradeChoices {
     /** IDs whose header-suggested source the person confirmed. */
     confirmedSuggestions?: readonly string[];
+    /**
+     * IDs whose wider execution mode or new capabilities the person confirmed. They are requested,
+     * not granted: the Extension Loader still asks before running the new code.
+     */
+    allowExecutionChange?: readonly string[];
     /** Plan only these IDs; by default every extension the project uses. */
     only?: readonly string[];
 }
@@ -187,6 +192,7 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
             const result = await planProjectExtensionUpgrades(archive, project, {...planOptions(signal),
                 format: 'remote-cacheable',
                 ...(choices.confirmedSuggestions ? {confirmedSuggestions: [...choices.confirmedSuggestions]} : {}),
+                ...(choices.allowExecutionChange ? {allowExecutionChange: [...choices.allowExecutionChange]} : {}),
                 ...(choices.only ? {only: [...choices.only]} : {})});
             assertSameProject();
             planned = {plan: result.plan,

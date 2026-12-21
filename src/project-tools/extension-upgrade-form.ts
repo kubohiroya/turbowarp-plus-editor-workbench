@@ -6,7 +6,8 @@
  *
  * Which release is compatible, and what blocks a step, belong to `@kubohiroya/sb3-toolchain`'s
  * `planProjectExtensionUpgrades`. This screen shows that plan, lets the person leave rows out and
- * confirm where code of unknown source says it comes from, plans again with only the rows left
+ * confirm where code of unknown source says it comes from and when a release asks to run with
+ * wider permissions (unsandboxed or with new capabilities), plans again with only the rows left
  * selected (a plan with any blocked step cannot be applied), and applies it through the same path
  * as the extensions screen.
  */
@@ -21,9 +22,13 @@ type Updates = ReturnType<typeof createExtensionUpdates>;
 export const isUpgradable = (item: ProjectExtensionUpgrade) =>
     item.blockedBy.length === 0 && item.step.change !== 'none';
 
+/** Diagnostics a person can clear by confirming the change in how the extension runs. */
+const executionCodes = new Set(['EXECUTION_WIDENED', 'CAPABILITIES_CHANGED']);
+
 /** What a row promises: the code and where it is loaded from. A re-plan must promise the same. */
 const promise = (item: ProjectExtensionUpgrade) =>
-    JSON.stringify([item.id, item.step.change, item.step.to.sha256, item.step.to.version ?? null, item.step.to.url ?? null]);
+    JSON.stringify([item.id, item.step.change, item.step.to.sha256, item.step.to.version ?? null, item.step.to.url ?? null,
+        item.step.to.execution, [...item.step.to.capabilities].sort()]);
 
 export function renderExtensionUpgradeForm(document: Document, locale: string, close: () => void, updates: Updates) {
     const ja = locale.startsWith('ja');
@@ -64,6 +69,8 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
 
     /** IDs whose suggested source the person confirmed. */
     const confirmed = new Set<string>();
+    /** IDs whose wider execution mode or new capabilities the person confirmed. */
+    const executionConfirmed = new Set<string>();
     /** IDs the person unticked; kept when the list is planned again. */
     const deselected = new Set<string>();
     let shown: ProjectExtensionUpgradePlan | undefined;
@@ -130,7 +137,38 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
             box.append(confirmLabel);
             row.append(box);
         }
-        const diagnostics = step.diagnostics.filter(note => !(note.code === 'SOURCE_SUGGESTED' && suggestion));
+        if (item.needsExecutionConfirmation || executionConfirmed.has(item.id)) {
+            // A wider execution mode is requested only for an ID the person confirmed; the Loader still asks.
+            const box = make('fieldset', undefined, {'data-extension-execution': ''});
+            box.append(make('legend', label('実行条件の変更', 'Change in how it runs')));
+            // While the step is blocked its target still shows the current runtime; the diagnostics name the change.
+            const changes = make('ul');
+            for (const note of step.diagnostics.filter(note => executionCodes.has(note.code)))
+                changes.append(make('li', note.message, {'data-code': note.code}));
+            if (!item.needsExecutionConfirmation) {
+                const executionText = (value: string) => value === 'unsandboxed' ?
+                    label('サンドボックス外', 'Unsandboxed') : label('サンドボックス内', 'Sandboxed');
+                changes.append(make('li', `${label('実行', 'Execution')}: ${executionText(step.from.execution)} → ${executionText(step.to.execution)}`));
+                const added = step.to.capabilities.filter(name => !step.from.capabilities.includes(name));
+                if (added.length) changes.append(make('li', `${label('追加される権限', 'New capabilities')}: ${added.join(', ')}`));
+            }
+            box.append(changes);
+            const allow = make('input', undefined, {type: 'checkbox', 'data-extension-execution-confirm': ''});
+            allow.id = `extension-upgrade-execution-${item.id}`;
+            allow.checked = executionConfirmed.has(item.id);
+            allow.onchange = () => {
+                if (allow.checked) executionConfirmed.add(item.id); else executionConfirmed.delete(item.id);
+                void plan();
+            };
+            const allowLabel = make('label', undefined, {for: allow.id});
+            allowLabel.append(allow, ` ${label(
+                'この実行条件での更新を求めます（作品を読み込むときに、機能拡張ローダーが改めて許可を確認します）',
+                'Request this change (the Extension Loader still asks for permission when the project loads)')}`);
+            box.append(allowLabel);
+            row.append(box);
+        }
+        const diagnostics = step.diagnostics.filter(note => !(note.code === 'SOURCE_SUGGESTED' && suggestion) &&
+            !(executionCodes.has(note.code) && row.querySelector('[data-extension-execution]')));
         if (diagnostics.length) {
             const notes = make('ul');
             for (const note of diagnostics) notes.append(make('li', `${severities[note.severity]}: ${note.message}`,
@@ -139,7 +177,9 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
         }
         if (item.blockedBy.length) row.append(make('p', item.needsConfirmation ?
             label('取得元を確認するまでアップグレードできません。', 'Confirm the source to upgrade this extension.') :
-            label('この機能拡張はアップグレードできません。', 'This extension cannot be upgraded.'), {'data-extension-blocked': ''}));
+            item.needsExecutionConfirmation ?
+                label('実行条件の変更を確認するまでアップグレードできません。', 'Confirm the change in how it runs to upgrade this extension.') :
+                label('この機能拡張はアップグレードできません。', 'This extension cannot be upgraded.'), {'data-extension-blocked': ''}));
         return row;
     };
 
@@ -152,13 +192,16 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
                     'Upgrading reloads the project; its undo history is cleared and it is left unsaved.');
     };
 
+    /** What the person confirmed so far; only these IDs are ever passed on. */
+    const choices = () => ({confirmedSuggestions: [...confirmed], allowExecutionChange: [...executionConfirmed]});
+
     /** Plan every extension, with the suggestions confirmed so far. */
     async function plan() {
         if (busy) return;
         setBusy(true);
         status.textContent = label('互換性のある公開版を確認中…', 'Looking for compatible releases…');
         try {
-            const result = await updates.planUpgrades({confirmedSuggestions: [...confirmed]}, controller.signal);
+            const result = await updates.planUpgrades(choices(), controller.signal);
             if (!controller.signal.aborted) render(result);
         } catch (error) {
             if (!controller.signal.aborted) status.textContent = (error as Error).message;
@@ -177,7 +220,7 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
         status.textContent = label('アップグレード中…', 'Upgrading…');
         try {
             // A plan with any blocked step cannot be applied: plan again with only the selected rows.
-            const result = await updates.planUpgrades({confirmedSuggestions: [...confirmed], only}, controller.signal);
+            const result = await updates.planUpgrades({...choices(), only}, controller.signal);
             if (controller.signal.aborted) return;
             if (result.plan.blocked || result.upgrades.some(item => !isUpgradable(item) || expected.get(item.id) !== promise(item))) {
                 // Something changed since the list was shown: show it again rather than apply what was not shown.
