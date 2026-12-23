@@ -1,3 +1,4 @@
+import {claimDrawer} from './drawer-owner.ts';
 import {createLayout, createSplitter, splitAxis} from './index.ts';
 import {createTargetList} from './targets.ts';
 import type {DrawerView, DrawerViews} from './drawer-views.ts';
@@ -343,6 +344,12 @@ export function createStandardLayout(React, {styles, targetStyles, context, Layo
                 button.ownerDocument.defaultView?.requestAnimationFrame(() => button.focus({preventScroll: true}));
             } else button?.focus({preventScroll: true});
         }, [focusBoundary, showTrigger, setEngaged]);
+        useLayoutEffect(() => {
+            if (movableStage && open) return claimDrawer(drawer.current.ownerDocument, edge, () => {
+                setHovered(false);
+                setEngaged(false);
+            });
+        }, [movableStage, open, edge, setEngaged]);
         useLayoutEffect(() => {
             if (!closePanelRef || !open) return;
             closePanelRef.current = closePanel;

@@ -48,6 +48,10 @@
       "default": "./dist/edit-menu.js"
     },
     "./edit-menu.css": "./src/edit-menu.css",
+    "./panel-host": {
+      "types": "./dist/panel-host.d.ts",
+      "default": "./dist/panel-host.js"
+    },
     "./code-menu": {
       "types": "./dist/code-menu.d.ts",
       "default": "./dist/code-menu.js"
