@@ -55,3 +55,44 @@ test('blocked popup falls back to drawer, and preserves a working view on retry'
     panel.dispose();
     doc.defaultView.close();
 });
+
+test('all six transitions preserve one view and only a user window close ends observation', async () => {
+    const doc = new JSDOM('<main></main>', {url: 'https://example.org/'}).window.document;
+    const vm = {};
+    let session, child, disconnect, closed = 0;
+    getDocumentWorkspace(vm).connect(request => {
+        if (!session) session = request.mount(doc.querySelector('main'), () => {
+            session.dispose();
+            session = undefined;
+        });
+    });
+    const content = doc.createElement('input');
+    content.value = '16 / 17';
+    const panel = createPanelHost(vm, doc, {open() {
+        const target = new JSDOM('<main></main>').window;
+        target.focus = () => {};
+        child = target.document;
+        const signal = new AbortController();
+        disconnect = () => signal.abort('child-closed');
+        return {ready: Promise.resolve({mount: child.querySelector('main')}), disconnected: signal.signal,
+            close() {signal.abort(); target.close();}};
+    }})({id: 'test', title: 'Test', content, japanese: false, onClose: () => closed++});
+    for (const mode of ['drawer', 'tab', 'window', 'drawer', 'window', 'tab', 'drawer', 'window']) {
+        panel.show(mode);
+        await Promise.resolve();
+        assert.equal(closed, 0);
+        assert.equal(content.ownerDocument, mode === 'window' ? child : doc);
+        assert.equal(content.value, '16 / 17');
+        assert.equal(content.isConnected, true);
+        assert.equal(doc.querySelectorAll('[data-panel-host]').length, mode === 'window' ? 0 : 1);
+    }
+    disconnect();
+    assert.equal(closed, 1);
+    assert.equal(content.ownerDocument, doc);
+    assert.equal(content.isConnected, false);
+    panel.show('drawer');
+    assert.equal(content.value, '16 / 17');
+    panel.dispose();
+    assert.equal(closed, 1);
+    doc.defaultView.close();
+});
