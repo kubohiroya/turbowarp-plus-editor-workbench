@@ -110,8 +110,7 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
         const hide = button(ja ? '隠す' : 'Hide', '−', () => conceal());
         const status = doc.createElement('small');
         status.setAttribute('role', 'status');
-        const closeButton = button(ja ? '閉じる' : 'Close', '×', () => close());
-        bar.append(heading, menu, hide, closeButton);
+        bar.append(heading, menu, hide, button(ja ? '閉じる' : 'Close', '×', () => close()));
         // Isolate content that carries a standalone overlay z-index from the layout menu.
         const body = doc.createElement('div');
         body.style.cssText = 'isolation:isolate;display:flex;flex-direction:column;flex:1;min-height:0';
@@ -140,9 +139,9 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
             const restore = menu.contains(menu.ownerDocument.activeElement);
             unmountComponentAtNode(menu);
             parent.append(frame);
-            // The tab strip has the layout menu and the close button of a panel in a tab.
+            // The tab strip has the title, the layout menu and the close button of a panel in a tab.
             if (!tabStrip) mountMenu(next.mode);
-            menu.hidden = closeButton.hidden = tabStrip;
+            bar.style.display = tabStrip ? 'none' : 'flex';
             if (restore) menu.querySelector('button')?.focus({preventScroll: true});
             hide.hidden = next.mode !== 'drawer';
             frame.dataset.panelPresentation = next.mode;

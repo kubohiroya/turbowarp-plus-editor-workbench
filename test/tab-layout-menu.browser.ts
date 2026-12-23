@@ -97,6 +97,8 @@ test('a run view or panel in a tab has one layout button and one close button', 
     const inspector = group('データ構造の観察');
     await expect(inspector.locator('button[aria-haspopup=menu]')).toHaveCount(1);
     await expect(inspector.locator('[data-panel-host] button:visible')).toHaveCount(0);
+    // The tab names the panel, so no heading repeats it.
+    await expect(inspector.getByText('データ構造の観察').filter({visible: true})).toHaveCount(1);
     await inspector.locator('.tw-plus-sprite-layout-menu-trigger').focus();
     await page.keyboard.press('ArrowDown');
     await expect(menu.getByRole('menuitem', {name: 'タブで表示'})).toBeFocused();
@@ -104,6 +106,7 @@ test('a run view or panel in a tab has one layout button and one close button', 
     await menu.getByRole('menuitem', {name: '引出しで表示'}).click();
     await expect(panelTab).toHaveCount(0);
     await expect(page.locator('[data-panel-drawer] button:visible')).toHaveCount(3);
+    await expect(page.locator('[data-panel-drawer] strong')).toBeVisible();
     assert.equal(await page.evaluate(() => (window as any).panelCloses), 0);
 
     // The close button of the tab ends the panel, as the removed button did.
