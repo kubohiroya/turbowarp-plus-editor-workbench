@@ -173,6 +173,7 @@ turbowarp-plus-editor の `packages/editor-ui` と `packages/editor-backpack` �
 | `./project-search` | 作品全体の検索と置換のボックス（検索そのものは `@kubohiroya/turbowarp-plus-editor-project-model` にある）。ブロックの結果を選ぶと、同じスプライトの一致箇所に縦横の帯とスクロールバーの目印を付け、選択中を黄色、ほかの一致を薄い灰色で示す（`@kubohiroya/turbowarp-plus-editor-block-guides`）。検索語を変える、Esc を押す、別の結果を選ぶ、スプライトを切り替えると消える |
 | `./project-load-progress`・`./project-load-progress-view`・`./project-size-approval` | 読み込みの進み具合と、標準の上限を超える作品を開く前の確認 |
 | `./stage-controls`・`./stage-controls-view` | 拡張が登録するステージの操作と、デバッガーと録画のボタンを含むメニューバーの表示 |
+| `./restart-indicator` | `attachRestartIndicator(button, {runtime, locale})` は、実行中だけホストの緑の旗を循環矢印に変え、解除用の関数を返す |
 | `./busy-cursor`・`./browser-tab-title` | 時間のかかる処理の待ちカーソルと、ブラウザーのタブの題名 |
 | `./cache-manager` | 「キャッシュ管理…」の画面。Loader の IndexedDB キャッシュを Title Menu の一覧表で見せ、プロジェクトのメニューの `cacheManager` から開く。`project`（project tools の `cacheManagerProject(vm)`）を渡すと、開いている作品の行を作品データのホストで埋め込み、Editor が保存を報告した後にだけ手放す |
 | `./backpack` | 別窓のバックパック。窓をまたぐコピーは `@kubohiroya/turbowarp-plus-editor-windows` を使う |
