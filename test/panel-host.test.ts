@@ -180,7 +180,7 @@ test('inspector drawer stays beside a stage and tracks stage resizing without hi
     win.close();
 });
 
-test('in a tab strip the panel leaves the layout menu and the close button to the strip, and has both elsewhere', () => {
+test('in a tab strip the panel leaves its title, layout menu and close button to the strip, and has them elsewhere', () => {
     const doc = new JSDOM('<main></main>', {url: 'https://example.org/'}).window.document;
     const vm = {}, content = doc.createElement('div');
     let closed = 0, session, request;
@@ -192,15 +192,15 @@ test('in a tab strip the panel leaves the layout menu and the close button to th
         onClose: () => closed++});
     const frame = () => content.closest<HTMLElement>('[data-panel-host]');
     const shown = () => ({menu: Boolean(frame().querySelector('[aria-haspopup=menu]')),
-        close: !frame().querySelector<HTMLElement>('[aria-label=Close]').hidden});
+        bar: frame().querySelector<HTMLElement>('[aria-label=Close]').parentElement.style.display !== 'none'});
     panel.show('drawer');
-    assert.deepEqual(shown(), {menu: true, close: true});
+    assert.deepEqual(shown(), {menu: true, bar: true});
     panel.show('tab');
-    assert.deepEqual(shown(), {menu: false, close: false});
+    assert.deepEqual(shown(), {menu: false, bar: false});
     const items = request.layoutItems();
     assert.deepEqual(items.map(({id, current}) => [id, current]), [['window', false], ['tab', true], ['drawer', false]]);
     items.find(({id}) => id === 'drawer').onSelect();
-    assert.deepEqual(shown(), {menu: true, close: true});
+    assert.deepEqual(shown(), {menu: true, bar: true});
     assert.equal(closed, 0);
     panel.show('tab');
     session.requestClose();
