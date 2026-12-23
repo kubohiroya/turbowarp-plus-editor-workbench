@@ -1,0 +1,195 @@
+import {createElement as element} from 'react';
+import {render, unmountComponentAtNode} from 'react-dom';
+import {IconMenuButton} from '@kubohiroya/turbowarp-plus-editor-windows';
+import {stagePresentationItems} from './stage-launcher.ts';
+import {panelLayoutIconPath} from './sprite-layout-menu.ts';
+import {getDocumentWorkspace} from './document-workspace.ts';
+import {claimDrawer} from './drawer-owner.ts';
+import type {SurfaceHost, MountedSurface, OpenRequest} from '@kubohiroya/turbowarp-plus-editor-windows/surfaces';
+
+export type Presentation = 'tab' | 'window' | 'drawer';
+export const modes: Presentation[] = ['tab', 'window', 'drawer'];
+export const presentationLabels = (ja: boolean) => ja ?
+    {tab: 'タブで表示', window: '別ウィンドウで表示', drawer: '引出しで表示'} :
+    {tab: 'Show in a tab', window: 'Show in a separate window', drawer: 'Show in the drawer'};
+
+interface Placement {mode: Presentation; reveal(): void; release(): void}
+interface Panel {
+    id: string;
+    title: string;
+    content: HTMLElement;
+    japanese: boolean;
+    onClose(): void;
+}
+
+// The editor owns content. A surface owns only its frame, never the VM or the recording.
+export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<OpenRequest, MountedSurface>) {
+    const workspace = getDocumentWorkspace(vm);
+    return ({id, title, content, japanese: ja, onClose}: Panel) => {
+        const key = 'tw-plus.panel.' + id;
+        let preferred: Presentation = 'drawer';
+        try {
+            const saved = doc.defaultView.localStorage.getItem(key) as Presentation;
+            if (modes.includes(saved)) preferred = saved;
+        } catch { /* storage disabled */ }
+        let current: Placement | undefined;
+        let pending: (() => void) | undefined;
+        const frame = doc.createElement('section');
+        frame.dataset.panelHost = id;
+        frame.style.cssText = 'display:flex;flex-direction:column;height:100%;min-height:0;background:white;color:#233853;font:14px system-ui';
+        const bar = doc.createElement('div');
+        bar.style.cssText = 'position:relative;z-index:1;display:flex;align-items:center;gap:6px;padding:8px;background:#edf3fa;flex-wrap:wrap';
+        const heading = doc.createElement('strong');
+        heading.textContent = title;
+        heading.style.flex = '1 1 120px';
+        const menu = doc.createElement('div');
+        const icon = element('svg', {viewBox: '-4 -4 24 24', fill: 'none', stroke: 'currentColor',
+            strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true},
+        element('path', {d: panelLayoutIconPath}));
+        const label = ja ? title + '（レイアウト）' : title + ' layout';
+        // The popout page only loads the surface shell. Keep its menu styles local to the frame.
+        const style = doc.createElement('style');
+        style.textContent = `
+        .tw-panel-layout.tw-icon-menu{position:relative;color:inherit}
+        .tw-panel-layout .tw-icon-menu__trigger{display:grid;place-items:center;width:32px;height:32px;padding:4px;
+            color:inherit;background:transparent;border:0;border-radius:4px;cursor:pointer}
+        .tw-panel-layout .tw-icon-menu__trigger-icon,.tw-panel-layout svg{display:block;width:24px;height:24px}
+        .tw-panel-layout .tw-icon-menu__menu{position:absolute;top:100%;right:0;z-index:5;width:max-content;
+            max-width:min(240px,75vw);padding:4px;background:white;color:#233853;border:1px solid #cdd6e1;
+            border-radius:5px;box-shadow:0 2px 8px #30364d45}
+        .tw-panel-layout .tw-icon-menu__menu button{display:flex;align-items:center;gap:8px;width:100%;
+            padding:8px 12px;text-align:start;font:inherit;color:inherit;border:0;background:transparent;cursor:pointer}
+        .tw-panel-layout .tw-icon-menu__item-icon svg{width:20px;height:20px}
+        .tw-panel-layout button[aria-current=true]{font-weight:bold;background:#e1effc}
+        .tw-panel-layout button[aria-current=true]::after{content:'✓';margin-inline-start:auto}
+        .tw-panel-layout button:hover,.tw-panel-layout button:focus-visible{background:#d7e7f9}
+        .tw-panel-layout button:focus-visible{outline:2px solid #227eb0}`;
+        function mountMenu(mode: Presentation) {
+            const items = stagePresentationItems(ja ? 'ja' : 'en', mode, {
+                tab: () => show('tab'), drawer: () => show('drawer'),
+                window: popup ? () => show('window') : undefined
+            });
+            render(element(IconMenuButton, {label, icon, items, className: 'tw-panel-layout'}), menu);
+        }
+        const button = (label: string, text: string, action: () => void) => {
+            const node = doc.createElement('button');
+            node.type = 'button';
+            node.title = label;
+            node.setAttribute('aria-label', label);
+            node.textContent = text;
+            node.onclick = action;
+            node.style.cssText = 'background:transparent;border:0;color:inherit;font-size:18px;cursor:pointer';
+            return node;
+        };
+        const hide = button(ja ? '隠す' : 'Hide', '−', () => conceal());
+        const status = doc.createElement('small');
+        status.setAttribute('role', 'status');
+        bar.append(heading, menu, hide, button(ja ? '閉じる' : 'Close', '×', () => close()));
+        // Isolate content that carries a standalone overlay z-index from the layout menu.
+        const body = doc.createElement('div');
+        body.style.cssText = 'isolation:isolate;display:flex;flex-direction:column;flex:1;min-height:0';
+        body.append(content);
+        frame.append(style, bar, status, body);
+        let releaseSlot: (() => void) | undefined;
+        function conceal() {
+            frame.parentElement.hidden = true;
+            releaseSlot?.();
+        }
+        function close(notify = true) {
+            pending?.();
+            pending = undefined;
+            const previous = current;
+            current = undefined;
+            unmountComponentAtNode(menu);
+            frame.remove();
+            doc.adoptNode(frame);
+            previous?.release();
+            if (notify && previous) onClose();
+        }
+        function place(next: Placement, parent: HTMLElement) {
+            const previous = current;
+            current = next;
+            // React 16 delegates to the owning document. Rebind just the menu when moving windows.
+            const restore = menu.contains(menu.ownerDocument.activeElement);
+            unmountComponentAtNode(menu);
+            parent.append(frame);
+            mountMenu(next.mode);
+            if (restore) menu.querySelector('button')?.focus({preventScroll: true});
+            hide.hidden = next.mode !== 'drawer';
+            preferred = next.mode;
+            previous?.release();
+            try { doc.defaultView.localStorage.setItem(key, preferred); } catch { /* session only */ }
+            next.reveal();
+        }
+        function fallback() {
+            if (!current) show('drawer');
+            status.textContent = ja ? '表示先を開けませんでした。別の表示先を選んでください。' :
+                'Unable to open this view. Choose another location.';
+        }
+        function show(mode: Presentation = current?.mode ?? preferred) {
+            pending?.();
+            pending = undefined;
+            status.textContent = '';
+            if (current?.mode === mode) return current.reveal();
+            if (mode === 'window') {
+                try {
+                    const connection = popup?.open({});
+                    if (!connection) return fallback();
+                    const cancel = () => connection.close();
+                    pending = cancel;
+                    connection.ready.then(({mount}) => {
+                        if (pending !== cancel) return;
+                        pending = undefined;
+                        mount.ownerDocument.title = title;
+                        const next: Placement = {mode, release: cancel, reveal: () => mount.ownerDocument.defaultView?.focus()};
+                        connection.disconnected.addEventListener('abort', () => {
+                            if (current === next) close();
+                        }, {once: true});
+                        place(next, mount);
+                    }, () => {
+                        if (pending !== cancel) return;
+                        pending = undefined;
+                        cancel();
+                        fallback();
+                    });
+                } catch { fallback(); }
+            } else if (mode === 'tab') {
+                const request = {
+                    reference: {providerId: 'utility', documentId: id}, filename: title, title, transient: true, area: id,
+                    mount(parent: HTMLElement, remove: () => void) {
+                        if (pending !== cancel) {
+                            remove();
+                            return {requestClose: remove, dispose() {}};
+                        }
+                        pending = undefined;
+                        const next: Placement = {mode, release: remove, reveal: () => workspace.open(request)};
+                        place({...next, reveal() {}}, parent);
+                        current = next;
+                        return {requestClose: remove, dispose() {if (current === next) {
+                            current = undefined;
+                            unmountComponentAtNode(menu);
+                            frame.remove();
+                            onClose();
+                        }}};
+                    }
+                };
+                const cancel = () => {};
+                pending = cancel;
+                if (!workspace.open(request)) {
+                    pending = undefined;
+                    fallback();
+                }
+            } else {
+                const drawer = doc.createElement('aside');
+                drawer.dataset.panelDrawer = id;
+                drawer.style.cssText = 'position:fixed;inset:48px 0 0 auto;width:min(420px,96vw);z-index:90;box-shadow:-3px 2px 14px #132b4833;border-left:1px solid #bcccdc';
+                doc.body.append(drawer);
+                place({mode, reveal() {
+                    releaseSlot = claimDrawer(doc, 'right', conceal);
+                    drawer.hidden = false;
+                }, release() {releaseSlot?.(); drawer.remove();}}, drawer);
+            }
+        }
+        return {show, close, dispose: () => close(false)};
+    };
+}

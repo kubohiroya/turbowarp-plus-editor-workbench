@@ -36,7 +36,7 @@ async function render(t, locale = 'ja', overrides: Record<string, unknown> = {})
         for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key);
     });
     const vm = overrides.vm as object | undefined;
-    act(() => root.render(h(CodeMenu, {locale, vm, getCode: () => commands, MenuLabel, MenuBarMenu, MenuSection, MenuItem,
+    act(() => root.render(h(CodeMenu, {locale, vm, inspectData: overrides.inspectData, getCode: () => commands, MenuLabel, MenuBarMenu, MenuSection, MenuItem,
         renderIcon: icon => h('i', {'data-icon': icon})})));
     const document = dom.window.document;
     const openMenu = () => act(() => (document.querySelector('[data-label]') as HTMLElement).click());
@@ -96,4 +96,17 @@ test('Find Duplicate Code opens what the editor tabs connected for the project, 
     press('Find Duplicate Code');
     assert.deepEqual(opened, ['open']);
     assert.equal(document.querySelector('ul'), null);
+});
+
+test('inspector can be opened without a code area or an extension', async t => {
+    const modes = [];
+    const {openMenu, press} = await render(t, 'ja', {
+        canArrange: () => false, inspectData: mode => modes.push(mode)
+    });
+    for (const label of ['タブで表示', '別ウィンドウで表示', '引出しで表示']) {
+        openMenu();
+        press('データ構造の観察');
+        press(label);
+    }
+    assert.deepEqual(modes, ['tab', 'window', 'drawer']);
 });

@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-plus-editor-workbench",
-  "version": "0.77.4",
+  "version": "0.78.0",
   "description": "The TurboWarp Plus Editor workbench: layout, dockable sprite tabs, stage, debugger tab and file menu",
   "type": "module",
   "license": "MPL-2.0",
@@ -48,6 +48,10 @@
       "default": "./dist/edit-menu.js"
     },
     "./edit-menu.css": "./src/edit-menu.css",
+    "./panel-host": {
+      "types": "./dist/panel-host.d.ts",
+      "default": "./dist/panel-host.js"
+    },
     "./code-menu": {
       "types": "./dist/code-menu.d.ts",
       "default": "./dist/code-menu.js"
