@@ -90,12 +90,12 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
         .tw-panel-layout button[aria-current=true]::after{content:'✓';margin-inline-start:auto}
         .tw-panel-layout button:hover,.tw-panel-layout button:focus-visible{background:#d7e7f9}
         .tw-panel-layout button:focus-visible{outline:2px solid #227eb0}`;
+        const layoutItems = (mode: Presentation) => stagePresentationItems(ja ? 'ja' : 'en', mode, {
+            tab: () => show('tab'), drawer: () => show('drawer'),
+            window: popup ? () => show('window') : undefined
+        });
         function mountMenu(mode: Presentation) {
-            const items = stagePresentationItems(ja ? 'ja' : 'en', mode, {
-                tab: () => show('tab'), drawer: () => show('drawer'),
-                window: popup ? () => show('window') : undefined
-            });
-            render(element(IconMenuButton, {label, icon, items, className: 'tw-panel-layout'}), menu);
+            render(element(IconMenuButton, {label, icon, items: layoutItems(mode), className: 'tw-panel-layout'}), menu);
         }
         const button = (label: string, text: string, action: () => void) => {
             const node = doc.createElement('button');
@@ -110,7 +110,8 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
         const hide = button(ja ? '隠す' : 'Hide', '−', () => conceal());
         const status = doc.createElement('small');
         status.setAttribute('role', 'status');
-        bar.append(heading, menu, hide, button(ja ? '閉じる' : 'Close', '×', () => close()));
+        const closeButton = button(ja ? '閉じる' : 'Close', '×', () => close());
+        bar.append(heading, menu, hide, closeButton);
         // Isolate content that carries a standalone overlay z-index from the layout menu.
         const body = doc.createElement('div');
         body.style.cssText = 'isolation:isolate;display:flex;flex-direction:column;flex:1;min-height:0';
@@ -132,14 +133,16 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
             previous?.release();
             if (notify && previous) onClose();
         }
-        function place(next: Placement, parent: HTMLElement) {
+        function place(next: Placement, parent: HTMLElement, tabStrip = false) {
             const previous = current;
             current = next;
             // React 16 delegates to the owning document. Rebind just the menu when moving windows.
             const restore = menu.contains(menu.ownerDocument.activeElement);
             unmountComponentAtNode(menu);
             parent.append(frame);
-            mountMenu(next.mode);
+            // The tab strip has the layout menu and the close button of a panel in a tab.
+            if (!tabStrip) mountMenu(next.mode);
+            menu.hidden = closeButton.hidden = tabStrip;
             if (restore) menu.querySelector('button')?.focus({preventScroll: true});
             hide.hidden = next.mode !== 'drawer';
             frame.dataset.panelPresentation = next.mode;
@@ -195,14 +198,15 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
             } else if (mode === 'tab') {
                 const request = {
                     reference: {providerId: 'utility', documentId: id}, filename: title, title, transient: true, area: id,
-                    mount(parent: HTMLElement, remove: () => void) {
+                    layoutItems: () => layoutItems('tab'),
+                    mount(parent: HTMLElement, remove: () => void, _onSaveAvailable?: () => void, host?: {tabStrip: boolean}) {
                         if (pending !== cancel) {
                             remove();
                             return {requestClose: remove, dispose() {}};
                         }
                         pending = undefined;
                         const next: Placement = {mode, release: remove, reveal: () => workspace.open(request)};
-                        place({...next, reveal() {}}, parent);
+                        place({...next, reveal() {}}, parent, host?.tabStrip);
                         current = next;
                         report?.(result(next));
                         return {requestClose: remove, dispose() {if (current === next) {

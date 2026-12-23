@@ -1,3 +1,5 @@
+import type {IconMenuItem} from '@kubohiroya/turbowarp-plus-editor-windows';
+
 interface DocumentPanelSession {
     requestClose(): void;
     dispose(): void;
@@ -40,7 +42,11 @@ export interface DocumentPanelRequest {
     /** Dynamic close protection, including the utility's last required view. */
     canClose?(): boolean;
     subscribeCloseState?(listener: () => void): () => void;
-    mount(element: HTMLElement, close: () => void, onSaveAvailable?: () => void): DocumentPanelSession;
+    /** Items for the layout menu of the tab strip while this tab is the active one. */
+    layoutItems?(): IconMenuItem[];
+    /** `tabStrip` tells that the tab strip has the close button and shows `layoutItems`, so the content needs neither. */
+    mount(element: HTMLElement, close: () => void, onSaveAvailable?: () => void,
+        host?: {tabStrip: boolean}): DocumentPanelSession;
 }
 
 export const documentPanelTitle = ({title, filename, reference: {providerId, documentId}}: DocumentPanelRequest) =>

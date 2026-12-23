@@ -179,3 +179,31 @@ test('inspector drawer stays beside a stage and tracks stage resizing without hi
     panel.dispose();
     win.close();
 });
+
+test('in a tab strip the panel leaves the layout menu and the close button to the strip, and has both elsewhere', () => {
+    const doc = new JSDOM('<main></main>', {url: 'https://example.org/'}).window.document;
+    const vm = {}, content = doc.createElement('div');
+    let closed = 0, session, request;
+    getDocumentWorkspace(vm).connect(next => {
+        request = next;
+        session = next.mount(doc.querySelector('main'), () => session.dispose(), undefined, {tabStrip: true});
+    });
+    const panel = createPanelHost(vm, doc)({id: 'inspect', title: 'Inspector', content, japanese: false,
+        onClose: () => closed++});
+    const frame = () => content.closest<HTMLElement>('[data-panel-host]');
+    const shown = () => ({menu: Boolean(frame().querySelector('[aria-haspopup=menu]')),
+        close: !frame().querySelector<HTMLElement>('[aria-label=Close]').hidden});
+    panel.show('drawer');
+    assert.deepEqual(shown(), {menu: true, close: true});
+    panel.show('tab');
+    assert.deepEqual(shown(), {menu: false, close: false});
+    const items = request.layoutItems();
+    assert.deepEqual(items.map(({id, current}) => [id, current]), [['window', false], ['tab', true], ['drawer', false]]);
+    items.find(({id}) => id === 'drawer').onSelect();
+    assert.deepEqual(shown(), {menu: true, close: true});
+    assert.equal(closed, 0);
+    panel.show('tab');
+    session.requestClose();
+    assert.equal(closed, 1);
+    doc.defaultView.close();
+});

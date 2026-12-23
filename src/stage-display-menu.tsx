@@ -59,6 +59,15 @@ export function createStageDisplayMenu({WindowLayoutContext, StageDisplayMenuCon
             className={`${styles.stageDisplayMenu} ${workbenchStyles.stagePresentationMenu} ${className}`} />;
     }
 
+    /** The run view in a tab: the layout menu of the tab strip shows the items, so the stage has no button of its own. */
+    function TabStripItems({items, publish}: {items: IconMenuItem[]; publish(items: IconMenuItem[] | null): void}) {
+        React.useLayoutEffect(() => {
+            publish(items);
+            return () => publish(null);
+        });
+        return null;
+    }
+
     const EditorStageFullscreenMenu = connectFullscreen(function EditorStageFullscreenMenu({header, locale, onExit}: {
         header: HTMLElement; locale: string; onExit(): void;
     }) {
@@ -97,6 +106,7 @@ export function createStageDisplayMenu({WindowLayoutContext, StageDisplayMenuCon
                     icon: dockIcon(true), separatorBefore: true, onSelect: dockAction.dock}
             ]} />;
         }
+        const publish = stage?.docked && !detached ? stage.commands?.setLayoutItems : undefined;
         const dockLabel = stageDockActionLabel(locale, {drawer: stageDrawer, detached, external: dockAction?.external});
 
         const selectDisplay = action => {
@@ -143,9 +153,10 @@ export function createStageDisplayMenu({WindowLayoutContext, StageDisplayMenuCon
                     strokeLinecap="round" aria-hidden="true"><path d="m4.5 4.5 7 7m0-7-7 7" /></svg>,
                 onSelect: inTab ? stage.commands.close : () => closeDrawer?.current?.()
             };
-            return <StageLayoutMenu locale={locale} items={withMenuItems(locale, vm, [
-                ...placement, {...enterFullscreen, separatorBefore: true}, ...items, close
-            ])} />;
+            const own = [...placement, {...enterFullscreen, separatorBefore: true}, ...items];
+            // The tab itself has the close button.
+            if (publish) return <TabStripItems publish={publish} items={withMenuItems(locale, vm, own)} />;
+            return <StageLayoutMenu locale={locale} items={withMenuItems(locale, vm, [...own, close])} />;
         }
         if (drawerPin) items.push(drawerPin);
         items.push(japanese ? enterFullscreen : {...enterFullscreen, label: fullscreen.title});
@@ -183,6 +194,7 @@ export function createStageDisplayMenu({WindowLayoutContext, StageDisplayMenuCon
                 dockAction.dock();
             } : openWindow
         });
+        if (publish) return <TabStripItems publish={publish} items={withMenuItems(locale, vm, items)} />;
         return <StageLayoutMenu locale={locale} items={withMenuItems(locale, vm, items)}
             className={stageHidden ? styles.visibleWhenStageHidden : undefined} />;
     }
