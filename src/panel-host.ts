@@ -1,3 +1,8 @@
+import {createElement as element} from 'react';
+import {render, unmountComponentAtNode} from 'react-dom';
+import {IconMenuButton} from '@kubohiroya/turbowarp-plus-editor-windows';
+import {stagePresentationItems} from './stage-launcher.ts';
+import {panelLayoutIconPath} from './sprite-layout-menu.ts';
 import {getDocumentWorkspace} from './document-workspace.ts';
 import {claimDrawer} from './drawer-owner.ts';
 import type {SurfaceHost, MountedSurface, OpenRequest} from '@kubohiroya/turbowarp-plus-editor-windows/surfaces';
@@ -37,13 +42,34 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
         const heading = doc.createElement('strong');
         heading.textContent = title;
         heading.style.flex = '1 1 120px';
-        const select = doc.createElement('select');
-        select.setAttribute('aria-label', ja ? '表示先' : 'Display in');
-        for (const mode of modes) {
-            const option = doc.createElement('option');
-            option.textContent = presentationLabels(ja)[mode];
-            option.value = mode;
-            select.append(option);
+        const menu = doc.createElement('div');
+        const icon = element('svg', {viewBox: '-4 -4 24 24', fill: 'none', stroke: 'currentColor',
+            strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true},
+        element('path', {d: panelLayoutIconPath}));
+        const label = ja ? title + '（レイアウト）' : title + ' layout';
+        // The popout page only loads the surface shell. Keep its menu styles local to the frame.
+        const style = doc.createElement('style');
+        style.textContent = `
+        .tw-panel-layout.tw-icon-menu{position:relative;color:inherit}
+        .tw-panel-layout .tw-icon-menu__trigger{display:grid;place-items:center;width:32px;height:32px;padding:4px;
+            color:inherit;background:transparent;border:0;border-radius:4px;cursor:pointer}
+        .tw-panel-layout .tw-icon-menu__trigger-icon,.tw-panel-layout svg{display:block;width:24px;height:24px}
+        .tw-panel-layout .tw-icon-menu__menu{position:absolute;top:100%;right:0;z-index:5;width:max-content;
+            max-width:min(240px,75vw);padding:4px;background:white;color:#233853;border:1px solid #cdd6e1;
+            border-radius:5px;box-shadow:0 2px 8px #30364d45}
+        .tw-panel-layout .tw-icon-menu__menu button{display:flex;align-items:center;gap:8px;width:100%;
+            padding:8px 12px;text-align:start;font:inherit;color:inherit;border:0;background:transparent;cursor:pointer}
+        .tw-panel-layout .tw-icon-menu__item-icon svg{width:20px;height:20px}
+        .tw-panel-layout button[aria-current=true]{font-weight:bold;background:#e1effc}
+        .tw-panel-layout button[aria-current=true]::after{content:'✓';margin-inline-start:auto}
+        .tw-panel-layout button:hover,.tw-panel-layout button:focus-visible{background:#d7e7f9}
+        .tw-panel-layout button:focus-visible{outline:2px solid #227eb0}`;
+        function mountMenu(mode: Presentation) {
+            const items = stagePresentationItems(ja ? 'ja' : 'en', mode, {
+                tab: () => show('tab'), drawer: () => show('drawer'),
+                window: popup ? () => show('window') : undefined
+            });
+            render(element(IconMenuButton, {label, icon, items, className: 'tw-panel-layout'}), menu);
         }
         const button = (label: string, text: string, action: () => void) => {
             const node = doc.createElement('button');
@@ -58,8 +84,8 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
         const hide = button(ja ? '隠す' : 'Hide', '−', () => conceal());
         const status = doc.createElement('small');
         status.setAttribute('role', 'status');
-        bar.append(heading, select, hide, button(ja ? '閉じる' : 'Close', '×', () => close()));
-        frame.append(bar, status, content);
+        bar.append(heading, menu, hide, button(ja ? '閉じる' : 'Close', '×', () => close()));
+        frame.append(style, bar, status, content);
         let releaseSlot: (() => void) | undefined;
         function conceal() {
             frame.parentElement.hidden = true;
@@ -70,6 +96,7 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
             pending = undefined;
             const previous = current;
             current = undefined;
+            unmountComponentAtNode(menu);
             frame.remove();
             doc.adoptNode(frame);
             previous?.release();
@@ -78,10 +105,14 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
         function place(next: Placement, parent: HTMLElement) {
             const previous = current;
             current = next;
+            // React 16 delegates to the owning document. Rebind just the menu when moving windows.
+            const restore = menu.contains(menu.ownerDocument.activeElement);
+            unmountComponentAtNode(menu);
             parent.append(frame);
+            mountMenu(next.mode);
+            if (restore) menu.querySelector('button')?.focus({preventScroll: true});
             hide.hidden = next.mode !== 'drawer';
             preferred = next.mode;
-            select.value = preferred;
             previous?.release();
             try { doc.defaultView.localStorage.setItem(key, preferred); } catch { /* session only */ }
             next.reveal();
@@ -95,7 +126,6 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
             pending?.();
             pending = undefined;
             status.textContent = '';
-            select.value = current?.mode ?? preferred;
             if (current?.mode === mode) return current.reveal();
             if (mode === 'window') {
                 try {
@@ -133,6 +163,7 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
                         current = next;
                         return {requestClose: remove, dispose() {if (current === next) {
                             current = undefined;
+                            unmountComponentAtNode(menu);
                             frame.remove();
                             onClose();
                         }}};
@@ -155,7 +186,6 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
                 }, release() {releaseSlot?.(); drawer.remove();}}, drawer);
             }
         }
-        select.onchange = () => show(select.value as Presentation);
         return {show, close, dispose: () => close(false)};
     };
 }
