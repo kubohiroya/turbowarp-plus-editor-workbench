@@ -154,6 +154,10 @@
       "types": "./dist/stage-controls-view.d.ts",
       "default": "./dist/stage-controls-view.js"
     },
+    "./restart-indicator": {
+      "types": "./dist/restart-indicator.d.ts",
+      "default": "./dist/restart-indicator.js"
+    },
     "./stage-controls.css": "./src/stage-controls.css",
     "./stage-surface": {
       "types": "./dist/stage-surface.d.ts",
