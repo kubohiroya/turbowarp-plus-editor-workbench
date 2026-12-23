@@ -165,23 +165,27 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         navigation.hidden = true;
         navigation.setAttribute('aria-label', ja ? '単元の移動' : 'Lesson navigation');
         navigation.dataset.kamishibaiKeymapIgnore = '';
-        const action = (label: string, title: string, activate: () => void) => {
+        const action = (label: string, title: string, activate: () => void, primary = false) => {
             const button = add(navigation, 'button', label);
             button.type = 'button';
             button.title = title;
+            if (primary) button.dataset.primary = '';
             button.onclick = event => {
                 event.stopPropagation();
                 activate();
             };
         };
+        // The green flag stops the story and clears this history on PROJECT_START.
+        action(ja ? 'この単元の最初に戻る' : 'Restart this lesson',
+            ja ? '最初のセリフからやり直す' : 'Play again from the first line', () => runtime.greenFlag?.());
         if (destinations.next) {
-            action(ja ? '次の単元へ' : 'Next lesson', ja ? 'このタブで開く' : 'Open in this tab', () => {
+            action(ja ? '次の単元を開く' : 'Open the next lesson', ja ? 'このタブで開く' : 'Open in this tab', () => {
                 if (onNextLesson) onNextLesson(destinations.project);
                 else view.open(destinations.next.href, '_self');
-            });
+            }, true);
         }
-        action(ja ? '講座一覧へ' : 'Course index', ja ? '新しいタブで開く' : 'Open in a new tab',
-            () => view.open(destinations.catalog.href, '_blank', 'noopener,noreferrer'));
+        action(ja ? 'この講座のトップに戻る' : 'Back to the course top', ja ? '新しいタブで開く' : 'Open in a new tab',
+            () => view.open(destinations.catalog.href, '_blank', 'noopener,noreferrer'), !destinations.next);
     }
     stage.append(root);
     const active = () => !root.hidden && !state.native;
@@ -310,8 +314,26 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         syncPoint();
     };
     runtime.on('TW_PLUS_TUTORIAL_HELP_READY', helpReady);
+    // Kamishibai 4.0.109-4.0.124 returns to its title menu after the story. Once the lesson's
+    // last line is read, keep the conversation over that menu so it cannot restart the story.
+    const covered = new Set<HTMLElement>();
+    const cover = (ended: boolean) => {
+        root.toggleAttribute('data-ended', ended);
+        toggle.hidden = ended;
+        const menus = ended ? stage.querySelectorAll<HTMLElement>(
+            '[data-dsl4-title-controls], [data-turbowarp-app-shell-title-controls]') : [];
+        for (const menu of menus) {
+            if (covered.has(menu) || menu.inert) continue;
+            menu.inert = true;
+            covered.add(menu);
+        }
+        if (ended) return;
+        for (const menu of covered) menu.inert = false;
+        covered.clear();
+    };
     const hide = () => {
         clearPoint();
+        cover(false);
         if (root.hidden) return;
         root.hidden = true;
         refresh();
@@ -335,12 +357,23 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         const text = runs ? runs.map(run => run.type === 'ruby' ? run.base : run.text).join('') : surface?.querySelector('text')?.textContent;
         if (!current || !text || !path) {
             // Keep the last speech and actions available after a final stage tap.
-            if (navigation && !navigation.hidden && report('storyStatusReporter') === 'finished') {
+            if (navigation && !navigation.hidden && lines.length &&
+                ['finished', 'title', 'idle', 'stopped'].includes(report('storyStatusReporter'))) {
                 clearPoint();
+                if (state.native) {
+                    state.native = false;
+                    mode();
+                }
+                cover(true);
+                if (root.hidden) {
+                    root.hidden = false;
+                    mode();
+                }
                 return;
             }
             return hide();
         }
+        cover(false);
         const {actor, speaker} = current;
         const paused = report('storyStatusReporter') === 'paused';
         if (!hint.textContent || key.hidden !== paused) {
@@ -447,6 +480,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             figures.dispose();
             runtime.off('KAMISHIBAI_CHAT_PRESENTATION', schedule);
             clearPoint();
+            cover(false);
             if (popout) runtime.off('KAMISHIBAI_GUIDE_POINT', cue);
             view.cancelAnimationFrame(frame);
             observer.disconnect();

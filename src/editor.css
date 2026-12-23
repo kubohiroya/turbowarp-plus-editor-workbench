@@ -1455,6 +1455,8 @@ details.layout-menu button {
     overflow-wrap: anywhere;
 }
 :global(.plus-tutorial-chat:not([hidden])) { display: flex; flex-direction: column; }
+/* After the last line, cover Kamishibai's title menu (z-index 2147483600) and take its taps. */
+:global(.plus-tutorial-chat[data-ended]) { z-index: 2147483610; pointer-events: auto; }
 :global(.plus-tutorial-chat) header, :global(.plus-tutorial-chat) footer {
     display: flex;
     align-items: center;
@@ -1663,7 +1665,7 @@ details.layout-menu button {
     background: #285990;
     font-size: 14px;
 }
-:global(.plus-tutorial-chat) footer nav button + button { background: white; color: #214b7d; }
+:global(.plus-tutorial-chat) footer nav button:not([data-primary]) { background: white; color: #214b7d; }
 :global(.plus-tutorial-chat) footer nav button:hover { background: #163f72; color: white; }
 :global(.plus-tutorial-chat) footer nav button:focus-visible { outline: 3px solid #5286c2; outline-offset: 2px; }
 

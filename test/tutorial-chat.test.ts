@@ -139,7 +139,7 @@ test('the title follows script position through jumps, rewinds and script edits'
     chat.dispose();
 });
 
-test('last speech offers the next project and the catalog, including after a final tap', async () => {
+test('last speech offers a restart, the next project and the course top, including after a final tap', async () => {
     const {runtime, stage, mount, speak, config, frame} = fixture();
     Object.assign(config, {lessonNavigation: {course: 'intro', next: 'keyword-search'}});
     Object.assign(runtime.extensionStorage.kubohiroyakamishibairuntime4, {
@@ -154,9 +154,9 @@ test('last speech offers the next project and the catalog, including after a fin
     await speak('Pura', 'first', 1, 'B');
     assert.equal(nav.hidden, false);
     const buttons = [...nav.querySelectorAll('button')];
-    assert.deepEqual(buttons.map(b => b.textContent), ['次の単元へ', '講座一覧へ']);
-    assert.deepEqual(buttons.map(b => b.title), ['このタブで開く', '新しいタブで開く']);
-    for (const b of buttons) b.click();
+    assert.deepEqual(buttons.map(b => b.textContent), ['この単元の最初に戻る', '次の単元を開く', 'この講座のトップに戻る']);
+    assert.deepEqual(buttons.map(b => b.title), ['最初のセリフからやり直す', 'このタブで開く', '新しいタブで開く']);
+    for (const b of buttons.slice(1)) b.click();
     const next = new URL(opened[0][0]);
     assert.equal(next.origin + next.pathname, 'https://kubohiroya.github.io/turbowarp-plus-editor/editor.html');
     assert.equal(next.searchParams.get('project_url'), 'https://kubohiroya.github.io/turbowarp-plus-guides-intro/work/keyword-search-4.0.sb3');
@@ -178,6 +178,103 @@ test('last speech offers the next project and the catalog, including after a fin
     chat.dispose();
 });
 
+test('English labels name the same three lesson actions', async () => {
+    const {runtime, stage, speak, config} = fixture();
+    Object.assign(config, {lessonNavigation: {course: 'intro', next: 'keyword-search'}});
+    Object.assign(runtime.extensionStorage.kubohiroyakamishibairuntime4, {source: {text: 'scenes: {first: [{Moko.say: A}]}'}});
+    const chat = mountTutorialChat(runtime, stage, 'en', () => {});
+    await speak('Moko', 'first', 0, 'A');
+    assert.deepEqual([...stage.querySelectorAll('footer nav button')].map(b => b.textContent),
+        ['Restart this lesson', 'Open the next lesson', 'Back to the course top']);
+    chat.dispose();
+});
+
+for (const status of ['finished', 'title', 'idle']) {
+    test(`the ended lesson keeps its chat over the title menu when the story is ${status}`, async () => {
+        const {runtime, stage, mount, speak, config, frame} = fixture();
+        Object.assign(config, {lessonNavigation: {course: 'intro', next: 'keyword-search'}});
+        Object.assign(runtime.extensionStorage.kubohiroyakamishibairuntime4, {
+            source: {text: 'scenes: {first: [{Moko.say: A}, {Pura.say: B}]}'}
+        });
+        let story = 'running';
+        const get = runtime.getOpcodeFunction;
+        runtime.getOpcodeFunction = opcode => opcode.endsWith('__storyStatusReporter') ? () => story : get(opcode);
+        const chat = mount();
+        const root = stage.querySelector<HTMLElement>('.plus-tutorial-chat');
+        const nav = stage.querySelector('footer nav');
+        await speak('Moko', 'first', 0, 'A');
+        await speak('Pura', 'first', 1, 'B');
+        assert.ok(!root.hasAttribute('data-ended'));
+        // The final tap ends the story; older Kamishibai then shows its title menu.
+        story = status;
+        const menu = stage.ownerDocument.createElement('section');
+        menu.dataset.dsl4TitleControls = 'true';
+        menu.append(stage.ownerDocument.createElement('button'));
+        stage.querySelector('svg').replaceChildren();
+        stage.append(menu);
+        await Promise.resolve();
+        await frame();
+        assert.ok(chat.active() && !nav.hidden);
+        assert.equal(stage.querySelectorAll('article').length, 2);
+        assert.ok(root.hasAttribute('data-ended'));
+        assert.ok(menu.inert, 'the covered title menu takes no focus or keys');
+        assert.ok(stage.querySelector<HTMLElement>('header button').hidden);
+        // A story that speaks again releases the menu and lets taps reach the stage.
+        story = 'running';
+        await speak('Moko', 'first', 0, 'A');
+        assert.ok(!root.hasAttribute('data-ended') && !menu.inert);
+        chat.dispose();
+    });
+}
+
+test('the ended chat still closes while the lesson keeps playing without speech', async () => {
+    const {runtime, stage, mount, speak, config, frame} = fixture();
+    Object.assign(config, {lessonNavigation: {course: 'intro', next: null}});
+    Object.assign(runtime.extensionStorage.kubohiroyakamishibairuntime4, {source: {text: 'scenes: {first: [{Moko.say: A}]}'}});
+    const get = runtime.getOpcodeFunction;
+    runtime.getOpcodeFunction = opcode => opcode.endsWith('__storyStatusReporter') ? () => 'running' : get(opcode);
+    const chat = mount();
+    await speak('Moko', 'first', 0, 'A');
+    stage.querySelector('svg').replaceChildren();
+    runtime.emit('KAMISHIBAI_CHAT_PRESENTATION');
+    await frame();
+    assert.ok(!chat.active());
+    chat.dispose();
+});
+
+test('restarting the lesson presses the green flag and starts the history over', async () => {
+    const {runtime, stage, mount, speak, config, frame} = fixture();
+    Object.assign(config, {lessonNavigation: {course: 'intro', next: 'keyword-search'}});
+    Object.assign(runtime.extensionStorage.kubohiroyakamishibairuntime4, {
+        source: {text: 'scenes: {first: [{Moko.say: A}, {Pura.say: B}]}'}
+    });
+    let flags = 0;
+    Object.assign(runtime, {greenFlag() {
+        flags++;
+        runtime.emit('PROJECT_STOP_ALL');
+        runtime.emit('PROJECT_START');
+    }});
+    const get = runtime.getOpcodeFunction;
+    runtime.getOpcodeFunction = opcode => opcode.endsWith('__storyStatusReporter') ? () => 'title' : get(opcode);
+    const chat = mount();
+    await speak('Moko', 'first', 0, 'A');
+    await speak('Pura', 'first', 1, 'B');
+    stage.querySelector('svg').replaceChildren();
+    await Promise.resolve();
+    await frame();
+    assert.ok(chat.active());
+    const restart = stage.querySelector<HTMLButtonElement>('footer nav button');
+    assert.equal(restart.textContent, 'この単元の最初に戻る');
+    restart.click();
+    assert.equal(flags, 1);
+    assert.ok(!chat.active());
+    assert.ok(!stage.querySelector('.plus-tutorial-chat').hasAttribute('data-ended'));
+    await speak('Moko', 'first', 0, 'A');
+    assert.equal(stage.querySelectorAll('article').length, 1);
+    assert.ok(stage.querySelector('footer nav').hidden);
+    chat.dispose();
+});
+
 test('embedded chat hands the next project to the panel without navigating the player', async () => {
     const {runtime, stage, mount, speak, config} = fixture();
     Object.assign(config, {lessonNavigation: {course: 'intro', next: 'chapter_02'}});
@@ -189,7 +286,7 @@ test('embedded chat hands the next project to the panel without navigating the p
     stage.ownerDocument.defaultView.open = (...args) => {opened.push(args); return null;};
     const chat = mount(url => projects.push(url));
     await speak('Moko', 'first', 0, 'A');
-    stage.querySelector('footer nav:not([hidden]) button').click();
+    stage.querySelector<HTMLButtonElement>('footer nav:not([hidden]) button[data-primary]').click();
     assert.deepEqual(projects, ['https://kubohiroya.github.io/turbowarp-plus-guides-intro/work/chapter_02-4.0.sb3']);
     assert.deepEqual(opened, []);
     chat.dispose();
@@ -205,7 +302,7 @@ test('last unit only links the catalog and malformed destinations never create b
         const chat = mount();
         await speak('Moko', 'first', 0, 'A');
         const buttons = stage.querySelectorAll('footer nav:not([hidden]) button');
-        assert.deepEqual([...buttons].map(b => b.textContent), next === null ? ['講座一覧へ'] : []);
+        assert.deepEqual([...buttons].map(b => b.textContent), next === null ? ['この単元の最初に戻る', 'この講座のトップに戻る'] : []);
         chat.dispose();
     }
 });
