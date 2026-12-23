@@ -1,0 +1,28 @@
+name: Verify inspector registry packages
+on:
+  push:
+    branches: [verify/inspector-npm-343]
+permissions:
+  contents: read
+jobs:
+  verify-metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Read published package metadata
+        shell: bash
+        run: |
+          set -eu
+          for spec in @kubohiroya/turbowarp-plus-editor-sprite-panes@0.19.1 @kubohiroya/turbowarp-plus-editor-workbench@0.79.1 @kubohiroya/turbowarp-structured-data-visualizer@0.5.1; do
+            for attempt in $(seq 1 20); do
+              if npm view "$spec" --json --prefer-online --fetch-retries=0 > "$RUNNER_TEMP/meta.json"; then
+                node -e 'const p=require(process.env.RUNNER_TEMP+"/meta.json"); console.log("REGISTRY_METADATA "+JSON.stringify({name:p.name,version:p.version,dist:p.dist,dependencies:p.dependencies,peerDependencies:p.peerDependencies,peerDependenciesMeta:p.peerDependenciesMeta,optionalDependencies:p.optionalDependencies}))'
+                break
+              fi
+              test "$attempt" -lt 20
+              sleep 10
+            done
+          done
