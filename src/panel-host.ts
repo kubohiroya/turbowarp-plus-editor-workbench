@@ -5,6 +5,7 @@ import {stagePresentationItems} from './stage-launcher.ts';
 import {panelLayoutIconPath} from './sprite-layout-menu.ts';
 import {getDocumentWorkspace} from './document-workspace.ts';
 import {claimDrawer} from './drawer-owner.ts';
+import {showNotice} from './project-notice.ts';
 import type {SurfaceHost, MountedSurface, OpenRequest} from '@kubohiroya/turbowarp-plus-editor-windows/surfaces';
 
 export type Presentation = 'tab' | 'window' | 'drawer';
@@ -13,19 +14,44 @@ export const presentationLabels = (ja: boolean) => ja ?
     {tab: 'タブで表示', window: '別ウィンドウで表示', drawer: '引出しで表示'} :
     {tab: 'Show in a tab', window: 'Show in a separate window', drawer: 'Show in the drawer'};
 
-interface Placement {mode: Presentation; reveal(): void; release(): void}
+export interface PanelReveal {
+    mode: Presentation;
+    fallback?: boolean;
+    besideStage?: boolean;
+}
+type Report = (result: PanelReveal) => void;
+interface Placement {mode: Presentation; reveal(): void; release(): void; besideStage?(): boolean}
+export const showPanelNotice = (doc: Document, text: string, ja: boolean) =>
+    showNotice(doc, text, {locale: ja ? 'ja' : 'en'});
+
+// A drawer can occupy the free side of the viewport instead of covering the run view.
+// Keep the requested drawer mode, even if the window is too narrow to avoid overlap.
+export function drawerPlacement(width: number, stage?: Pick<DOMRect, 'left' | 'right' | 'width' | 'height'>) {
+    const max = Math.min(420, Math.floor(width * .96));
+    if (stage && stage.width > 0 && stage.height > 0) {
+        const left = Math.max(0, Math.min(width, stage.left));
+        const right = Math.max(0, Math.min(width, width - stage.right));
+        // Prefer the right edge unless the stage occupies it. On small screens
+        // leave the user's explicit layout choice intact.
+        if (right >= 260) return {right: 0, width: Math.min(right, max), edge: 'right', besideStage: true};
+        if (left >= 260) return {right: width - left, width: Math.min(left, max), edge: 'left', besideStage: true};
+        return {right: 0, width: max, edge: 'left', besideStage: false};
+    }
+    return {right: 0, width: max, edge: 'right', besideStage: false};
+}
 interface Panel {
     id: string;
     title: string;
     content: HTMLElement;
     japanese: boolean;
+    avoidStage?: boolean;
     onClose(): void;
 }
 
 // The editor owns content. A surface owns only its frame, never the VM or the recording.
 export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<OpenRequest, MountedSurface>) {
     const workspace = getDocumentWorkspace(vm);
-    return ({id, title, content, japanese: ja, onClose}: Panel) => {
+    return ({id, title, content, japanese: ja, avoidStage = false, onClose}: Panel) => {
         const key = 'tw-plus.panel.' + id;
         let preferred: Presentation = 'drawer';
         try {
@@ -116,25 +142,37 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
             mountMenu(next.mode);
             if (restore) menu.querySelector('button')?.focus({preventScroll: true});
             hide.hidden = next.mode !== 'drawer';
+            frame.dataset.panelPresentation = next.mode;
             preferred = next.mode;
             previous?.release();
             try { doc.defaultView.localStorage.setItem(key, preferred); } catch { /* session only */ }
             next.reveal();
         }
-        function fallback() {
-            if (!current) show('drawer');
+        function result(placement: Placement): PanelReveal {
+            return {mode: placement.mode, ...(placement.besideStage ? {besideStage: placement.besideStage()} : {})};
+        }
+        function fallback(report?: Report) {
+            if (!current) show('drawer', opened => report?.({...opened, fallback: true}));
+            else {
+                current.reveal();
+                report?.({...result(current), fallback: true});
+            }
             status.textContent = ja ? '表示先を開けませんでした。別の表示先を選んでください。' :
                 'Unable to open this view. Choose another location.';
         }
-        function show(mode: Presentation = current?.mode ?? preferred) {
+        function show(mode: Presentation = current?.mode ?? preferred, report?: Report) {
             pending?.();
             pending = undefined;
             status.textContent = '';
-            if (current?.mode === mode) return current.reveal();
+            if (current?.mode === mode) {
+                current.reveal();
+                report?.(result(current));
+                return;
+            }
             if (mode === 'window') {
                 try {
                     const connection = popup?.open({});
-                    if (!connection) return fallback();
+                    if (!connection) return fallback(report);
                     const cancel = () => connection.close();
                     pending = cancel;
                     connection.ready.then(({mount}) => {
@@ -146,13 +184,14 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
                             if (current === next) close();
                         }, {once: true});
                         place(next, mount);
+                        report?.(result(next));
                     }, () => {
                         if (pending !== cancel) return;
                         pending = undefined;
                         cancel();
-                        fallback();
+                        fallback(report);
                     });
-                } catch { fallback(); }
+                } catch { fallback(report); }
             } else if (mode === 'tab') {
                 const request = {
                     reference: {providerId: 'utility', documentId: id}, filename: title, title, transient: true, area: id,
@@ -165,6 +204,7 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
                         const next: Placement = {mode, release: remove, reveal: () => workspace.open(request)};
                         place({...next, reveal() {}}, parent);
                         current = next;
+                        report?.(result(next));
                         return {requestClose: remove, dispose() {if (current === next) {
                             current = undefined;
                             unmountComponentAtNode(menu);
@@ -177,17 +217,54 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
                 pending = cancel;
                 if (!workspace.open(request)) {
                     pending = undefined;
-                    fallback();
+                    fallback(report);
                 }
             } else {
                 const drawer = doc.createElement('aside');
                 drawer.dataset.panelDrawer = id;
                 drawer.style.cssText = 'position:fixed;inset:48px 0 0 auto;width:min(420px,96vw);z-index:90;box-shadow:-3px 2px 14px #132b4833;border-left:1px solid #bcccdc';
                 doc.body.append(drawer);
-                place({mode, reveal() {
-                    releaseSlot = claimDrawer(doc, 'right', conceal);
+                const win = doc.defaultView;
+                let edge: string | undefined, besideStage = false;
+                let observer: ResizeObserver | undefined;
+                let stage: HTMLElement | null;
+                function position() {
+                    if (drawer.hidden) return;
+                    const nextStage = avoidStage ? doc.querySelector<HTMLElement>('[data-plus-stage-frame]') : null;
+                    if (stage !== nextStage) {
+                        if (stage) observer?.unobserve(stage);
+                        stage = nextStage;
+                        if (stage) observer?.observe(stage);
+                    }
+                    const geometry = drawerPlacement(win.innerWidth, stage?.getBoundingClientRect());
+                    drawer.style.right = geometry.right + 'px';
+                    drawer.style.width = geometry.width + 'px';
+                    besideStage = geometry.besideStage;
+                    drawer.dataset.besideStage = String(besideStage);
+                    if (edge !== geometry.edge) {
+                        releaseSlot?.();
+                        edge = geometry.edge;
+                        releaseSlot = claimDrawer(doc, edge, conceal);
+                    }
+                }
+                if (avoidStage && win.ResizeObserver) {
+                    observer = new win.ResizeObserver(position);
+                    observer.observe(doc.documentElement);
+                }
+                win.addEventListener('resize', position);
+                if (avoidStage) win.addEventListener('pointerup', position);
+                const next: Placement = {mode, besideStage: () => besideStage, reveal() {
                     drawer.hidden = false;
-                }, release() {releaseSlot?.(); drawer.remove();}}, drawer);
+                    edge = undefined; // Claim the visible edge again, after another drawer hid us.
+                    position();
+                }, release() {
+                    observer?.disconnect();
+                    win.removeEventListener('resize', position);
+                    win.removeEventListener('pointerup', position);
+                    releaseSlot?.(); drawer.remove();
+                }};
+                place(next, drawer);
+                report?.(result(next));
             }
         }
         return {show, close, dispose: () => close(false)};
