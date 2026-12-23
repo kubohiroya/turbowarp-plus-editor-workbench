@@ -38,7 +38,7 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
         frame.dataset.panelHost = id;
         frame.style.cssText = 'display:flex;flex-direction:column;height:100%;min-height:0;background:white;color:#233853;font:14px system-ui';
         const bar = doc.createElement('div');
-        bar.style.cssText = 'display:flex;align-items:center;gap:6px;padding:8px;background:#edf3fa;flex-wrap:wrap';
+        bar.style.cssText = 'position:relative;z-index:1;display:flex;align-items:center;gap:6px;padding:8px;background:#edf3fa;flex-wrap:wrap';
         const heading = doc.createElement('strong');
         heading.textContent = title;
         heading.style.flex = '1 1 120px';
@@ -85,7 +85,11 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
         const status = doc.createElement('small');
         status.setAttribute('role', 'status');
         bar.append(heading, menu, hide, button(ja ? '閉じる' : 'Close', '×', () => close()));
-        frame.append(style, bar, status, content);
+        // Isolate content that carries a standalone overlay z-index from the layout menu.
+        const body = doc.createElement('div');
+        body.style.cssText = 'isolation:isolate;display:flex;flex-direction:column;flex:1;min-height:0';
+        body.append(content);
+        frame.append(style, bar, status, body);
         let releaseSlot: (() => void) | undefined;
         function conceal() {
             frame.parentElement.hidden = true;
