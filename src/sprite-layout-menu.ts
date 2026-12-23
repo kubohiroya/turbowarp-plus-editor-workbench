@@ -1,4 +1,10 @@
+import type {IconMenuItem} from '@kubohiroya/turbowarp-plus-editor-windows';
+
 interface SpriteLayoutCommands {
+    /** Items the active panel adds at the top, so that a panel in a tab needs no layout button of its own. */
+    panelItems?(): IconMenuItem[];
+    /** Draws an icon of `panelItems` and returns its cleanup. The host supplies it, as this module loads without React. */
+    renderIcon?(icon: IconMenuItem['icon'], element: HTMLElement): () => void;
     splitRight(): void;
     splitBelow(): void;
     close(): void;
@@ -72,6 +78,7 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
     popup.className = 'tw-plus-sprite-layout-menu-popup';
     popup.setAttribute('role', 'menu');
     popup.setAttribute('aria-label', title);
+    let panelItems: IconMenuItem[] = [];
     const items = [
         {label: right, run: commands.splitRight, enabled: commands.canSplit, path: 'M2.5 3.5h11v9h-11zM8 3.5v9'},
         {label: below, run: commands.splitBelow, enabled: commands.canSplit, path: 'M2.5 3.5h11v9h-11zM2.5 8h11'},
@@ -81,10 +88,13 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
             current: () => commands.maximized?.() ? {label: restoreLabel, path: panelLayoutIconPath} : undefined},
         {label: fullscreenLabel, run: commands.toggleFullscreen, enabled: commands.canFullscreen,
             path: 'M6 2.5H2.5V6m7-3.5H13V6m0 4v3.5H9.5m-3.5 0H2.5V10',
+            // A panel with a full screen mode of its own offers that one. Leaving full screen always stays possible.
+            visible: () => commands.fullscreen?.() || !panelItems.some(({id}) => id === 'fullscreen'),
             current: () => commands.fullscreen?.() ? {label: restoreLabel, path: panelLayoutIconPath} : undefined},
-        {label: panelLabel, run: commands.openPanel, enabled: commands.canOpenPanel, path: 'M7 3H3v10h10V9m-5-1 5-5m-4 0h4v4'},
+        {label: panelLabel, run: commands.openPanel, enabled: commands.canOpenPanel, path: 'M7 3H3v10h10V9m-5-1 5-5m-4 0h4v4',
+            visible: () => !panelItems.length},
         {label: paletteLabel, group: 'palette', run: commands.openPalette, enabled: commands.canOpenPalette,
-            path: 'M7 4H3v3h2v2H3v3h7v-2h2V9m-3-2 4-4m-3 0h3v3'},
+            path: 'M7 4H3v3h2v2H3v3h7v-2h2V9m-3-2 4-4m-3 0h3v3', visible: () => !panelItems.length},
         ...(commands.verticalTabs && commands.setVerticalTabs ? [{
             label: verticalLabel, group: 'tabs', run: () => commands.setVerticalTabs!(!commands.verticalTabs!()),
             path: 'M2.5 3.5h11v9h-11zM6 3.5v9M2.5 6h3.5m-3.5 2.5h3.5',
@@ -128,19 +138,60 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
             close(true);
             run();
         });
-        return [{item, group, enabled, visible, render: (current || checked) && render}];
+        return [{item, group, enabled, visible, render: (current || checked) && render,
+            divider: undefined as HTMLElement | undefined}];
     });
-    const buttons = entries.map(({item}) => item);
+    const createDivider = () => {
+        const divider = document.createElement('div');
+        divider.className = 'tw-plus-sprite-layout-menu-divider';
+        divider.setAttribute('role', 'separator');
+        return divider;
+    };
     // A divider stands between groups of items, so it never leads the menu or doubles up when a group is missing.
-    entries.forEach(({item, group}, index) => {
-        if (index > 0 && group !== entries[index - 1].group) {
-            const divider = document.createElement('div');
-            divider.className = 'tw-plus-sprite-layout-menu-divider';
-            divider.setAttribute('role', 'separator');
-            popup.append(divider);
-        }
-        popup.append(item);
+    entries.forEach((entry, index) => {
+        if (index > 0 && entry.group !== entries[index - 1].group) popup.append(entry.divider = createDivider());
+        popup.append(entry.item);
     });
+    // The active panel's own items are read each time the menu opens.
+    const panelSection = document.createElement('div');
+    panelSection.setAttribute('role', 'none');
+    const panelIcons: (() => void)[] = [];
+
+    function fillPanelSection() {
+        panelItems = commands.panelItems?.() ?? [];
+        for (const {label, icon, checked, checkbox, current, disabled, separatorBefore, onSelect} of panelItems) {
+            if (separatorBefore) panelSection.append(createDivider());
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.tabIndex = -1;
+            item.disabled = Boolean(disabled);
+            item.setAttribute('role', checkbox ? 'menuitemcheckbox' : checked === undefined ? 'menuitem' : 'menuitemradio');
+            if (checked !== undefined) item.setAttribute('aria-checked', String(checked));
+            if (current) item.setAttribute('aria-current', 'true');
+            const image = document.createElement('span');
+            image.className = 'tw-plus-sprite-layout-menu-icon';
+            image.setAttribute('aria-hidden', 'true');
+            if (icon && commands.renderIcon) panelIcons.push(commands.renderIcon(icon, image));
+            item.append(image, label);
+            item.addEventListener('click', () => {
+                close(true);
+                onSelect?.();
+            });
+            panelSection.append(item);
+        }
+        if (!panelItems.length) return;
+        panelSection.append(createDivider());
+        popup.prepend(panelSection);
+    }
+
+    function clearPanelSection() {
+        for (const dispose of panelIcons.splice(0)) dispose();
+        panelSection.replaceChildren();
+        panelSection.remove();
+        panelItems = [];
+    }
+
+    const enabledButtons = () => [...popup.querySelectorAll('button')].filter(button => !button.disabled && !button.hidden);
     let openedIn: Document | undefined;
     let topLayer = false;
 
@@ -150,6 +201,7 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
         openedIn = undefined;
         if (topLayer && popup.matches(':popover-open')) popup.hidePopover();
         popup.remove();
+        clearPanelSection();
         trigger.setAttribute('aria-expanded', 'false');
         if (restoreFocus) trigger.focus({preventScroll: true});
     }
@@ -162,10 +214,14 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
     function open(last = false) {
         if (openedIn) return;
         openedIn = trigger.ownerDocument;
-        for (const {item, enabled, render, visible} of entries) {
+        fillPanelSection();
+        let shownGroup: {name?: string} | undefined;
+        for (const {item, group, enabled, render, visible, divider} of entries) {
             item.disabled = enabled?.() === false;
             item.hidden = visible?.() === false;
             item.style.display = item.hidden ? 'none' : '';
+            if (divider) divider.hidden = item.hidden || !shownGroup || shownGroup.name === group;
+            if (!item.hidden) shownGroup = {name: group};
             render?.();
         }
         topLayer = typeof popup.showPopover === 'function';
@@ -184,7 +240,7 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
             Math.max(4, anchor.top - height - 4)) + 'px';
         trigger.setAttribute('aria-expanded', 'true');
         openedIn.addEventListener('pointerdown', dismiss, true);
-        const enabled = buttons.filter(button => !button.disabled && !button.hidden);
+        const enabled = enabledButtons();
         enabled[last ? enabled.length - 1 : 0]?.focus({preventScroll: true});
     }
 
@@ -203,7 +259,7 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
             close(true);
             return;
         }
-        const enabled = buttons.filter(button => !button.disabled && !button.hidden);
+        const enabled = enabledButtons();
         const index = enabled.indexOf(event.target as HTMLButtonElement);
         const next = {ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: enabled.length - 1}[event.key];
         if (next === undefined) return;

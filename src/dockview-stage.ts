@@ -1,7 +1,13 @@
 import React from 'react';
+import type {IconMenuItem} from '@kubohiroya/turbowarp-plus-editor-windows';
 import type {StageDrawerLayout} from './workspace-layout.ts';
 
-type StageCommands = {open(): void; close(): void};
+type StageCommands = {
+    open(): void;
+    close(): void;
+    /** Shows the run view's own items in the layout menu of its tab strip, instead of in a second button. */
+    setLayoutItems?(items: IconMenuItem[] | null): void;
+};
 
 export interface DockviewStagePane {
     title: string;

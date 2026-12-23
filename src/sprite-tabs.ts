@@ -1,9 +1,9 @@
 import React from 'react';
-import {createPortal} from 'react-dom';
+import {createPortal, render, unmountComponentAtNode} from 'react-dom';
 import {createDockview, DefaultTab, themeLight} from 'dockview';
 import type {DockviewGroupPanel, GroupPanelPartInitParameters, IDockviewPanel, SerializedDockview} from 'dockview';
 import {connectOpenerDocument} from '@kubohiroya/turbowarp-plus-editor-windows/opener-document';
-import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
+import {dialogAction, dialogActions, type IconMenuItem} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {createWorkbenchDialog} from './workbench-dialog.ts';
 import {createSpriteLayoutMenu} from './sprite-layout-menu.ts';
 import {createPanelDisplay} from './panel-display.ts';
@@ -306,6 +306,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
     const {vm, multiView = false, locale = 'en'} = options;
     const viewAdapter = multiView ? options.viewAdapter : undefined;
     const stagePane = multiView ? options.stagePane : undefined;
+    let stageLayoutItems: IconMenuItem[] | null = null;
     const ownSection = (section: number) => (section === variableSection && Boolean(options.variables)) ||
         (section === messageSection && Boolean(options.messages)) ||
         ((section === functionSection || section === callSection) && Boolean(options.functions));
@@ -435,7 +436,8 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
                     const item = documents.get(componentId);
                     element.dataset.providerId = item.request.reference.providerId;
                     element.dataset.documentId = item.request.reference.documentId;
-                    item.session = item.request.mount(element, () => {if (canCloseDocument(componentId)) api.close();}, documentWorkspace?.notifySave);
+                    item.session = item.request.mount(element, () => {if (canCloseDocument(componentId)) api.close();},
+                        documentWorkspace?.notifySave, {tabStrip: Boolean(multiView)});
                     documentWorkspace?.notifySave();
                 }};
             }
@@ -535,6 +537,14 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             return view?.section === 0 ? view : undefined;
         };
         const menu = createSpriteLayoutMenu(document, locale, {
+            panelItems() {
+                const id = group.activePanel?.id;
+                return (id === stagePanelId ? stageLayoutItems : documents.get(id)?.request.layoutItems?.()) ?? [];
+            },
+            renderIcon(icon, element) {
+                render(React.createElement('span', null, icon), element);
+                return () => unmountComponentAtNode(element);
+            },
             splitRight: () => { if (group.activePanel) split('right', group.activePanel.id); },
             splitBelow: () => { if (group.activePanel) split('below', group.activePanel.id); },
             close: () => { if (group.activePanel) closeSplit(group.activePanel.id); },
@@ -1560,7 +1570,8 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
     vm.on('targetsUpdate', refresh);
     refresh();
     return {
-        select, selectFromList, targetTabs, openStage, closeStage, split, closeSplit, activateView,
+        select, selectFromList, targetTabs, openStage, closeStage,
+        setStageLayoutItems(items: IconMenuItem[] | null) {stageLayoutItems = items;}, split, closeSplit, activateView,
         setViewSection, syncActiveSection, refreshSurfaces, layoutSettled,
         rename(id: string) {
             const target = vm.runtime.targets.find(item => item.id === id);
@@ -1821,7 +1832,8 @@ function SpriteTabs<Snapshot>(props: SpriteTabsProps<Snapshot>) {
         });
         controller.current = instance;
         latest.current.connect(instance);
-        if (props.multiView) props.stagePane?.connect({open: instance.openStage, close: instance.closeStage});
+        if (props.multiView) props.stagePane?.connect({open: instance.openStage, close: instance.closeStage,
+            setLayoutItems: instance.setStageLayoutItems});
         return () => {
             frame.cancelAnimationFrame(restoreFrame);
             controller.current = null;

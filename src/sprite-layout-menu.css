@@ -52,6 +52,14 @@
 
 .tw-plus-sprite-layout-menu-popup svg { width: 16px; height: 16px; flex: none; }
 
+/* Items of the active panel keep the icon column of the menu's own items. */
+.tw-plus-sprite-layout-menu-icon { width: 16px; height: 16px; flex: none; }
+.tw-plus-sprite-layout-menu-icon :is(span, svg, img) { display: block; width: 16px; height: 16px; }
+.tw-plus-sprite-layout-menu-popup button:is([aria-current="true"], [role="menuitemradio"][aria-checked="true"])::after {
+    content: '✓';
+    margin-inline-start: auto;
+}
+
 .tw-plus-sprite-layout-menu-divider {
     height: 1px;
     margin: 4px 0;
@@ -60,6 +68,7 @@
 }
 
 .tw-plus-sprite-layout-menu-popup button:disabled { opacity: 0.55; cursor: default; }
+.tw-plus-sprite-layout-menu-popup button[aria-current="true"] { opacity: 1; font-weight: bold; }
 .tw-plus-sprite-layout-menu-popup button:enabled:is(:hover, :focus-visible) {
     background: var(--looks-light-transparent, #e6dff3);
 }
