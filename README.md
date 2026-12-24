@@ -486,4 +486,4 @@ Example: `editor.html?project_url=https%3A%2F%2Fexample.com%2Flesson.sb3&autopla
 
 A project that needs extension approval waits until the person approves and runs it. A failed or cancelled load, or switching to another project, discards the request, and a manual stop is not followed by an automatic restart. `./project-tools` matches the existing load result with the host's view state, and runs only for hosts whose `projectLoadState` provides `setScreenMode` and `isEmbedded`; the embed page keeps its own autoplay and does not start twice. Roll back by using `autoplay=0` or by reverting the Workbench and Editor wiring; no project data or saved layout is migrated.
 
-Related specification: <https://github.com/kubohiroya/turbowarp-plus-guides-intro/issues/5#issuecomment-7667062972>.
+Related specification: <https://github.com/kubohiroya/turbowarp-plus-guides-editor/issues/5#issuecomment-7667062972>.
