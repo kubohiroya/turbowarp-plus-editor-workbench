@@ -1,4 +1,4 @@
-import {FORMAT, MAX_BYTES, validateScript} from '@kubohiroya/turbowarp-script-transfer';
+import {FORMAT, MAX_BYTES, validateScript} from '@kubohiroya/turbowarp-plus-editor-script-transfer';
 
 const stockOpcode = /^(motion|looks|sound|event|control|sensing|operator|math|text|colour|note)_|^(text|colour_picker)$/;
 
