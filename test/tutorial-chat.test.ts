@@ -503,3 +503,41 @@ test('the sticker size rule names the stamp class globally so CSS modules keep t
     assert.ok(rules.length > 0);
     for (const rule of rules) assert.match(rule, /img:global\(\.plus-tutorial-stamp\)/);
 });
+
+test('a blocking practice keeps the previous conversation until the next line or stop', async () => {
+    const {runtime, stage, speak, frame} = fixture();
+    const host = stage.parentElement!;
+    Object.assign(runtime.extensionStorage.kubohiroyakamishibairuntime4, {
+        source: {text: 'scenes: {first: [{Moko.say: A}, {broadcastMessageAndWait: exercise}, {Pura.say: B}]}'}
+    });
+    const reporter = runtime.getOpcodeFunction;
+    let waiting = false;
+    runtime.getOpcodeFunction = opcode => {
+        if (opcode.endsWith('__storyStatusReporter')) return () => 'running';
+        if (waiting && opcode.endsWith('__currentActionPathReporter')) return () => '/scenes/first/actions/1';
+        return reporter(opcode);
+    };
+    const chat = mountTutorialChat(runtime, stage, 'ja', () => {}, undefined, host);
+    await speak('Moko', 'first', 0, '質問');
+    waiting = true;
+    stage.querySelector('svg').replaceChildren();
+    await Promise.resolve();
+    await frame();
+    const toolbar = host.querySelector<HTMLElement>('.plus-tutorial-toolbar');
+    const toggle = toolbar.querySelector('button');
+    assert.ok(!toolbar.hidden && chat.active());
+    assert.match(stage.querySelector('footer').textContent, /案内に沿って/);
+    toggle.click();
+    assert.ok(!chat.active() && !toolbar.hidden);
+    toggle.click();
+    assert.ok(chat.active());
+    assert.deepEqual([...stage.querySelectorAll('article p')].map(p => p.textContent), ['質問']);
+    waiting = false;
+    await speak('Pura', 'first', 2, '答え');
+    assert.match(stage.querySelector('footer').textContent, /タップで次へ/);
+    assert.deepEqual([...stage.querySelectorAll('article p')].map(p => p.textContent), ['質問', '答え']);
+    runtime.emit('PROJECT_STOP_ALL');
+    assert.ok(toolbar.hidden && !chat.active());
+    chat.dispose();
+    assert.ok(!toolbar.isConnected);
+});

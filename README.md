@@ -335,7 +335,7 @@ From the block menu of Free layout, `createEditorTabLayout` opens the script con
 
 To focus a target script in the center from an external menu, update `selectedScript` to `{targetId, id}` and attach a `focusRequest` number that differs each time. Pass the same request to `SpriteFunctionPane` of the target pane; moving and highlighting in the relation graph is done by the package that owns the graph. To roll back, stop passing `focusRequest`.
 
-When the code pane's adapter has `relations`, Free layout also gets the same two function/message buttons at the bottom of its vertical toolbar. The code pane owns the display state and reflects it in rendering through `getVisibility(paneId)`, `setVisibility(paneId, value)` and `subscribe(listener)`. Functions only, messages only, both, or neither can be chosen, and the settings of other split panes and of the call graph panel are unchanged. Both are shown by default. Without this connection in the adapter, the buttons are not added. To roll back, return the pinned dependencies on workbench and code-views to the versions before the introduction and rebuild.
+In Free layout, right-click the background and use **Show arrows** in Code Views to toggle function calls, messages, and extension block references. Each code pane keeps its own settings independently of the call graph panel buttons. To roll back, restore the previous pair of Workbench and Code Views versions.
 
 ## Run view menu
 

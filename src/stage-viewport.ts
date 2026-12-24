@@ -42,6 +42,7 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
         history.replaceState(history.state, '', url);
     };
     let chat: ReturnType<typeof mountTutorialChat>;
+    const toolbarHost = (floating || workspace) && !fullscreen && header ? header : undefined;
     const refresh = () => {
         // The stage switch shows the authored scene at its base size during practice.
         const responsive = controller.settings().mode !== 'fixed';
@@ -97,7 +98,7 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
     };
     const load = () => {
         unload();
-        chat = mountTutorialChat(vm.runtime, stage, locale, refresh);
+        chat = mountTutorialChat(vm.runtime, stage, locale, refresh, undefined, toolbarHost);
         refresh();
     };
     vm.runtime.on('PROJECT_LOADED', load);

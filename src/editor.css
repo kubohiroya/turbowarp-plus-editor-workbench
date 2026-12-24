@@ -1443,6 +1443,59 @@ details.layout-menu button {
     transform-origin: 0 0;
 }
 
+/* The mouse-pos add-on writes an inline display value after mounting. */
+.stage-viewport :global(.pos-container-container) {
+    display: none !important;
+}
+
+/* Keep the play controls and the lesson actions on one line even when the
+   native stage is smaller than the chat surface. */
+.stage-viewport[data-floating="true"] > .stage-frame:has(:global(.plus-tutorial-toolbar:not([hidden]))) {
+    align-self: start;
+    justify-self: stretch;
+    min-inline-size: 0;
+}
+.stage-frame:has(:global(.plus-tutorial-toolbar:not([hidden]))) > .stage-canvas {
+    inline-size: fit-content;
+    margin-inline: auto;
+}
+.stage-header:has(> :global(.plus-tutorial-toolbar:not([hidden]))) {
+    display: flex;
+    align-items: center;
+}
+.stage-header:has(> :global(.plus-tutorial-toolbar:not([hidden]))) > :first-child {
+    flex: 0 0 auto;
+    width: auto !important;
+}
+:global(.plus-tutorial-toolbar:not([hidden])) {
+    container-type: inline-size;
+    flex: 1;
+    min-inline-size: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    color: var(--text-primary);
+    white-space: nowrap;
+}
+:global(.plus-tutorial-toolbar) > button {
+    order: 1;
+    min-inline-size: 7em;
+}
+:global(.plus-tutorial-toolbar) > span:empty { display: none; }
+@container (max-width: 200px) {
+    :global(.plus-tutorial-toolbar) label span span { display: none; }
+}
+@container (max-width: 144px) {
+    :global(.plus-tutorial-toolbar) label span { display: none; }
+    :global(.plus-tutorial-toolbar) label::after { content: "↗"; }
+}
+@container (max-width: 126px) {
+    :global(.plus-tutorial-toolbar) > button {
+        min-inline-size: 5.8em;
+        padding-inline: 3px;
+    }
+}
 :global(.plus-tutorial-chat) {
     position: absolute;
     inset: 0;
@@ -1475,6 +1528,7 @@ details.layout-menu button {
 }
 :global(.plus-tutorial-chat) header > div > span { display: flex; }
 :global(.plus-tutorial-chat) header > div > span:empty { display: none; }
+:global(.plus-tutorial-toolbar) label:not([hidden]),
 :global(.plus-tutorial-chat) header label:not([hidden]) {
     display: inline-flex;
     align-items: center;
@@ -1484,6 +1538,7 @@ details.layout-menu button {
     pointer-events: auto;
     font: 600 12px/1.4 system-ui, sans-serif;
 }
+:global(.plus-tutorial-toolbar) label input,
 :global(.plus-tutorial-chat) header label input { margin: 0; accent-color: #60dbcb; }
 :global(.plus-tutorial-chat) header > strong {
     display: flex;
@@ -1505,6 +1560,7 @@ details.layout-menu button {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
+:global(.plus-tutorial-toolbar) button,
 :global(.plus-tutorial-chat) button {
     font: 600 12px/1.6 system-ui, sans-serif;
     pointer-events: auto;
@@ -1516,6 +1572,7 @@ details.layout-menu button {
     color: white;
     flex: none;
 }
+:global(.plus-tutorial-toolbar) button:hover,
 :global(.plus-tutorial-chat) button:hover { background: #486b95; }
 :global(.plus-tutorial-chat[data-native="true"]),
 :global(.plus-tutorial-chat[data-native="true"]) header { background: transparent; }
