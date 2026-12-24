@@ -11,6 +11,7 @@ type Line = {path: string; scene: string; section: string; speaker: Speaker; tex
 // in source order, without expanding aliases or retaining unrevealed speech.
 function speechPositions(source: string) {
     const positions = new Map<string, number>();
+    const waits = new Set<string>();
     try {
         const document = parseDocument(source, {logLevel: 'silent'});
         const scenes = document.get('scenes');
@@ -21,12 +22,15 @@ function speechPositions(source: string) {
             for (const [index, action] of value.items.entries()) {
                 if (!isMap(action)) return;
                 const command = action.items[0]?.key;
+                if (isScalar(command) && command.value === 'broadcastMessageAndWait') {
+                    waits.add(`/scenes/${id}/actions/${index}`);
+                }
                 if (isScalar(command) && typeof command.value === 'string' && command.value.endsWith('.say')) {
                     positions.set(`/scenes/${id}/actions/${index}`, positions.size + 1);
                 }
             }
         }
-        return positions;
+        return {positions, waits};
     } catch {
         // Optional progress must never prevent playback.
         return;
@@ -76,7 +80,7 @@ function portrait(actor): string {
 }
 
 export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, refresh: () => void,
-    onNextLesson?: (project: string) => void) {
+    onNextLesson?: (project: string) => void, toolbarHost?: HTMLElement) {
     const config = savedOptions(runtime).plusPresentation;
     if (config?.layout !== 'chat' || !Array.isArray(config.speakers) || !config.speakers.length ||
         !config.speakers.every(isSpeaker) || (config.history !== undefined && typeof config.history !== 'boolean')) return;
@@ -110,10 +114,16 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     const title = add(heading, 'span');
     const progress = add(heading, 'span');
     let indexedSource: string | undefined;
-    let positions: Map<string, number> | undefined;
+    let scriptIndex: ReturnType<typeof speechPositions>;
     const actions = add(header, 'div');
     const toggle = add(actions, 'button');
     toggle.type = 'button';
+    if (toolbarHost) {
+        actions.className = 'plus-tutorial-toolbar';
+        actions.hidden = true;
+        actions.dataset.kamishibaiKeymapIgnore = '';
+        toolbarHost.append(actions);
+    }
     const help = add(actions, 'span');
     // Only lessons with an explicit practice binding can request an editor overlay.
     const practices = config.guidePractices;
@@ -142,7 +152,14 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             }
             syncPoint();
         };
-        popout.append(ja ? 'とびだすガイド' : 'Pop-out guide');
+        const prefix = ja ? 'とびだす' : 'Pop-out ';
+        const noun = ja ? 'ガイド' : 'guide';
+        const label = prefix + noun;
+        popout.title = label;
+        checkbox.setAttribute('aria-label', label);
+        const caption = add(popout, 'span');
+        add(caption, 'span', prefix);
+        caption.append(noun);
     }
     const log = add(root, 'div');
     log.setAttribute('role', 'log');
@@ -191,6 +208,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     stage.append(root);
     const active = () => !root.hidden && !state.native;
     const mode = () => {
+        if (toolbarHost) actions.hidden = root.hidden;
         root.dataset.native = String(state.native);
         toggle.textContent = state.native ? (ja ? '会話に戻る' : 'Show chat') : (ja ? 'ステージ' : 'Stage');
         refresh();
@@ -321,6 +339,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     const cover = (ended: boolean) => {
         root.toggleAttribute('data-ended', ended);
         toggle.hidden = ended;
+        if (toolbarHost) actions.hidden = ended || root.hidden;
         const menus = ended ? stage.querySelectorAll<HTMLElement>(
             '[data-dsl4-title-controls], [data-turbowarp-app-shell-title-controls]') : [];
         for (const menu of menus) {
@@ -337,6 +356,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         cover(false);
         if (root.hidden) return;
         root.hidden = true;
+        if (toolbarHost) actions.hidden = true;
         refresh();
     };
     // Use only the speech already revealed by the running lesson, including script edits.
@@ -356,6 +376,21 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         const speech = snapshot?.path === path && snapshot.actor === current?.actor.id ? snapshot : undefined;
         const runs: readonly ChatRun[] | undefined = speech?.runs;
         const text = runs ? runs.map(run => run.type === 'ruby' ? run.base : run.text).join('') : surface?.querySelector('text')?.textContent;
+        // The bubble disappears during a guide's blocking broadcast. Keep the
+        // revealed lines, without exposing the next speech or replaying its cue.
+        if (lines.length && scriptIndex?.waits.has(path) &&
+            ['running', 'paused'].includes(report('storyStatusReporter'))) {
+            root.setAttribute('data-practice', '');
+            clearPoint();
+            cover(false);
+            key.hidden = true;
+            hint.textContent = ja ? '案内に沿って操作すると続きます' : 'Follow the instructions to continue';
+            if (root.hidden) {
+                root.hidden = false;
+                mode();
+            }
+            return;
+        }
         if (!current || !text || !path) {
             // Keep the last speech and actions available after a final stage tap.
             if (navigation && !navigation.hidden && lines.length &&
@@ -377,7 +412,8 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         cover(false);
         const {actor, speaker} = current;
         const paused = report('storyStatusReporter') === 'paused';
-        if (!hint.textContent || key.hidden !== paused) {
+        if (!hint.textContent || key.hidden !== paused || root.hasAttribute('data-practice')) {
+            root.removeAttribute('data-practice');
             key.hidden = paused;
             hint.textContent = paused ? (ja ? 'タップで再開' : 'Tap to resume') : (ja ? 'タップで次へ' : 'Tap to continue');
         }
@@ -405,8 +441,9 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         const script = component?.artifact?.controlProfile === 'tutorial' ? component.source?.text : undefined;
         if (script !== indexedSource) {
             indexedSource = script;
-            positions = typeof script === 'string' ? speechPositions(script) : undefined;
+            scriptIndex = typeof script === 'string' ? speechPositions(script) : undefined;
         }
+        const positions = scriptIndex?.positions;
         const number = positions?.get(path);
         progress.textContent = number ? `(${number}/${positions.size})` : '';
         if (navigation) navigation.hidden = !number || number !== positions.size;
@@ -495,6 +532,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             stage.removeEventListener('pointerup', up, true);
             stage.removeEventListener('pointercancel', up, true);
             stage.removeEventListener('wheel', wheel, true);
+            if (toolbarHost) actions.remove();
             root.remove();
         }
     };
