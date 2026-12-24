@@ -17,7 +17,7 @@ export type CodeLayoutView = 'free' | 'z' | 'n';
 export interface CodeCommands {
     canArrange(): boolean;
     cleanUp(): void;
-    /** Opens the dialog that rearranges the code blocks in rows or columns. */
+    /** Opens the dialog that arranges scripts in a single row or column. */
     open(locale: string): void;
     view: {
         readonly view: CodeLayoutView;
@@ -55,18 +55,18 @@ export interface CodeMenuProps {
 
 const text = {
     en: {
-        menu: 'Code', cleanUp: 'Clean up Blocks', rearrange: 'Rearrange Code Blocks…',
-        relation: 'Rearrange scripts by relationships…',
-        free: 'Normal layout view', z: 'Z layout view', n: 'N layout view',
+        menu: 'Code', cleanUp: 'Align scripts in columns', rearrange: 'Arrange scripts in one row or column…',
+        relation: 'Arrange scripts by calls and messages…',
+        free: 'Show actual positions', z: 'View by row (Z)', n: 'View by column (N)',
         foldAll: 'Fold all', unfoldAll: 'Unfold all',
         unattached: (count: number) => count === 1 ? 'Delete 1 block not under a hat' : `Delete ${count} blocks not under a hat`,
         unused: (count: number) => count === 1 ? 'Delete 1 unused variable or list' : `Delete ${count} unused variables and lists`,
         duplicates: 'Find Duplicate Code…'
     },
     ja: {
-        menu: 'コード', cleanUp: 'きれいにする', rearrange: 'コードブロックの再配置…',
-        relation: 'スクリプトを意味に応じて再配置する…',
-        free: '通常配置の見え方', z: 'Z配置の見え方', n: 'N配置の見え方',
+        menu: 'コード', cleanUp: 'スクリプトを列にそろえる', rearrange: 'スクリプトを一列に並べる…',
+        relation: '呼び出しやメッセージに沿って並べる…',
+        free: '配置どおりに表示', z: '行順で縦に表示（Z）', n: '列順で縦に表示（N）',
         foldAll: 'すべて折りたたむ', unfoldAll: '折りたたみをすべて解除',
         unattached: (count: number) => `ハットにつながっていないブロックを削除（${count}個）`,
         unused: (count: number) => `使われていない変数とリストを削除（${count}個）`,

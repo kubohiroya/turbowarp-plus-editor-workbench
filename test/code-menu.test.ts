@@ -51,8 +51,8 @@ test('the Code menu lists layout, view and tidying in three groups, with the cou
     openMenu();
     assert.deepEqual([...document.querySelectorAll('section')].map(section => [...section.querySelectorAll('button')]
         .map(button => button.textContent)), [
-        ['きれいにする', 'コードブロックの再配置…', 'スクリプトを意味に応じて再配置する…'],
-        ['✓通常配置の見え方', 'Z配置の見え方', 'N配置の見え方', 'すべて折りたたむ', '折りたたみをすべて解除'],
+        ['スクリプトを列にそろえる', 'スクリプトを一列に並べる…', '呼び出しやメッセージに沿って並べる…'],
+        ['✓配置どおりに表示', '行順で縦に表示（Z）', '列順で縦に表示（N）', 'すべて折りたたむ', '折りたたみをすべて解除'],
         ['ハットにつながっていないブロックを削除（3個）', '使われていない変数とリストを削除（2個）'],
         ['重複コードの検索…']
     ]);
@@ -68,9 +68,9 @@ test('choosing a command closes the menu and runs it in the code area', async t 
     press('ハットにつながっていない');
     assert.equal(document.querySelector('ul'), null);
     openMenu();
-    press('Z配置');
+    press('行順で縦に表示');
     openMenu();
-    press('意味に応じて');
+    press('呼び出しやメッセージ');
     assert.deepEqual(calls, [['deleteUnattached'], ['chooseView', 'z'], ['relation']]);
 });
 
@@ -78,7 +78,7 @@ test('nothing to delete and a code area that cannot be changed leave the command
     const {openMenu, buttons} = await render(t, 'en', {canArrange: () => false, unattachedBlocks: () => 0, unusedVariables: () => []});
     openMenu();
     const enabled = buttons().filter(button => !button.disabled).map(button => button.textContent);
-    assert.deepEqual(enabled, ['✓Normal layout view', 'Z layout view', 'N layout view']);
+    assert.deepEqual(enabled, ['✓Show actual positions', 'View by row (Z)', 'View by column (N)']);
     assert.ok(buttons().some(button => button.textContent === 'Delete 0 blocks not under a hat'));
 });
 
@@ -109,4 +109,14 @@ test('inspector can be opened without a code area or an extension', async t => {
         press(label);
     }
     assert.deepEqual(modes, ['tab', 'window', 'drawer']);
+});
+
+test('column alignment acts immediately and both arrangement choices open their own previews', async t => {
+    const {openMenu, press, calls} = await render(t, 'en');
+    for (const label of ['Align scripts in columns', 'Arrange scripts in one row or column…',
+        'Arrange scripts by calls and messages…']) {
+        openMenu();
+        press(label);
+    }
+    assert.deepEqual(calls, [['cleanUp'], ['open', 'en'], ['relation']]);
 });
