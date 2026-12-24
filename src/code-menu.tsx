@@ -24,6 +24,7 @@ export interface CodeCommands {
         chooseView(view: CodeLayoutView): void;
         canRelate(): boolean;
         openRelationLayout(): void;
+        openInteractiveLayout?(): void;
         canFoldAll(value: boolean): boolean;
         foldAll(value: boolean): void;
     };
@@ -57,6 +58,7 @@ const text = {
     en: {
         menu: 'Code', cleanUp: 'Align scripts in columns', rearrange: 'Arrange scripts in one row or column…',
         relation: 'Arrange scripts by calls and messages…',
+        interactive: 'Arrange scripts interactively…',
         free: 'Show actual positions', z: 'View by row (Z)', n: 'View by column (N)',
         foldAll: 'Fold all', unfoldAll: 'Unfold all',
         unattached: (count: number) => count === 1 ? 'Delete 1 block not under a hat' : `Delete ${count} blocks not under a hat`,
@@ -66,6 +68,7 @@ const text = {
     ja: {
         menu: 'コード', cleanUp: 'スクリプトを列にそろえる', rearrange: 'スクリプトを一列に並べる…',
         relation: '呼び出しやメッセージに沿って並べる…',
+        interactive: 'スクリプトを動かしながら配置する…',
         free: '配置どおりに表示', z: '行順で縦に表示（Z）', n: '列順で縦に表示（N）',
         foldAll: 'すべて折りたたむ', unfoldAll: '折りたたみをすべて解除',
         unattached: (count: number) => `ハットにつながっていないブロックを削除（${count}個）`,
@@ -121,6 +124,8 @@ export function CodeMenu(props: CodeMenuProps) {
                 {item('rearrange', t.rearrange, usable, run(commands => commands.open(locale)), 'cleanup')}
                 {item('relation', t.relation, usable && Boolean(code?.view.canRelate()),
                     run(commands => commands.view.openRelationLayout()), 'calls')}
+                {item('interactive', t.interactive, usable && Boolean(code?.view.canRelate() && code.view.openInteractiveLayout),
+                    run(commands => commands.view.openInteractiveLayout?.()), 'calls')}
             </MenuSection>
             <MenuSection>
                 {views.map(choice => item(choice, t[choice], Boolean(code), () => {
