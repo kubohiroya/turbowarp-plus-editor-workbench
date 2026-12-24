@@ -27,6 +27,8 @@
     position: sticky;
     z-index: 1;
     height: 80px;
+    /* Cover scrolled sprites beneath the tile's rounded corners and dashed border. */
+    background: var(--ui-secondary, light-dark(#e7ebfa, #333));
 }
 
 .backdrop-cell > * {
