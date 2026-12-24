@@ -159,9 +159,9 @@ test('last speech offers a restart, the next project and the course top, includi
     for (const b of buttons.slice(1)) b.click();
     const next = new URL(opened[0][0]);
     assert.equal(next.origin + next.pathname, 'https://kubohiroya.github.io/turbowarp-plus-editor/editor.html');
-    assert.equal(next.searchParams.get('project_url'), 'https://kubohiroya.github.io/turbowarp-plus-guides-intro/work/keyword-search-4.0.sb3');
+    assert.equal(next.searchParams.get('project_url'), 'https://kubohiroya.github.io/turbowarp-plus-guides-editor/work/keyword-search-4.0.sb3');
     assert.equal(next.searchParams.get('autoplay'), '1');
-    assert.equal(opened[1][0], 'https://kubohiroya.github.io/turbowarp-plus-guides-intro/talk-lessons/index.html');
+    assert.equal(opened[1][0], 'https://kubohiroya.github.io/turbowarp-plus-guides-editor/talk-lessons/index.html');
     assert.equal(opened[0][1], '_self');
     assert.deepEqual(opened[1].slice(1), ['_blank', 'noopener,noreferrer']);
     await speak('Moko', 'first', 0, 'A');
@@ -277,7 +277,7 @@ test('restarting the lesson presses the green flag and starts the history over',
 
 test('embedded chat hands the next project to the panel without navigating the player', async () => {
     const {runtime, stage, mount, speak, config} = fixture();
-    Object.assign(config, {lessonNavigation: {course: 'intro', next: 'chapter_02'}});
+    Object.assign(config, {lessonNavigation: {course: 'editor', next: 'chapter_02'}});
     Object.assign(runtime.extensionStorage.kubohiroyakamishibairuntime4, {
         source: {text: 'scenes: {first: [{Moko.say: A}]}'}
     });
@@ -287,7 +287,7 @@ test('embedded chat hands the next project to the panel without navigating the p
     const chat = mount(url => projects.push(url));
     await speak('Moko', 'first', 0, 'A');
     stage.querySelector<HTMLButtonElement>('footer nav:not([hidden]) button[data-primary]').click();
-    assert.deepEqual(projects, ['https://kubohiroya.github.io/turbowarp-plus-guides-intro/work/chapter_02-4.0.sb3']);
+    assert.deepEqual(projects, ['https://kubohiroya.github.io/turbowarp-plus-guides-editor/work/chapter_02-4.0.sb3']);
     assert.deepEqual(opened, []);
     chat.dispose();
 });

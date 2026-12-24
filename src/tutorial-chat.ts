@@ -41,7 +41,8 @@ function isSpeaker(value: unknown): value is Speaker {
 
 // Only accept identifiers. Project data must not supply a destination URL.
 function lessonDestinations(navigation: {course?: unknown; next?: unknown}, ja: boolean) {
-    const course = navigation?.course;
+    // Projects saved before the guide repository moved still carry the old slug.
+    const course = navigation?.course === 'intro' ? 'editor' : navigation?.course;
     if (typeof course !== 'string' || !/^[a-z0-9-]+$/.test(course)) return;
     const root = new URL(`https://kubohiroya.github.io/turbowarp-plus-guides-${course}/`);
     const catalog = new URL('talk-lessons/index.html', root);
