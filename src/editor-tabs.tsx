@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import React from 'react';
-import {createAssetTransferPanel, type ProjectAssetTransferPort} from '@kubohiroya/turbowarp-script-transfer';
+import {createAssetTransferPanel, type ProjectAssetTransferPort} from '@kubohiroya/turbowarp-plus-editor-script-transfer';
 import {createSurface} from '@kubohiroya/turbowarp-plus-editor-windows/surfaces';
 import {DockablePanel, OpenWindowButton, useWindowHost} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {SpriteTargetTabsContext, useSpriteTabs} from './sprite-tabs.js';
