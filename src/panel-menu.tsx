@@ -58,8 +58,9 @@ export function PanelMenu({vm, locale, inspectData, MenuLabel, MenuBarMenu, Menu
         <span className={labelClassName}>{ja ? 'パネル' : 'Panels'}</span>
         {caret && <img src={caret} draggable={false} width={8} height={5} alt="" />}
         <MenuBarMenu className={menuClassName} open={open} place={place}>
-            <MenuSection>
-                {entries.map(entry => {
+            {[entries.filter(entry => entry.order < 50), entries.filter(entry => entry.order >= 50)].map((group, index) =>
+                group.length > 0 && <MenuSection key={index}>
+                {group.map(entry => {
                     const current = entry.mode();
                     const opening = submenu?.id === entry.id ? submenu.opening : undefined;
                     return <MenuSubmenu key={entry.id} command={entry.id} label={entry.label(ja)} MenuItem={MenuItem}
@@ -71,7 +72,7 @@ export function PanelMenu({vm, locale, inspectData, MenuLabel, MenuBarMenu, Menu
                         {choice(entry, null, current)}
                     </MenuSubmenu>;
                 })}
-            </MenuSection>
+            </MenuSection>)}
         </MenuBarMenu>
     </MenuLabel>;
 }

@@ -41,7 +41,7 @@ export function createStandardLayout(React, {styles, targetStyles, context, Layo
         onPaletteModeChange, windowTools, Container, render, drawerViews = undefined as DrawerViews | undefined,
         stageDrawerLayout = undefined as StageDrawerLayout | undefined,
         updateStageDrawer = undefined as ((patch: Partial<StageDrawerLayout>) => void) | undefined,
-        screenState = undefined as ProjectScreenState | undefined, ...props
+        screenState = undefined as ProjectScreenState | undefined, vm = undefined as object | undefined, ...props
     }) {
         const [showUndock, setShowUndock] = useState(false);
         const [targetsPinned, setTargetsPinned] = useState(true);
@@ -230,7 +230,7 @@ export function createStandardLayout(React, {styles, targetStyles, context, Layo
             showUndock, plusLayout, targetsPinned, setTargetsPinned, stageHidden, setStageVisible: setShowStage, stageResize, stageActionMount,
             stageDrawer: plusLayout && stageDrawer, stageDrawerPinned, setStageDrawerPinned, setStageDrawerOpen,
             locale: props.locale,
-            drawerViews, drawerView, selectDrawerView
+            drawerViews, drawerView, selectDrawerView, vm
         }},
             Container ? element(Container, {locale: props.locale}, layout) : layout);
     }
@@ -453,6 +453,8 @@ export function createStandardLayout(React, {styles, targetStyles, context, Layo
         const content = element(targetTools.Provider, {value: tools}, panel);
         const drawer = children => element(EdgeDrawer, {
             edge: 'left', pinned: targetsPinned, focusPanelRef: focusDrawer,
+            // A view in a tab stays a React child of the drawer, so only its place in the page may open the drawer.
+            portalContent: true,
             label: isJapanese(locale) ? 'スプライト一覧を展開' : 'Reveal sprite list'
         }, children);
         // Without host views the drawer keeps the sprite list as its only, unwrapped content.

@@ -1587,6 +1587,16 @@ details.layout-menu button {
 :global(.plus-tutorial-chat[data-native="true"]) footer,
 :global(.plus-tutorial-chat[data-native="true"]) [role="log"] { display: none; }
 /* The variables of the exercise take the place of the conversation. */
+/* A view of the left drawer in a tab of the workspace. */
+.drawerViewTab {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    overflow: auto;
+    background: var(--ui-secondary, #e6f0ff);
+}
+/* A tab is wide, so the stage and the add button stay beside the sprites instead of at the far corner. */
+.drawerViewTab .target-list-content { max-inline-size: 420px; }
 :global(.plus-tutorial-variables:not([hidden])) {
     display: flex;
     flex-direction: column;
