@@ -15,8 +15,6 @@ export interface PanelEntry {
     can?(mode: Presentation): boolean;
     show(mode: Presentation): void;
     hide(): void;
-    /** A setting of the view, with a check mark below its places. */
-    option?: {label(japanese: boolean): string; checked(): boolean; toggle(): void};
 }
 
 const registries = new WeakMap<object, Map<string, PanelEntry>>();

@@ -90,16 +90,6 @@ export function PanelMenu({vm, locale, inspectData, MenuLabel, MenuBarMenu, Menu
                             value?.id === entry.id && (!from || value.opening === from) ? null : value)}>
                         {choices.map(mode => choice(entry, mode, current))}
                         {choice(entry, null, current)}
-                        {entry.option && <MenuItem className="tw-panel-menu__option">
-                            <button className="tw-edit-menu__command" type="button" role="menuitemcheckbox"
-                                aria-checked={entry.option.checked()} onClick={() => {
-                                    close();
-                                    entry.option.toggle();
-                                }}>
-                                <span className="tw-code-menu__check" aria-hidden="true">{entry.option.checked() ? '✓' : ''}</span>
-                                <span>{entry.option.label(ja)}</span>
-                            </button>
-                        </MenuItem>}
                     </MenuSubmenu>;
                 })}
             </MenuSection>)}

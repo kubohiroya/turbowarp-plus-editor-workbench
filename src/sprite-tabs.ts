@@ -884,7 +884,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         views.set(id, view);
         try {
             return dockview.addPanel({id, title: tabTitle(view), component: 'sprite', inactive: !position,
-                position: position ?? (spriteGroup ? {referenceGroup: spriteGroup} : undefined),
+                position: position ?? codeGroupPosition(spriteGroup),
                 params: {icon: getIcon(target)}});
         } catch (error) {
             views.delete(id);
@@ -1003,6 +1003,14 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         }
         syncFixedProjectTab();
         if (request.tabGroup) joinTabGroup(id, request.tabGroup);
+    }
+
+    /** Where a sprite opens: with the code in use, rather than over a panel such as the variable list that is active. */
+    function codeGroupPosition(preferred?: DockviewGroupPanel | false) {
+        const panel = active && dockview.getPanel(active.id);
+        const beside = dockview.activePanel && documents.get(dockview.activePanel.id)?.request.area;
+        const group = preferred || (beside && panel?.group.api.location.type === 'grid' ? panel.group : undefined);
+        return group && {referenceGroup: group};
     }
 
     /** Where a document of an area opens: in the split that already shows its area, or in a new split beside the editor. */

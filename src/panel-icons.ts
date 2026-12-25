@@ -41,7 +41,7 @@ export const panelViews = {
     variables: {ja: '変数一覧', en: 'Variable list', icon: variablesIcon},
     debugger: {ja: 'デバッガー', en: 'Debugger', icon: debuggerIcon},
     'data-inspector': {ja: 'データ構造の観察', en: 'Data Structure Inspector', icon: inspectorIcon},
-    'block-palette': {ja: 'ブロックパレット', en: 'Block palette', icon: paletteIcon}
+    'block-palette': {ja: 'ブロックパレットエディタ', en: 'Block palette editor', icon: paletteIcon}
 } as const;
 
 const accented = new Set([variablesIcon, inspectorIcon, paletteIcon, ...Object.values(drawerIcons)]);

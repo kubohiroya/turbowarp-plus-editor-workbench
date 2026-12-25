@@ -13,13 +13,13 @@ async function setup(t, saved: Record<string, string> = {}) {
     const {panelEntries} = await import('../dist/panel-registry.js');
     const {getDocumentWorkspace} = await import('../dist/document-workspace.js');
     const vm = {};
-    const palettes: {hides(): boolean; updates: number; disposed: boolean}[] = [];
+    const palettes: {editing: boolean; onEditing(editing: boolean): void; disposed: boolean}[] = [];
     const panel = connectPalettePanel(vm, dom.window.document, {
         getLocale: () => 'ja',
-        mountPalette(_mount, {hidesCodePalettes}) {
-            const palette = {hides: hidesCodePalettes, updates: 0, disposed: false};
+        mountPalette(_mount, {editing, onEditing}) {
+            const palette = {editing, onEditing, disposed: false};
             palettes.push(palette);
-            return {update() {palette.updates++;}, dispose() {palette.disposed = true;}};
+            return {edit(next) {palette.editing = next;}, dispose() {palette.disposed = true;}};
         }
     });
     t.after(() => {
@@ -33,7 +33,7 @@ async function setup(t, saved: Record<string, string> = {}) {
 
 test('the palette is drawn while its panel is on screen, and closing the panel forgets the place', async t => {
     const {entry, palettes, stored} = await setup(t);
-    assert.equal(entry.label(true), 'ブロックパレット');
+    assert.equal(entry.label(true), 'ブロックパレットエディタ');
     assert.equal(entry.mode(), null);
     assert.equal(palettes.length, 0);
     entry.show('drawer');
@@ -46,14 +46,16 @@ test('the palette is drawn while its panel is on screen, and closing the panel f
     assert.equal(stored(), null);
 });
 
-test('the palettes in the code stay until the user hides them', async t => {
-    const {entry, palettes} = await setup(t);
+test('whether palettes are arranged or only used is kept, and the button in the code always opens the editor', async t => {
+    const {entry, palettes, panel} = await setup(t);
     entry.show('drawer');
-    assert.equal(palettes[0].hides(), false);
-    entry.option!.toggle();
-    assert.ok(entry.option!.checked());
-    assert.equal(palettes[0].hides(), true);
-    assert.equal(palettes[0].updates, 1);
+    assert.equal(palettes[0].editing, true);
+    palettes[0].onEditing(false);
+    entry.hide();
+    entry.show('drawer');
+    assert.equal(palettes[1].editing, false);
+    panel.edit();
+    assert.equal(palettes[1].editing, true);
 });
 
 test('a tab comes back once the tabs of the project are in place, also after another project replaced them', async t => {

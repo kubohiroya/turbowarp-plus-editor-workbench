@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 /**
- * One more block palette, as a panel: in the drawer, in a tab or in a separate window. It lists the blocks of the code
- * in use. The code areas keep their own palettes, which the user can hide while the panel is on screen.
+ * The block palette editor as a panel: in the drawer, in a tab or in a separate window. It arranges the palettes of the
+ * project and lists the blocks of the chosen one, to be dragged into the code. The code areas keep their own palettes.
  */
 import {createPanelHost, type PanelPopup, type Presentation} from './panel-host.ts';
 import {panelViews} from './panel-icons.ts';
@@ -9,8 +9,9 @@ import {panelEntries, registerPanel} from './panel-registry.ts';
 import {getDocumentWorkspace} from './document-workspace.ts';
 
 export interface PalettePanelOptions {
-    /** Draws the palette of the code in use in `mount`. `update` follows another answer of `hidesCodePalettes`. */
-    mountPalette(mount: HTMLElement, options: {locale: string; hidesCodePalettes(): boolean}): {update(): void; dispose(): void};
+    /** Draws the editor for the code in use in `mount`. `editing` tells whether palettes are arranged or only used. */
+    mountPalette(mount: HTMLElement, options: {locale: string; editing: boolean; onEditing(editing: boolean): void}):
+        {edit(editing: boolean): void; dispose(): void};
     popup?: PanelPopup;
     decorate?(doc: Document): (() => void) | void;
     getLocale(): string;
@@ -19,8 +20,10 @@ export interface PalettePanelOptions {
 const id = 'block-palette';
 /** Where the palette was when the editor was last used. Absent while the panel is closed. */
 const storageKey = 'tw-plus.block-palette';
-/** Set while the panel hides the palettes in the code. */
-const hidesKey = 'tw-plus.block-palette.hides-code';
+/** Set while the panel only shows the palette to use. */
+const useKey = 'tw-plus.block-palette.use';
+
+const narrow = (doc: Document) => (doc.documentElement.clientWidth || doc.defaultView.innerWidth) < 600;
 
 export function connectPalettePanel(vm: object, doc: Document, {mountPalette, popup, decorate, getLocale}: PalettePanelOptions) {
     const ja = () => /^ja(?:-|$)/i.test(getLocale());
@@ -51,11 +54,20 @@ export function connectPalettePanel(vm: object, doc: Document, {mountPalette, po
         if (drawn?.document === content.ownerDocument) return;
         undraw();
         const document = content.ownerDocument;
-        drawn = {document, palette: mountPalette(content, {locale: getLocale(), hidesCodePalettes: () => hidesCode})};
+        drawn = {document, palette: mountPalette(content, {locale: getLocale(), editing, onEditing: setEditing})};
     };
     let leaving = false;
-    let hidesCode = false;
-    try {hidesCode = doc.defaultView.localStorage.getItem(hidesKey) === '1';} catch { /* storage disabled */ }
+    // On a phone the sheet has little room, so the palette is there to use first.
+    let editing = narrow(doc) ? false : true;
+    try {if (doc.defaultView.localStorage.getItem(useKey) === '1') editing = false;} catch { /* storage disabled */ }
+    const setEditing = (next: boolean) => {
+        editing = next;
+        try {
+            if (next) doc.defaultView.localStorage.removeItem(useKey);
+            else doc.defaultView.localStorage.setItem(useKey, '1');
+        } catch { /* this session only */ }
+        host?.layout();
+    };
     const workspace = getDocumentWorkspace(vm);
     let unsubscribe: (() => void) | undefined;
     const stopWaiting = () => {
@@ -73,7 +85,7 @@ export function connectPalettePanel(vm: object, doc: Document, {mountPalette, po
     const show = (next?: Presentation) => {
         stopWaiting();
         host ??= createPanelHost(vm, doc, popup)({id, title: panelViews[id][ja() ? 'ja' : 'en'], content, japanese: ja(),
-            sheet: true, decorate, onChange: update, onClose() {
+            sheet: () => editing ? 'tall' : 'low', initial: narrow(doc) ? 'drawer' : 'tab', decorate, onChange: update, onClose() {
                 undraw();
                 if (leaving) return;
                 // Another project replaces the tabs. Come back beside its tabs.
@@ -84,19 +96,7 @@ export function connectPalettePanel(vm: object, doc: Document, {mountPalette, po
     };
     const unregister = registerPanel(vm, {
         id, order: 55, label: japanese => panelViews[id][japanese ? 'ja' : 'en'], icon: panelViews[id].icon,
-        mode, show, hide: () => host?.close(),
-        option: {
-            label: japanese => japanese ? 'コードの中のパレットを隠す' : 'Hide the palettes in the code',
-            checked: () => hidesCode,
-            toggle() {
-                hidesCode = !hidesCode;
-                try {
-                    if (hidesCode) doc.defaultView.localStorage.setItem(hidesKey, '1');
-                    else doc.defaultView.localStorage.removeItem(hidesKey);
-                } catch { /* this session only */ }
-                drawn?.palette.update();
-            }
-        }
+        mode, show, hide: () => host?.close()
     });
 
     // Bring back a drawer or a tab. The browser opens a separate window only for a click.
@@ -105,14 +105,22 @@ export function connectPalettePanel(vm: object, doc: Document, {mountPalette, po
     if (saved === 'tab' || saved === 'drawer') reopen(saved);
     const leave = () => {leaving = true;};
     doc.defaultView.addEventListener('pagehide', leave);
-    return {show, mode, dispose() {
-        leaving = true;
-        stopWaiting();
-        doc.defaultView.removeEventListener('pagehide', leave);
-        unregister();
-        host?.dispose();
-        undraw();
-    }};
+    return {show, mode,
+        /** Shows the panel where it was last, ready to arrange the palettes. */
+        edit() {
+            setEditing(true);
+            if (drawn) drawn.palette.edit(true);
+            show();
+        },
+        dispose() {
+            leaving = true;
+            stopWaiting();
+            doc.defaultView.removeEventListener('pagehide', leave);
+            unregister();
+            host?.dispose();
+            undraw();
+        }
+    };
 }
 
 /** Open the palette in a separate window through its panel. False without one. */
