@@ -15,8 +15,9 @@ export function createTargetList(React, styles) {
             if (!compact) return;
             const node = grid.current;
             const viewport = node.parentElement;
-            const view = node.ownerDocument.defaultView;
             const measure = () => {
+                const view = node.ownerDocument.defaultView;
+                if (!view) return;
                 const {clientWidth: width, clientHeight: height} = viewport;
                 const {paddingTop, paddingBottom} = view.getComputedStyle(node);
                 const verticalPadding = parseFloat(paddingTop) + parseFloat(paddingBottom);
@@ -24,10 +25,26 @@ export function createTargetList(React, styles) {
                 setSize(previous => previous.width === width && previous.height === height &&
                     previous.visibleRows === visibleRows ? previous : {width, height, visibleRows});
             };
-            measure();
-            const observer = new view.ResizeObserver(measure);
-            observer.observe(viewport);
-            return () => observer.disconnect();
+            let observer: ResizeObserver | undefined;
+            let observing: Window | undefined;
+            const observe = () => {
+                const view = node.ownerDocument.defaultView;
+                if (!view || view === observing) return;
+                observer?.disconnect();
+                observing = view;
+                measure();
+                observer = new view.ResizeObserver(measure);
+                observer.observe(viewport);
+            };
+            observe();
+            // Returning from a separate window mounts the list before it leaves that window's document, whose observer
+            // ends with the window.
+            let mounted = true;
+            queueMicrotask(() => mounted && observe());
+            return () => {
+                mounted = false;
+                observer?.disconnect();
+            };
         }, [compact]);
 
         useLayoutEffect(() => observeTileNameTitles(grid.current), []);

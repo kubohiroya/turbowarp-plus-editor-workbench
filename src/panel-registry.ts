@@ -4,7 +4,7 @@ import type {Presentation} from './panel-host.ts';
 /** A view that the Panels menu can place, such as the stage, the variables or the debugger. */
 export interface PanelEntry {
     id: string;
-    /** The place in the menu, from the top. */
+    /** The place in the menu, from the top. The views for running and checking come before 50, those for editing after. */
     order: number;
     label(japanese: boolean): string;
     /** Where the view is on show now, or null while it is not. */

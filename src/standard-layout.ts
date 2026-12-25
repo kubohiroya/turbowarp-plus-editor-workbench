@@ -41,7 +41,7 @@ export function createStandardLayout(React, {styles, targetStyles, context, Layo
         onPaletteModeChange, windowTools, Container, render, drawerViews = undefined as DrawerViews | undefined,
         stageDrawerLayout = undefined as StageDrawerLayout | undefined,
         updateStageDrawer = undefined as ((patch: Partial<StageDrawerLayout>) => void) | undefined,
-        screenState = undefined as ProjectScreenState | undefined, ...props
+        screenState = undefined as ProjectScreenState | undefined, vm = undefined as object | undefined, ...props
     }) {
         const [showUndock, setShowUndock] = useState(false);
         const [targetsPinned, setTargetsPinned] = useState(true);
@@ -230,7 +230,7 @@ export function createStandardLayout(React, {styles, targetStyles, context, Layo
             showUndock, plusLayout, targetsPinned, setTargetsPinned, stageHidden, setStageVisible: setShowStage, stageResize, stageActionMount,
             stageDrawer: plusLayout && stageDrawer, stageDrawerPinned, setStageDrawerPinned, setStageDrawerOpen,
             locale: props.locale,
-            drawerViews, drawerView, selectDrawerView
+            drawerViews, drawerView, selectDrawerView, vm
         }},
             Container ? element(Container, {locale: props.locale}, layout) : layout);
     }

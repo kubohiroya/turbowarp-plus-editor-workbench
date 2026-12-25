@@ -6,6 +6,21 @@ import type {SurfaceHost, SurfaceRecovery} from '@kubohiroya/turbowarp-plus-edit
 import type {SurfaceState} from '@kubohiroya/turbowarp-plus-editor-windows/surfaces';
 import {DockablePanel, OpenWindowButton, useWindowHost} from '@kubohiroya/turbowarp-plus-editor-windows';
 
+import {getDocumentWorkspace} from './document-workspace.js';
+import type {DrawerViewId} from './drawer-views.js';
+import {drawerIcons} from './panel-icons.js';
+import type {Presentation} from './panel-host.js';
+import {registerPanel} from './panel-registry.js';
+import {stagePresentationItems} from './stage-launcher.js';
+
+/** The views of the left drawer, by panel id. The Panels menu lists them after the views for running a project. */
+const drawerPanels: Record<string, {view: DrawerViewId; order: number}> = {
+    'sprite-list': {view: 'sprites', order: 50},
+    project: {view: 'project', order: 60},
+    'git-history': {view: 'git-history', order: 70},
+    agents: {view: 'agents', order: 80}
+};
+
 export interface PanelMount {
         mount: HTMLElement;
         presentation?: 'internal' | 'external';
@@ -17,6 +32,8 @@ export interface PanelRequest {
         presentation: 'internal';
         layer?: 'utility';
         openExternal?: () => void;
+        /** Opens in a tab of the workspace instead of an internal window. */
+        tab?: boolean;
     }
 export interface PanelProps {
         id: string;
@@ -67,7 +84,10 @@ export function createBasicPanel({WindowLayoutContext, PopupLayout, surfaceRecov
 
     function DockableBasicPanel({host, id, title, children, render, actionMount, dockHeight, className,
         externalHost, externalOnly, decorate, renderInExternalDocument, onDockActionChange, alwaysShowUndock, openLabel, renderDockHeading, layer, dockRequest}: PanelProps & {host: NonNullable<ReturnType<typeof useWindowHost>>}) {
-        const {showUndock, locale, plusLayout} = React.useContext(WindowLayoutContext);
+        const {showUndock, locale, plusLayout, vm, drawerView, selectDrawerView, targetsPinned, setTargetsPinned} =
+            React.useContext(WindowLayoutContext);
+        const drawerPanel = plusLayout && vm ? drawerPanels[id] : undefined;
+        const openTab = React.useRef<(request: PanelRequest) => ReturnType<SurfaceHost<undefined, PanelMount>['open']>>();
         const canUndock = alwaysShowUndock || showUndock;
         const [state, setState] = React.useState<SurfaceState<PanelMount>>({kind: 'docked'});
         const action = React.useRef(null);
@@ -75,7 +95,8 @@ export function createBasicPanel({WindowLayoutContext, PopupLayout, surfaceRecov
         const unmounting = React.useRef(false);
         const fallback = React.useRef<PanelRequest | null>(null);
         const surface = React.useMemo(() => createSurface<PanelRequest | undefined, PanelMount>({
-            open: request => request?.presentation === 'internal' ? host.open(request) : externalHost?.open(undefined)
+            open: request => request?.tab ? openTab.current(request) :
+                request?.presentation === 'internal' ? host.open(request) : externalHost?.open(undefined)
         }, next => {
             if (externalHost) recordSurface(surfaceRecovery, id, next, target => target.presentation !== 'internal');
             if (next.kind === 'external' && next.target.presentation !== 'internal') {
@@ -133,6 +154,62 @@ export function createBasicPanel({WindowLayoutContext, PopupLayout, surfaceRecov
             commitInput(externalMount);
             surface.dock();
         }, [surface, externalMount]);
+        const inTab = state.kind === 'external' && state.target.presentation === 'internal';
+        const panel = {
+            mode: (state.kind === 'external' ? inTab ? 'tab' : 'window' :
+                drawerPanel && drawerView === drawerPanel.view && targetsPinned ? 'drawer' : null) as Presentation | null,
+            can: (mode: Presentation) => mode === 'drawer' || (mode === 'window' ? Boolean(externalHost) :
+                Boolean(vm && getDocumentWorkspace(vm).available)),
+            show(mode: Presentation) {
+                if (mode === panel.mode) return;
+                if (state.kind !== 'docked') returnHere();
+                if (mode === 'drawer') {
+                    selectDrawerView(drawerPanel.view);
+                    setTargetsPinned(true);
+                } else if (mode === 'window') surface.undock(undefined);
+                else surface.undock({id, title, rememberPlacement: false, presentation: 'internal', tab: true});
+            },
+            hide() {
+                if (state.kind !== 'docked') returnHere();
+                // The view comes back to the drawer, which folds away if it would show there.
+                if (drawerView === drawerPanel.view) setTargetsPinned(false);
+            }
+        };
+        const latest = React.useRef(panel);
+        latest.current = panel;
+        openTab.current = request => {
+            const closed = new AbortController();
+            let remove: (() => void) | undefined;
+            let opened: (target: PanelMount) => void;
+            const ready = new Promise<PanelMount>(resolve => {opened = resolve;});
+            const available = getDocumentWorkspace(vm).open({
+                reference: {providerId: 'drawer-view', documentId: request.id}, filename: request.title, title: request.title,
+                icon: drawerIcons[drawerPanel.view], transient: true, area: request.id,
+                layoutItems: () => stagePresentationItems(locale, 'tab', {
+                    drawer: () => latest.current.show('drawer'),
+                    window: latest.current.can('window') ? () => latest.current.show('window') : undefined
+                }),
+                mount(element, close) {
+                    remove = close;
+                    element.classList.add(styles.drawerViewTab);
+                    opened({mount: element, presentation: 'internal'});
+                    return {requestClose: close, dispose() {
+                        // The tab is going away by itself.
+                        remove = undefined;
+                        closed.abort();
+                    }};
+                }
+            });
+            return available ? {ready, disconnected: closed.signal, close: () => remove?.()} : null;
+        };
+        const drawerViewId = drawerPanel?.view;
+        React.useLayoutEffect(() => drawerViewId && registerPanel(vm, {
+            id, order: drawerPanels[id].order, label: () => title,
+            mode: () => latest.current.mode,
+            can: mode => latest.current.can(mode),
+            show: mode => latest.current.show(mode),
+            hide: () => latest.current.hide()
+        }), [vm, id, drawerViewId, title]);
         const lastDockRequest = React.useRef(dockRequest);
         React.useEffect(() => {
             if (dockRequest === lastDockRequest.current) return;
