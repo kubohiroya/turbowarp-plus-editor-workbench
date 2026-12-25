@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import test from 'node:test';
-import {installProjectStartup, isTutorialProject, outsideProjectHost, readProjectStartup} from '../src/project-startup.ts';
+import {installProjectStartup, isTutorialProject, outsideProjectHost, readProjectStartup, startupPage} from '../src/project-startup.ts';
 
 function harness(search: string, embedded = false, beforePresentation?: () => Promise<boolean>, outside = false) {
     const loadListeners = new Set<() => void>(), viewListeners = new Set<() => void>();
@@ -186,5 +186,14 @@ test('a tutorial waits for consent, and cancellation, stop or replacement preven
         h.frame(); h.frame();
         assert.deepEqual(h.calls, result === 'approve' ? ['player', 'start', 'greenFlag'] : []);
         assert.equal(h.listeners(), 0);
+    }
+});
+
+test('a page without an address of its own still starts, and every project is from outside', () => {
+    assert.equal(startupPage('', {href: 'https://example.org/editor.html?old=1#7', hash: '#7'}).href, 'https://example.org/editor.html?#7');
+    for (const href of ['about:blank', 'blob:https://example.org/1']) {
+        const host = (search: string) => outsideProjectHost(startupPage(search, {href, hash: ''}));
+        assert.equal(host(''), undefined, href);
+        assert.equal(host('?autoplay=1&project_url=https://example.org/a.sb3'), 'example.org', href);
     }
 });

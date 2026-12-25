@@ -30,7 +30,7 @@ import {installProjectFocus} from '../project-focus.js';
 import {prepareLayoutChange, requestTutorialLayout, type LayoutPreference} from '../layout-preference.js';
 import {installTutorialSession} from '../tutorial-session.ts';
 import {installNextWorkTabs} from '../next-work.ts';
-import {installProjectStartup, outsideProjectHost, isTutorialProject, type StartupScreenMode} from '../project-startup.js';
+import {installProjectStartup, outsideProjectHost, startupPage, isTutorialProject, type StartupScreenMode} from '../project-startup.js';
 import {renderProjectCommitDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-commit-dialog';
 import {renderProjectPublicationDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-publication-dialog';
 import type {PublicationCommit} from '@kubohiroya/turbowarp-plus-editor-git/project-publication';
@@ -213,7 +213,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         const stopLayout = layoutPreference && properties.subscribe(checkLayout);
         checkLayout();
         const page = document?.defaultView?.location ?? globalThis.location;
-        const outside = page && outsideProjectHost(new URL((search || '?') + page.hash, page.href), !!viewer);
+        const outside = page && outsideProjectHost(startupPage(search, page), !!viewer);
         // Older hosts do not distinguish the embed entry, which already owns autoplay.
         const stopStartup = startupView?.setScreenMode && startupView.isEmbedded && installProjectStartup({
             search, vm,

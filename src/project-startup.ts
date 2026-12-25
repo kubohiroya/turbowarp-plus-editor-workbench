@@ -34,6 +34,15 @@ export function outsideProjectHost(page: URL, viewer = false): string | undefine
     return project?.host || 'URL';
 }
 
+/**
+ * The page's address with the search the editor started with. A page such as `about:blank` has no address
+ * to build on, so no project can come from its site.
+ */
+export function startupPage(search: string, location: {href: string; hash: string}): URL {
+    const query = (search || '?') + location.hash;
+    try {return new URL(query, location.href);} catch {return new URL(query, 'https://page.invalid/');}
+}
+
 /** A tutorial is identified by the embedded app, even after a local Save As. */
 export function isTutorialProject(runtime?: {extensionStorage?: any; targets?: {getName?(): string; name?: string}[]}): boolean {
     const storage = runtime?.extensionStorage;
