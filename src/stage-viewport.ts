@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {fittedSize, type Size} from './stage-geometry.ts';
+import {variablePanel} from './variable-panel.ts';
 import {mountTutorialChat} from './tutorial-chat.ts';
 import {stageController} from './stage-runtime.ts';
 
@@ -124,7 +125,7 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
     };
     const load = () => {
         unload();
-        chat = mountTutorialChat(vm.runtime, stage, locale, refresh, undefined, toolbarHost);
+        chat = mountTutorialChat(vm.runtime, stage, locale, refresh, undefined, toolbarHost, variablePanel(vm));
         refresh();
     };
     vm.runtime.on('PROJECT_LOADED', load);

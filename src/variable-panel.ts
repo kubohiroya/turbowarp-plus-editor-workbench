@@ -41,6 +41,15 @@ export interface VariablePanel {
     isShown(targetId: string, variableId: string): boolean;
     setShown(targetId: string, variableId: string, shown: boolean): void;
     show(mode?: Presentation): void;
+    /** Where the panel is on show now, or null while it is not, or while a lesson shows its content. */
+    mode(): Presentation | null;
+    /** Whether any variable that still exists is chosen. */
+    hasVariables(): boolean;
+    /**
+     * Show the content inside `parent`, as a lesson does beside its conversation. Opening the panel elsewhere takes
+     * the content back and calls `taken`. Returns what takes it back without that call.
+     */
+    embed(parent: HTMLElement, taken: () => void): () => void;
     /** Called when the choice of variables changes. */
     subscribe(listener: () => void): () => void;
     dispose(): void;
@@ -71,6 +80,7 @@ const text = (ja: boolean) => ja ? {
     toggle: (name: string) => `「${name}」の変数を表示`,
     items: (count: number) => `${count}個`, noItems: '（空）',
     empty: 'まだ変数が選ばれていません。スプライトやステージの「変数」で、[x] の列にチェックを付けると、ここに値が表示されます。',
+    saved: 'この作品の変数の値は、メニューバーの「パネル」→「変数」で見られます。',
     added: '変数パネルに追加しました。メニューバーの「パネル」→「変数」で開けます。'
 } : {
     title: 'Variable list', stage: 'Stage (for all sprites)', remove: (name: string) => `Remove ${name} from the panel`,
@@ -78,6 +88,7 @@ const text = (ja: boolean) => ja ? {
     toggle: (name: string) => `Show the variables of ${name}`,
     items: (count: number) => count === 1 ? '1 item' : `${count} items`, noItems: '(empty)',
     empty: 'No variables are chosen yet. Check the [x] column in the variables of a sprite or the stage to show its value here.',
+    saved: 'See the values of this project’s variables from Panels → Variables in the menu bar.',
     added: 'Added to the variable panel. Open it from Panels → Variables in the menu bar.'
 };
 
@@ -428,8 +439,9 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
     let timer: ReturnType<typeof setInterval> | undefined;
     const watch = (on: boolean) => {
         clearInterval(timer);
-        timer = on ? setInterval(() => {if (host?.mode()) refresh();}, 100) : undefined;
+        timer = on ? setInterval(() => {if (host?.mode() || embedded) refresh();}, 100) : undefined;
     };
+    let embedded: {taken(): void} | undefined;
     let host: ReturnType<ReturnType<typeof createPanelHost>> | undefined;
     const open = (mode?: Presentation) => {
         // The title and the menu of the panel follow the language it was first opened in.
@@ -438,9 +450,13 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
             avoidStage: true, decorate, onClose: () => watch(false)});
         dismissNotice?.();
         dismissNotice = undefined;
+        const lesson = embedded;
+        embedded = undefined;
+        if (lesson) host.adopt();
         if (!timer) watch(true);
         refresh();
         host.show(mode);
+        lesson?.taken();
     };
     const mode = () => host?.mode() ?? null;
     let dismissNotice: (() => void) | undefined;
@@ -479,7 +495,10 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
                 const target = find(sprite);
                 if (target) collapsed.add(target.id);
             }
-            if (saved.open === true && chosen.size) open();
+            if (saved.open === true && chosen.size) {
+                if (doc.defaultView.innerWidth >= wideScreen) open();
+                else dismissNotice = showPanelNotice(doc, text(ja()).saved, ja());
+            }
             notify();
         }
     });
@@ -502,6 +521,22 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
             notify();
         },
         show: open,
+        mode,
+        hasVariables: () => groups().length > 0,
+        embed(parent, taken) {
+            if (mode()) host!.close();
+            const mine = embedded = {taken};
+            parent.append(content);
+            watch(true);
+            refresh();
+            return () => {
+                if (embedded !== mine) return;
+                embedded = undefined;
+                watch(false);
+                content.remove();
+                host?.adopt();
+            };
+        },
         subscribe(listener) {
             listeners.add(listener);
             return () => {listeners.delete(listener);};

@@ -1586,6 +1586,30 @@ details.layout-menu button {
 :global(.plus-tutorial-chat[data-native="true"]) header > strong,
 :global(.plus-tutorial-chat[data-native="true"]) footer,
 :global(.plus-tutorial-chat[data-native="true"]) [role="log"] { display: none; }
+/* The variables of the exercise take the place of the conversation. */
+:global(.plus-tutorial-variables:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    pointer-events: auto;
+}
+:global(.plus-tutorial-chat .plus-tutorial-variables button) {
+    border: 0;
+    border-radius: 4px;
+    padding: 0;
+}
+:global(.plus-tutorial-chat .plus-tutorial-variables h3) {
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    color: #4d6078;
+    font: 600 13px/1.4 system-ui, sans-serif;
+    text-align: start;
+}
+:global(.plus-tutorial-chat[data-variables]) [role="log"],
+:global(.plus-tutorial-chat[data-variables]) footer { display: none; }
 :global(.plus-tutorial-chat) [role="log"] {
     position: relative;
     overflow-y: auto;
