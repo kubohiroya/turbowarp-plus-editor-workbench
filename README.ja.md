@@ -589,7 +589,7 @@ Editor の起動URLに `autoplay=1` を付けると、指定作品の読み込�
 
 例：エディターが `https://example.com/` にあるとき、`editor.html?project_url=https%3A%2F%2Fexample.com%2Flesson.sb3&autoplay=1&screen=editor`。通常エディタでステージが隠れている場合は、実行画面を表示すると再生中の作品が見えます。ブラウザが音声を制限する場合は、最初のクリックなどの操作後に音声を利用できます。
 
-機能拡張の確認が必要な作品では、確認して実行を選ぶまで待ちます。ロードの失敗・キャンセル・別作品への切り替えでは起動要求を破棄します。停止後は自動で再開しません。`project-tools` は既存のロード結果とホストの表示状態を照合し、Editor が `projectLoadState.setScreenMode` で画面モードのAPI、`isEmbedded` で埋め込み表示かどうかを渡します。両方を提供するホストで利用できます。埋め込みページは既存の自動再生処理を使い、二重に起動しません。
+機能拡張の確認が必要な作品では、確認して実行を選ぶまで待ちます。ロードの失敗・キャンセル・別作品への切り替えでは起動要求を破棄します。停止後は自動で再開しません。`project-tools` は既存のロード結果とホストの表示状態を照合し、Editor が `projectLoadState.setScreenMode` で画面モードのAPI、`isEmbedded` で埋め込み表示かどうかを渡します。両方を提供するホストで利用できます。埋め込みページは既存の自動再生処理を使い、二重に起動しません。別のサイトの作品やScratchの作品では、埋め込みページも `autoplay` の値にかかわらず自動では始めません。`autoplay` なしと同じ緑の旗を表示し、見ている人がクリックかキー操作で始めるまで待ちます。
 
 関連仕様：<https://github.com/kubohiroya/turbowarp-plus-guides-editor/issues/5#issuecomment-7667062972>。切り戻しはURLの `autoplay=0`、またはWorkbenchとEditor結線を直前版へ戻します。作品データと保存済みレイアウトの移行はありません。
 

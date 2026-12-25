@@ -106,6 +106,14 @@ test('the real Editor honors startup modes, runs once, and leaves failed or disa
     // The viewer still starts it with the green flag.
     await page.locator('img[class*="green-flag_green-flag"], [data-testid="green-flag"]').first().click();
     await expect.poll(counter).toBe(1);
+    for (const value of ['', '1', '0']) {
+        embed.searchParams.set('project_url', 'https://other.example/a.sb3'); embed.searchParams.set('autoplay', value);
+        await page.goto(embed.href, {waitUntil: 'domcontentloaded'}); await ready(); await page.waitForTimeout(500);
+        assert.equal(await counter(), 0);
+        await page.locator('[class*="green-flag-overlay"] img').click();
+        await expect.poll(counter).toBe(1);
+        results.push({outsideEmbed: value, runs: 0, afterClick: 1});
+    }
     await open({autoplay: '1'}); await ready(); await expect.poll(counter).toBe(1);
     await page.evaluate(async url => {
         const vm = (window as any).vm; vm.stopAll(); await vm.loadProject(await (await fetch(url)).arrayBuffer());

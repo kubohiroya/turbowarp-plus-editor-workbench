@@ -93,6 +93,26 @@ function nextFrame(callback: () => void) {
     return () => clearTimeout(id);
 }
 
+/**
+ * The upstream embed page runs any project on load when its link has `autoplay`, whatever its value. For a project
+ * from another site, ignore that until the person clicks or presses a key. The page then shows its green flag,
+ * as it does without `autoplay`. The methods stay wrapped, since another owner may have wrapped them again.
+ */
+export function holdEmbeddedAutoplay(search: string, vm: {start(): void; greenFlag(): void},
+    current: () => Event | undefined = () => globalThis.event): void {
+    if (!new URLSearchParams(search).has('autoplay')) return;
+    let held = true;
+    const allowed = () => {
+        // The event being handled: a page's script cannot make a trusted one.
+        const event = current();
+        if (event?.isTrusted && ['click', 'keydown', 'keyup'].includes(event.type)) held = false;
+        return !held;
+    };
+    const {start, greenFlag} = vm;
+    vm.start = () => {if (allowed()) start.call(vm);};
+    vm.greenFlag = () => {if (allowed()) greenFlag.call(vm);};
+}
+
 /** A failed, cancelled or superseded first load consumes the request, as does manual stop. */
 export function installProjectStartup(ports: ProjectStartupPorts): () => void {
     const request = readProjectStartup(ports.search);
