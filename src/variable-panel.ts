@@ -62,12 +62,12 @@ export function formatValue(value: unknown): string {
 const text = (ja: boolean) => ja ? {
     title: '変数', stage: 'ステージ（すべてのスプライト用）', remove: (name: string) => `「${name}」をパネルから外す`,
     items: (count: number) => `${count}個`, noItems: '（空）',
-    empty: 'まだ変数が選ばれていません。スプライトやステージの「変数」の一覧で、「パネル」にチェックを付けると、ここに値が表示されます。',
+    empty: 'まだ変数が選ばれていません。スプライトやステージの「変数」の一覧で、「表示」にチェックを付けると、ここに値が表示されます。',
     added: '変数パネルに追加しました。メニューバーの「パネル」→「変数」で開けます。'
 } : {
     title: 'Variables', stage: 'Stage (for all sprites)', remove: (name: string) => `Remove ${name} from the panel`,
     items: (count: number) => count === 1 ? '1 item' : `${count} items`, noItems: '(empty)',
-    empty: 'No variables are chosen yet. Check “Panel” in the list of variables of a sprite or the stage to show its value here.',
+    empty: 'No variables are chosen yet. Check “Show” in the list of variables of a sprite or the stage to show its value here.',
     added: 'Added to the variable panel. Open it from Panels → Variables in the menu bar.'
 };
 
