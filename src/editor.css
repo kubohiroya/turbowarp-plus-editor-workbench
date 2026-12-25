@@ -1912,7 +1912,8 @@ details.layout-menu button {
 
 /* The lesson owns its frame. The regular editor, including Save, owns the exercise. */
 :global(#app[data-tutorial-exercise]), :global(.plus-tutorial-panel) {
-    --tutorial-width: clamp(320px, 27vw, 440px);
+    /* Reserve the GUI's minimum width before sizing the conversation. */
+    --tutorial-width: clamp(320px, min(27vw, 100vw - 1024px), 440px);
 }
 :global(#app[data-tutorial-exercise]) {
     position: absolute;
@@ -1965,8 +1966,11 @@ details.layout-menu button {
     width: 100% !important;
     height: 100% !important;
 }
-@media (max-width: 1280px) {
-    :global(#app[data-tutorial-exercise]) { inset: 0 0 42vh; }
+/* Stack when the GUI and the narrowest conversation cannot fit side by side. */
+@media (width < 1344px) {
+    :global(#app[data-tutorial-exercise]) { inset: 0 0 auto; height: 58vh; }
+    /* The GUI's inline 640px minimum would put the zoom controls below the fold. */
+    :global(#app[data-tutorial-exercise] [class*="gui_page-wrapper_"]) { min-height: 0 !important; }
     :global(.plus-tutorial-panel) { inset: 58vh 0 0; width: auto; }
     :global(.plus-tutorial-panel) p:not([role="alert"]) { display: none; }
 }

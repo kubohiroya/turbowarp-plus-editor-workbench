@@ -118,9 +118,11 @@ export function createStandardLayout(React, {styles, targetStyles, context, Layo
         const resizable = targetSplit && targetSplit.maximum > targetSplit.minimum;
         const editorSpace = targetsPinned ?
             (targetSplit?.second ?? bodyWidth - (wideDrawer ? fixedDrawerWidth : singleColumnTargetWidth)) : bodyWidth;
+        // A short exercise must fit the 5.5rem tab/palette offset plus the stage controls and frame.
+        const stageInset = size?.exercise && stageDrawer ? 88 + 52 : 112;
         const maximumStageWidth = Math.max(1, Math.floor(Math.min(editorSpace - 24,
             stageDrawer ? (size?.viewportWidth ?? bodyWidth) - 12 : Infinity,
-            ((size?.height ?? 640) - 112) * props.stageAspect)));
+            ((size?.height ?? 640) - stageInset) * props.stageAspect)));
         const defaultStageWidth = Math.min(maximumStageWidth, Math.floor(Math.min(props.defaultStageWidth, 360, bodyWidth / 2)));
         const minimumStageWidth = Math.min(defaultStageWidth, 280);
         const preferredWidth = stageDrawer && updateStageDrawer ? stageDrawerLayout?.width : preferredStageWidth;
@@ -143,8 +145,10 @@ export function createStandardLayout(React, {styles, targetStyles, context, Layo
             const measure = () => {
                 const {clientWidth: width, clientHeight: height} = node;
                 const viewportWidth = node.ownerDocument.documentElement.clientWidth;
+                const exercise = Boolean(node.closest('[data-tutorial-exercise]'));
                 setSize(previous => previous?.width === width && previous.height === height &&
-                    previous.viewportWidth === viewportWidth ? previous : {width, height, viewportWidth});
+                    previous.viewportWidth === viewportWidth && previous.exercise === exercise ?
+                    previous : {width, height, viewportWidth, exercise});
             };
             const observer = new Observer(measure);
             measure();
