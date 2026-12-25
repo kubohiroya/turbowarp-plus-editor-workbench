@@ -13,6 +13,26 @@ export function readProjectStartup(search: string): {autoplay: boolean; screen?:
     };
 }
 
+const loopback = (host: string) => ['127.0.0.1', 'localhost', '[::1]'].includes(host);
+
+/**
+ * The host of the project a link opens, when it is not served by this site. Anyone can write such a link,
+ * so opening it must not run the project. Loopback addresses count as one site during development.
+ */
+export function outsideProjectHost(page: URL): string | undefined {
+    const value = page.searchParams.get('project_url');
+    // Without an address, a number after # names a project on the Scratch site.
+    if (!value) return /#\d/.test(page.hash) ? 'scratch.mit.edu' : undefined;
+    let project: URL | undefined;
+    try {
+        // Read the address as the project loader does: without a known scheme it starts with a host name.
+        project = new URL(/^(https?|data):/.test(value) ? value : 'https://' + value, page);
+    } catch {/* An address that cannot be read is not this site's. */}
+    if (project && /^https?:$/.test(project.protocol) && (project.origin === page.origin ||
+        (loopback(page.hostname) && loopback(project.hostname)))) return;
+    return project?.host || 'URL';
+}
+
 /** A tutorial is identified by the embedded app, even after a local Save As. */
 export function isTutorialProject(runtime?: {extensionStorage?: any; targets?: {getName?(): string; name?: string}[]}): boolean {
     const storage = runtime?.extensionStorage;
@@ -30,6 +50,8 @@ export function isTutorialProject(runtime?: {extensionStorage?: any; targets?: {
 
 export interface ProjectStartupPorts {
     search: string;
+    /** Set when another site serves the project: the link's autoplay is then reported here instead of run. */
+    refuseAutoplay?(): void;
     /** The upstream embed entry already owns its autoplay callback. */
     embedded?: boolean;
     vm: {
@@ -108,7 +130,8 @@ export function installProjectStartup(ports: ProjectStartupPorts): () => void {
                     return;
                 }
                 stop();
-                if (request.autoplay) {
+                if (request.autoplay && ports.refuseAutoplay) ports.refuseAutoplay();
+                else if (request.autoplay) {
                     ports.vm.start();
                     ports.vm.greenFlag();
                 }
