@@ -87,6 +87,13 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
         const heading = doc.createElement('strong');
         heading.textContent = title;
         heading.style.flex = '1 1 120px';
+        if (tabIcon) {
+            const image = doc.createElement('img');
+            image.src = tabIcon;
+            image.alt = '';
+            image.style.cssText = 'width:16px;height:16px;margin-inline-end:6px;vertical-align:-3px';
+            heading.prepend(image);
+        }
         const menu = doc.createElement('div');
         const icon = element('svg', {viewBox: '-4 -4 24 24', fill: 'none', stroke: 'currentColor',
             strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true},

@@ -7,6 +7,7 @@
  * variable is remembered by its sprite and its id, since a duplicated sprite keeps the ids of its variables.
  */
 import {createPanelHost, showPanelNotice, type PanelPopup, type Presentation} from './panel-host.ts';
+import {variablesIcon} from './panel-icons.ts';
 import {registerPanel} from './panel-registry.ts';
 import type {ProjectScreenState} from './project-screen-state.ts';
 
@@ -60,14 +61,14 @@ export function formatValue(value: unknown): string {
 }
 
 const text = (ja: boolean) => ja ? {
-    title: '変数', stage: 'ステージ（すべてのスプライト用）', remove: (name: string) => `「${name}」をパネルから外す`,
+    title: '変数一覧', stage: 'ステージ（すべてのスプライト用）', remove: (name: string) => `「${name}」をパネルから外す`,
     items: (count: number) => `${count}個`, noItems: '（空）',
-    empty: 'まだ変数が選ばれていません。スプライトやステージの「変数」の一覧で、「表示」にチェックを付けると、ここに値が表示されます。',
+    empty: 'まだ変数が選ばれていません。スプライトやステージの「変数」で、[x] の列にチェックを付けると、ここに値が表示されます。',
     added: '変数パネルに追加しました。メニューバーの「パネル」→「変数」で開けます。'
 } : {
-    title: 'Variables', stage: 'Stage (for all sprites)', remove: (name: string) => `Remove ${name} from the panel`,
+    title: 'Variable list', stage: 'Stage (for all sprites)', remove: (name: string) => `Remove ${name} from the panel`,
     items: (count: number) => count === 1 ? '1 item' : `${count} items`, noItems: '(empty)',
-    empty: 'No variables are chosen yet. Check “Show” in the list of variables of a sprite or the stage to show its value here.',
+    empty: 'No variables are chosen yet. Check the [x] column in the variables of a sprite or the stage to show its value here.',
     added: 'Added to the variable panel. Open it from Panels → Variables in the menu bar.'
 };
 
@@ -224,6 +225,7 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
     const open = (mode?: Presentation) => {
         // The title and the menu of the panel follow the language it was first opened in.
         host ??= createPanelHost(vm, doc, popup)({id: 'variables', title: text(ja()).title, content, japanese: ja(),
+            icon: variablesIcon,
             avoidStage: true, decorate, onClose: () => watch(false)});
         dismissNotice?.();
         dismissNotice = undefined;
