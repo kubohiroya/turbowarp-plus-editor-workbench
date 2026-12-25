@@ -5,7 +5,7 @@ import {stageController} from './stage-runtime.ts';
 
 // Measure the outer frame, never a transformed canvas or a pane whose size follows the project.
 export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTMLElement | null, floating: boolean,
-    fullscreen: boolean, workspace = false, locale = 'ja') {
+    fullscreen: boolean, workspace = false, locale = 'ja', player = false) {
     const controller = stageController(vm);
     const stage = node.querySelector<HTMLElement>('[data-gui-stage]');
     const wrapper = stage?.parentElement;
@@ -18,16 +18,26 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
         'border:1px dashed #006dcc;box-shadow:0 0 0 1px white;z-index:4;box-sizing:border-box';
     guide.dataset.stageGuide = '';
     let transformed = false;
+    // The GUI measured the stage before this file scaled it. Overlays follow the renderer's size, and
+    // pointer positions the rectangle the GUI reads again when the page scrolls.
+    let shown = '';
+    const resizeRenderer = (sx = 1, sy = 1) => {
+        const width = Math.round(stage.clientWidth * sx);
+        const height = Math.round(stage.clientHeight * sy);
+        vm.runtime.renderer?.resize?.(width, height);
+        if (shown === width + 'x' + height) return;
+        shown = width + 'x' + height;
+        view.dispatchEvent(new view.Event('scroll'));
+    };
     const reset = () => {
         if (!transformed) return;
         for (const name of ['width', 'height', 'overflow', 'background', 'margin-inline']) surface.style.removeProperty(name);
         for (const name of ['position', 'left', 'top', 'transform', 'transform-origin']) wrapper.style.removeProperty(name);
-        if (canvas) {
-            delete canvas.dataset.plusStageScaled;
-            for (const key of ['width','height','inverse']) canvas.style.removeProperty('--plus-stage-' + key);
-        }
+        if (canvas) delete canvas.dataset.plusStageScaled;
+        for (const key of ['width', 'height', 'inverse']) wrapper.style.removeProperty('--plus-stage-' + key);
         guide.remove();
         transformed = false;
+        resizeRenderer();
     };
     // The GUI reflects live VM dimensions in ?size=. Keep links independent of the preview device.
     const syncLink = () => {
@@ -42,41 +52,46 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
         history.replaceState(history.state, '', url);
     };
     let chat: ReturnType<typeof mountTutorialChat>;
-    const toolbarHost = (floating || workspace) && !fullscreen && header ? header : undefined;
+    const toolbarHost = (floating || workspace || player) && !fullscreen && header ? header : undefined;
     const refresh = () => {
         // The stage switch shows the authored scene at its base size during practice.
         const responsive = controller.settings().mode !== 'fixed';
-        const fitTab = workspace && responsive && (!chat || chat.active());
+        const fitTab = responsive && (workspace ? !chat || chat.active() : player && !!chat?.active());
+        // A narrow player keeps the authored size of the scene and only shows it smaller.
+        const shrink = player && !fitTab;
         stage.toggleAttribute('data-plus-responsive-tab', fitTab);
         const area: Size = fullscreen ? {width: view.innerWidth, height: view.innerHeight - 52} :
-            floating || fitTab ? {width: node.clientWidth - 12, height: node.clientHeight - (header?.offsetHeight ?? 0) - 8} : undefined;
+            floating || fitTab || shrink ? {width: node.clientWidth - 12, height: node.clientHeight - (header?.offsetHeight ?? 0) - 8} : undefined;
         if (area && (area.width < 1 || area.height < 1)) return;
-        controller.setArea(area);
+        controller.setArea(shrink ? undefined : area);
         if (controller.settings().mode !== 'fixed') queueMicrotask(syncLink);
         const preview = controller.viewport();
         const settings = controller.settings();
         const showGuide = controller.guide() && !fullscreen;
-        if (!preview && !showGuide && (!area || settings.fit === 'contain')) return reset();
+        if (!preview && !showGuide && (!area || settings.fit === 'contain' && !shrink)) return reset();
         const source = {width: stage.offsetWidth, height: stage.offsetHeight};
         if (!source.width || !source.height) return;
         const space = area ?? source;
         const box = preview ? fittedSize(preview, space, 'contain') : space;
         const display = fittedSize(source, box, settings.fit);
         const px = (n: number) => n + 'px';
+        const frame = shrink ? display : box;
         transformed = true;
-        Object.assign(surface.style, {width: px(box.width), height: px(box.height), overflow: 'hidden',
+        Object.assign(surface.style, {width: px(frame.width), height: px(frame.height), overflow: 'hidden',
             background: '#20242c', marginInline: 'auto'});
         Object.assign(wrapper.style, {position: 'absolute', left: '50%', top: '50%', transformOrigin: '0 0',
             transform: 'scale(' + display.width / source.width + ',' + display.height / source.height +
                 ') translate(' + px(-source.width / 2) + ',' + px(-source.height / 2) + ')'});
         if (canvas) {
             // Overlays scale with the wrapper, but renderer.pick uses the canvas's untransformed client size.
+            // The canvas inherits these. A project may rewrite the canvas's own style attribute when it starts.
             const sx = display.width / source.width;
             const sy = display.height / source.height;
-            canvas.style.setProperty('--plus-stage-width', px(stage.clientWidth * sx));
-            canvas.style.setProperty('--plus-stage-height', px(stage.clientHeight * sy));
-            canvas.style.setProperty('--plus-stage-inverse', 'scale(' + 1 / sx + ',' + 1 / sy + ')');
+            wrapper.style.setProperty('--plus-stage-width', px(stage.clientWidth * sx));
+            wrapper.style.setProperty('--plus-stage-height', px(stage.clientHeight * sy));
+            wrapper.style.setProperty('--plus-stage-inverse', 'scale(' + 1 / sx + ',' + 1 / sy + ')');
             canvas.dataset.plusStageScaled = '';
+            resizeRenderer(sx, sy);
         }
         if (showGuide) {
             guide.style.width = px(settings.width / controller.size().width * display.width);
@@ -86,7 +101,7 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
     };
     const observer = new view.ResizeObserver(refresh);
     observer.observe(stage);
-    if (floating || workspace) {
+    if (floating || workspace || player) {
         observer.observe(node);
         if (header) observer.observe(header);
     }

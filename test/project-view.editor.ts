@@ -91,6 +91,21 @@ test('view and play isolate the project definition and transfer the unmodified s
     await play.evaluate(() => (window as any).vm.runtime.once('PROJECT_STOP_ALL', () => (window as any).stoppedByUI = true));
     await play.locator('img[class*="stop-all"]:visible').first().click();
     await expect.poll(() => play.evaluate(() => (window as any).stoppedByUI)).toBe(true);
+    // A phone shows the whole stage, and a touch still reaches the point it is over.
+    await play.setViewportSize({width: 390, height: 844});
+    const canvas = play.locator('[data-gui-stage] canvas').first();
+    await expect.poll(async () => Math.round((await canvas.boundingBox())!.width)).toBeLessThan(390);
+    const area = (await canvas.boundingBox())!;
+    assert.ok(area.x >= 0 && area.x + area.width <= 390, 'the stage stays inside the window');
+    await play.mouse.move(area.x + area.width * 0.75, area.y + area.height * 0.25);
+    await expect.poll(() => play.evaluate(() => {
+        const {mouse} = (window as any).vm.runtime.ioDevices;
+        return Math.max(Math.abs(mouse.getScratchX() - 120), Math.abs(mouse.getScratchY() - 90));
+    })).toBeLessThan(3);
+    const flag = (await play.locator('img[class*="green-flag"]:visible').first().boundingBox())!;
+    assert.ok(flag.x >= 0 && flag.y + flag.height <= area.y + 1, 'the controls stay above the stage');
+    await play.setViewportSize({width: 1440, height: 900});
+    await expect.poll(async () => Math.round((await canvas.boundingBox())!.width)).toBe(480);
     const direct = await context.newPage();
     await direct.route('**/sample.sb3', route => route.fulfill({body: bytes}));
     url.search = '?lang=ja&readonly=1&project_url=sample.sb3&screen=editor&autoplay=1';

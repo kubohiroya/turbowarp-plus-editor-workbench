@@ -3,6 +3,7 @@ import React from 'react';
 import {showNotice} from './project-notice.js';
 import {fetchProjectUrl, projectFileURL, projectURLFilename} from './project-url.js';
 import {openProjectInNewTab} from './project-open-tabs.js';
+import {observeStage} from './stage-viewport.js';
 import {copyName, enableProjectViews, projectMode, type ProjectMode} from './project-view-mode.js';
 
 interface Host {
@@ -114,6 +115,7 @@ function ProjectView({host, mode}: {host: Host; mode: ProjectMode}) {
     const [loaded, setLoaded] = React.useState(false);
     const [error, setError] = React.useState(false);
     const original = React.useRef<File>(null);
+    const player = React.useRef<HTMLElement>(null);
     const Player = host.Player;
     const active = file || source;
     const name = original.current?.name || file?.name || '';
@@ -171,6 +173,27 @@ function ProjectView({host, mode}: {host: Host; mode: ProjectMode}) {
             window.removeEventListener('drop', preventDrop, true);
         };
     }, []);
+    // A stage wider than the window would lose its right side. Fit it, and show a chat lesson as a chat,
+    // because its speech bubbles and figures are too small to read at that scale.
+    React.useEffect(() => {
+        const node = player.current;
+        const narrow = window.matchMedia('(max-width: 600px)');
+        const stage = node?.querySelector<HTMLElement>('[data-gui-stage]');
+        if (!loaded || !stage) return;
+        let stop: (() => void) | undefined;
+        const sync = () => {
+            stop?.();
+            node.toggleAttribute('data-fitted', narrow.matches);
+            stop = narrow.matches ? observeStage(vm, node, node.querySelector<HTMLElement>('[class*="stage-header_stage-menu-wrapper"]'),
+                false, false, false, ja ? 'ja' : 'en', true) : undefined;
+        };
+        sync();
+        narrow.addEventListener('change', sync);
+        return () => {
+            narrow.removeEventListener('change', sync);
+            stop?.();
+        };
+    }, [vm, loaded, ja]);
     const copy = () => {
         const input = original.current;
         if (!input) return;
@@ -199,7 +222,7 @@ function ProjectView({host, mode}: {host: Host; mode: ProjectMode}) {
             <a href={'?mode=' + mode + '&lang=' + (ja ? 'ja' : 'en')}>{ja ? '別の作品を開く' : 'Open another project'}</a>
         </section> : <div className="tw-view-body">
             {inspect && loaded && <Inspector {...{vm, host, ja}} />}
-            <section className="tw-view-player">
+            <section className="tw-view-player" ref={player}>
                 <Player isPlayerOnly canManageFiles={false} canSave={false} canUseCloud={false} hasCloudPermission={false}
                     basePath={host.basePath} onVmInit={setVM} />
             </section>
