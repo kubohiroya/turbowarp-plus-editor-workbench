@@ -92,18 +92,19 @@ const text = (ja: boolean) => ja ? {
     added: 'Added to the variable list. Open it from Panels → Variable list in the menu bar.'
 };
 
+// The light colors stay as they are; the dark ones follow the theme that the editor sets on the page.
 const css = `
-.tw-variable-panel{flex:1;min-height:0;overflow:auto;padding:8px 12px 16px;background:white;color:#233853;font:14px/1.4 system-ui,sans-serif}
+.tw-variable-panel{color-scheme:var(--color-scheme,light);flex:1;min-height:0;overflow:auto;padding:8px 12px 16px;background:light-dark(white,var(--ui-white,#111));color:light-dark(#233853,var(--text-primary,#eee));font:14px/1.4 system-ui,sans-serif}
 .tw-variable-panel__group{position:relative;margin-bottom:10px}
 .tw-variable-panel__heading{display:flex;align-items:center;gap:6px;min-height:32px}
-.tw-variable-panel__heading h3{flex:1;min-width:0;margin:0;font-size:13px;color:#4d6078;overflow-wrap:anywhere;cursor:pointer}
+.tw-variable-panel__heading h3{flex:1;min-width:0;margin:0;font-size:13px;color:light-dark(#4d6078,#b4bdc8);overflow-wrap:anywhere;cursor:pointer}
 .tw-variable-panel__heading img{flex:none;width:24px;height:24px;object-fit:contain;cursor:pointer}
-.tw-variable-panel__heading img[data-backdrop]{width:32px;border:1px solid #cdd6e1;border-radius:3px;background:white;box-sizing:border-box}
+.tw-variable-panel__heading img[data-backdrop]{width:32px;border:1px solid light-dark(#cdd6e1,#555);border-radius:3px;background:white;box-sizing:border-box}
 .tw-variable-panel__toggle svg{display:block;width:12px;height:12px;margin:auto;fill:currentColor;pointer-events:none}
 .tw-variable-panel__toggle[aria-expanded=true] svg{transform:rotate(90deg)}
 .tw-variable-panel__content{padding-inline-start:20px}
-.tw-variable-panel__empty{color:#4d6078}
-.tw-variable-panel__row{display:flex;align-items:flex-start;gap:8px;padding:5px 0;border-top:1px solid #e3e9f0}
+.tw-variable-panel__empty{color:light-dark(#4d6078,#b4bdc8)}
+.tw-variable-panel__row{display:flex;align-items:flex-start;gap:8px;padding:5px 0;border-top:1px solid light-dark(#e3e9f0,#3a3a3a)}
 .tw-variable-panel [data-variable-id]{position:relative}
 .tw-variable-panel [data-dragging]{opacity:.45}
 .tw-variable-panel [data-drop]::before{content:"";position:absolute;z-index:1;inset-inline:0;height:3px;border-radius:2px;
@@ -117,15 +118,15 @@ const css = `
 .tw-variable-panel__value{margin-inline-start:auto;min-width:2.5em;max-width:60%;padding:1px 8px;border-radius:4px;background:#ff8c1a;
     color:#231000;font-weight:600;text-align:center;overflow-wrap:anywhere;white-space:pre-wrap;font-variant-numeric:tabular-nums}
 .tw-variable-panel__value:empty::before{content:"\\00a0"}
-.tw-variable-panel__count{margin-inline-start:auto;color:#4d6078}
+.tw-variable-panel__count{margin-inline-start:auto;color:light-dark(#4d6078,#b4bdc8)}
 .tw-variable-panel :is(.tw-variable-panel__row,.tw-variable-panel__heading) button{flex:none;width:24px;height:24px;margin:0;padding:0;border:0;border-radius:4px;background:transparent;
-    color:#4d6078;font-size:16px;line-height:1;cursor:pointer}
-.tw-variable-panel :is(.tw-variable-panel__row,.tw-variable-panel__heading) button:is(:hover,:focus-visible){background:#e1effc;color:#233853}
-.tw-variable-panel__list{position:relative;max-height:${rowHeight * 10}px;margin:0 0 8px;overflow:auto;border:1px solid #cdd6e1;border-radius:4px}
+    color:light-dark(#4d6078,#b4bdc8);font-size:16px;line-height:1;cursor:pointer}
+.tw-variable-panel :is(.tw-variable-panel__row,.tw-variable-panel__heading) button:is(:hover,:focus-visible){background:light-dark(#e1effc,#3a4552);color:inherit}
+.tw-variable-panel__list{position:relative;max-height:${rowHeight * 10}px;margin:0 0 8px;overflow:auto;border:1px solid light-dark(#cdd6e1,#555);border-radius:4px}
 .tw-variable-panel__item{position:absolute;inset-inline:0;display:flex;gap:8px;height:${rowHeight}px;line-height:${rowHeight}px;padding:0 8px;box-sizing:border-box}
-.tw-variable-panel__item span:first-child{flex:none;min-width:2em;color:#4d6078;text-align:end;font-variant-numeric:tabular-nums}
+.tw-variable-panel__item span:first-child{flex:none;min-width:2em;color:light-dark(#4d6078,#b4bdc8);text-align:end;font-variant-numeric:tabular-nums}
 .tw-variable-panel__item span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:pre}
-.tw-variable-panel__item:nth-child(even){background:#fff4e8}`;
+.tw-variable-panel__item:nth-child(even){background:light-dark(#fff4e8,#33271c)}`;
 
 interface Row {update(variable: Variable): void; node: HTMLElement}
 
