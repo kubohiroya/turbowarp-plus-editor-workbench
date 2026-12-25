@@ -1,3 +1,4 @@
+import {paintIcon, stageIcon} from './panel-icons.ts';
 import React from 'react';
 import {createPortal, render, unmountComponentAtNode} from 'react-dom';
 import {createDockview, DefaultTab, themeLight} from 'dockview';
@@ -297,7 +298,7 @@ class SpriteTab extends DefaultTab {
         const close = this.element.querySelector<HTMLElement>('.dv-default-tab-action');
         if (close) close.style.display = params.fixedProjectTab || params.closeProtected ? 'none' : '';
         this.icon.hidden = !params.icon;
-        if (params.icon) this.icon.src = params.icon;
+        if (params.icon) paintIcon(this.icon, params.icon);
         else this.icon.removeAttribute('src');
     }
 }
@@ -1054,7 +1055,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             return;
         }
         const reference = dockview.activePanel;
-        dockview.addPanel({id: stagePanelId, title: stagePane.title, component: stagePanelId, renderer: 'always',
+        dockview.addPanel({id: stagePanelId, title: stagePane.title, component: stagePanelId, renderer: 'always', params: {icon: stageIcon},
             position: reference ? {referencePanel: reference.id, direction: 'right'} : undefined});
     }
 
@@ -1372,7 +1373,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
                     dropped.add(id);
                     continue;
                 }
-                panels[id] = {id, title: stagePane.title, contentComponent: stagePanelId, renderer: 'always'};
+                panels[id] = {id, title: stagePane.title, contentComponent: stagePanelId, renderer: 'always', params: {icon: stageIcon}};
             } else {
                 if (id === stagePanelId) return keepInitialLayout();
                 const request = documentWorkspace && documentWorkspace.resolve(reference);

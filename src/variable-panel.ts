@@ -7,6 +7,8 @@
  * variable is remembered by its sprite and its id, since a duplicated sprite keeps the ids of its variables.
  */
 import {createPanelHost, showPanelNotice, type PanelPopup, type Presentation} from './panel-host.ts';
+import {variablesIcon} from './panel-icons.ts';
+import {assetImage, type CostumeAsset} from './costume-image.ts';
 import {registerPanel} from './panel-registry.ts';
 import type {ProjectScreenState} from './project-screen-state.ts';
 
@@ -16,6 +18,7 @@ interface Target {
     isStage: boolean;
     isOriginal?: boolean;
     getName(): string;
+    getCurrentCostume?(): {asset?: CostumeAsset} | undefined;
     variables: Record<string, Variable>;
 }
 interface VM {
@@ -46,6 +49,9 @@ export interface VariablePanel {
 const panels = new WeakMap<object, VariablePanel>();
 export const variablePanel = (vm: object) => panels.get(vm);
 
+let groupSerial = 0;
+/** A scratch id, which can hold any character, inside a quoted attribute selector. */
+const quote = (id: string) => id.replace(/["\\]/g, '\\$&');
 const rowHeight = 24;
 /** The longest text of one value that is drawn. */
 const maxText = 2000;
@@ -60,31 +66,50 @@ export function formatValue(value: unknown): string {
 }
 
 const text = (ja: boolean) => ja ? {
-    title: '変数', stage: 'ステージ（すべてのスプライト用）', remove: (name: string) => `「${name}」をパネルから外す`,
+    title: '変数一覧', stage: 'ステージ（すべてのスプライト用）', remove: (name: string) => `「${name}」をパネルから外す`,
+    move: (name: string) => `「${name}」を並べ替える（ドラッグ、または上下の矢印キー）`,
+    toggle: (name: string) => `「${name}」の変数を表示`,
     items: (count: number) => `${count}個`, noItems: '（空）',
-    empty: 'まだ変数が選ばれていません。スプライトやステージの「変数」の一覧で、「表示」にチェックを付けると、ここに値が表示されます。',
+    empty: 'まだ変数が選ばれていません。スプライトやステージの「変数」で、[x] の列にチェックを付けると、ここに値が表示されます。',
     added: '変数パネルに追加しました。メニューバーの「パネル」→「変数」で開けます。'
 } : {
-    title: 'Variables', stage: 'Stage (for all sprites)', remove: (name: string) => `Remove ${name} from the panel`,
+    title: 'Variable list', stage: 'Stage (for all sprites)', remove: (name: string) => `Remove ${name} from the panel`,
+    move: (name: string) => `Reorder ${name} (drag, or the up and down arrow keys)`,
+    toggle: (name: string) => `Show the variables of ${name}`,
     items: (count: number) => count === 1 ? '1 item' : `${count} items`, noItems: '(empty)',
-    empty: 'No variables are chosen yet. Check “Show” in the list of variables of a sprite or the stage to show its value here.',
+    empty: 'No variables are chosen yet. Check the [x] column in the variables of a sprite or the stage to show its value here.',
     added: 'Added to the variable panel. Open it from Panels → Variables in the menu bar.'
 };
 
 const css = `
 .tw-variable-panel{flex:1;min-height:0;overflow:auto;padding:8px 12px 16px;background:white;color:#233853;font:14px/1.4 system-ui,sans-serif}
-.tw-variable-panel h3{margin:12px 0 4px;font-size:13px;color:#4d6078}
-.tw-variable-panel h3:first-child{margin-top:4px}
+.tw-variable-panel__group{position:relative;margin-bottom:10px}
+.tw-variable-panel__heading{display:flex;align-items:center;gap:6px;min-height:32px}
+.tw-variable-panel__heading h3{flex:1;min-width:0;margin:0;font-size:13px;color:#4d6078;overflow-wrap:anywhere;cursor:pointer}
+.tw-variable-panel__heading img{flex:none;width:24px;height:24px;object-fit:contain;cursor:pointer}
+.tw-variable-panel__heading img[data-backdrop]{width:32px;border:1px solid #cdd6e1;border-radius:3px;background:white;box-sizing:border-box}
+.tw-variable-panel__toggle svg{display:block;width:12px;height:12px;margin:auto;fill:currentColor;pointer-events:none}
+.tw-variable-panel__toggle[aria-expanded=true] svg{transform:rotate(90deg)}
+.tw-variable-panel__content{padding-inline-start:20px}
 .tw-variable-panel__empty{color:#4d6078}
 .tw-variable-panel__row{display:flex;align-items:flex-start;gap:8px;padding:5px 0;border-top:1px solid #e3e9f0}
+.tw-variable-panel [data-variable-id]{position:relative}
+.tw-variable-panel [data-dragging]{opacity:.45}
+.tw-variable-panel [data-drop]::before{content:"";position:absolute;z-index:1;inset-inline:0;height:3px;border-radius:2px;
+    background:var(--looks-secondary,#855cd6);pointer-events:none}
+.tw-variable-panel [data-drop=before]::before{top:-1px}
+.tw-variable-panel [data-drop=after]::before{bottom:-2px}
+.tw-variable-panel :is(.tw-variable-panel__row,.tw-variable-panel__heading) .tw-variable-panel__handle{width:16px;margin-inline-start:-4px;cursor:grab;touch-action:none}
+.tw-variable-panel [data-dragging] button.tw-variable-panel__handle{cursor:grabbing}
+.tw-variable-panel__handle svg{display:block;width:10px;height:16px;margin:auto;fill:currentColor;pointer-events:none}
 .tw-variable-panel__name{flex:0 1 auto;min-width:5em;max-width:50%;font-weight:600;overflow-wrap:anywhere}
 .tw-variable-panel__value{margin-inline-start:auto;min-width:2.5em;max-width:60%;padding:1px 8px;border-radius:4px;background:#ff8c1a;
     color:#231000;font-weight:600;text-align:center;overflow-wrap:anywhere;white-space:pre-wrap;font-variant-numeric:tabular-nums}
 .tw-variable-panel__value:empty::before{content:"\\00a0"}
 .tw-variable-panel__count{margin-inline-start:auto;color:#4d6078}
-.tw-variable-panel__row button{flex:none;width:24px;height:24px;margin:0;padding:0;border:0;border-radius:4px;background:transparent;
+.tw-variable-panel :is(.tw-variable-panel__row,.tw-variable-panel__heading) button{flex:none;width:24px;height:24px;margin:0;padding:0;border:0;border-radius:4px;background:transparent;
     color:#4d6078;font-size:16px;line-height:1;cursor:pointer}
-.tw-variable-panel__row button:is(:hover,:focus-visible){background:#e1effc;color:#233853}
+.tw-variable-panel :is(.tw-variable-panel__row,.tw-variable-panel__heading) button:is(:hover,:focus-visible){background:#e1effc;color:#233853}
 .tw-variable-panel__list{position:relative;max-height:${rowHeight * 10}px;margin:0 0 8px;overflow:auto;border:1px solid #cdd6e1;border-radius:4px}
 .tw-variable-panel__item{position:absolute;inset-inline:0;display:flex;gap:8px;height:${rowHeight}px;line-height:${rowHeight}px;padding:0 8px;box-sizing:border-box}
 .tw-variable-panel__item span:first-child{flex:none;min-width:2em;color:#4d6078;text-align:end;font-variant-numeric:tabular-nums}
@@ -139,17 +164,133 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
     view.className = 'tw-variable-panel';
     content.append(style, view);
 
-    /** The chosen variables that still exist, the stage's first. */
-    const groups = () => runtime.targets.filter(target => target.isOriginal !== false && chosen.has(target.id))
-        .sort((a, b) => Number(b.isStage) - Number(a.isStage))
-        .map(target => ({target, variables: [...chosen.get(target.id)!].flatMap(id => {
-            const variable = target.variables[id];
+    /** The sprites and the stage whose variables are folded away. */
+    const collapsed = new Set<string>();
+
+    /** The chosen variables that still exist, in the order of the panel. */
+    const groups = () => [...chosen].flatMap(([id, ids]) => {
+        const target = runtime.targets.find(item => item.id === id);
+        const variables = target ? [...ids].flatMap(item => {
+            const variable = target.variables[item];
             return variable && (variable.type === '' || variable.type === 'list') ? [variable] : [];
-        })}))
-        .filter(group => group.variables.length);
+        }) : [];
+        return variables.length ? [{target: target!, variables}] : [];
+    });
+    /** The chosen ids of one owner. A new owner goes to the end, and the stage to the top. */
+    const chosenOf = (target: Pick<Target, 'id' | 'isStage'>) => {
+        const known = chosen.get(target.id);
+        if (known) return known;
+        const ids = new Set<string>();
+        const others = [...chosen];
+        if (target.isStage) chosen.clear();
+        chosen.set(target.id, ids);
+        if (target.isStage) for (const [id, value] of others) chosen.set(id, value);
+        return ids;
+    };
+
+    const moved = <T>(all: Iterable<T>, item: T, other: T, after: boolean) => {
+        const list = [...all].filter(value => value !== item);
+        list.splice(list.indexOf(other) + (after ? 1 : 0), 0, item);
+        return list;
+    };
+    const changed = () => {
+        runtime.emitProjectChanged?.();
+        refresh();
+    };
+    /**
+     * The handle that reorders `node` among `siblings`, by drag or with the arrow keys. `drop` moves it before or
+     * after another one and draws the panel again; `find` is the node after that.
+     */
+    const createHandle = (name: string, node: HTMLElement, siblings: () => HTMLElement[],
+        drop: (other: HTMLElement, after: boolean) => void, find: () => HTMLElement | null) => {
+        const handle = doc.createElement('button');
+        handle.type = 'button';
+        handle.className = 'tw-variable-panel__handle';
+        handle.title = text(ja()).move(name);
+        handle.setAttribute('aria-label', handle.title);
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 10 16');
+        svg.setAttribute('aria-hidden', 'true');
+        for (const cx of [2.5, 7.5]) {
+            for (const cy of [3, 8, 13]) {
+                const dot = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                for (const [name, value] of Object.entries({cx, cy, r: 1.4})) dot.setAttribute(name, String(value));
+                svg.append(dot);
+            }
+        }
+        handle.append(svg);
+        handle.onkeydown = event => {
+            const step = {ArrowUp: -1, ArrowDown: 1}[event.key];
+            if (!step) return;
+            event.preventDefault();
+            const all = siblings();
+            const other = all[all.indexOf(node) + step];
+            if (!other) return;
+            drop(other, step > 0);
+            find()?.querySelector<HTMLElement>('.tw-variable-panel__handle')?.focus();
+        };
+        handle.addEventListener('pointerdown', event => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            handle.focus();
+            // The panel can be in a separate window.
+            const page = node.ownerDocument;
+            let target: {row: HTMLElement; after: boolean} | undefined;
+            const mark = (next?: typeof target) => {
+                if (target) delete target.row.dataset.drop;
+                target = next;
+                if (target) target.row.dataset.drop = target.after ? 'after' : 'before';
+            };
+            const move = (current: PointerEvent) => {
+                if (current.pointerId !== event.pointerId) return;
+                if (!node.isConnected) return finish();
+                const bounds = view.getBoundingClientRect();
+                if (current.clientY < bounds.top + 24) view.scrollTop -= 12;
+                else if (current.clientY > bounds.bottom - 24) view.scrollTop += 12;
+                const all = siblings();
+                const from = all.indexOf(node);
+                // The row under the pointer, or the nearest end when the pointer is outside them.
+                let index = all.findIndex(row => current.clientY < row.getBoundingClientRect().bottom);
+                if (index < 0) index = all.length - 1;
+                const box = all[index].getBoundingClientRect();
+                const after = current.clientY > box.top + box.height / 2;
+                const to = index + (after ? 1 : 0);
+                mark(to === from || to === from + 1 ? undefined : {row: all[index], after});
+            };
+            const finish = (commit = false) => {
+                const result = target;
+                mark();
+                delete node.dataset.dragging;
+                page.removeEventListener('pointermove', move);
+                page.removeEventListener('pointerup', up);
+                page.removeEventListener('pointercancel', cancel);
+                page.removeEventListener('keydown', escape, true);
+                if (commit && result) drop(result.row, result.after);
+            };
+            const up = (current: PointerEvent) => {
+                if (current.pointerId === event.pointerId) finish(true);
+            };
+            const cancel = (current: PointerEvent) => {
+                if (current.pointerId === event.pointerId) finish();
+            };
+            const escape = (current: KeyboardEvent) => {
+                if (current.key !== 'Escape') return;
+                current.preventDefault();
+                current.stopPropagation();
+                finish();
+            };
+            node.dataset.dragging = '';
+            page.addEventListener('pointermove', move);
+            page.addEventListener('pointerup', up);
+            page.addEventListener('pointercancel', cancel);
+            page.addEventListener('keydown', escape, true);
+        });
+        return handle;
+    };
 
     let drawn: string | undefined;
     let rows = new Map<string, Row>();
+    let headings: {update(): void}[] = [];
     const createRow = (target: Target, variable: Variable): Row => {
         const labels = text(ja());
         const node = doc.createElement('div');
@@ -168,7 +309,15 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
         remove.title = labels.remove(variable.name);
         remove.setAttribute('aria-label', remove.title);
         remove.onclick = () => panel.setShown(target.id, variable.id, false);
-        line.append(name, value, remove);
+        // The variables stay with their owner, so only its rows take part.
+        const siblings = () => [...node.parentElement?.children ?? []] as HTMLElement[];
+        const find = () => view.querySelector<HTMLElement>(
+            `[data-target-id="${quote(target.id)}"] [data-variable-id="${quote(variable.id)}"]`);
+        const handle = createHandle(variable.name, node, siblings, (other, after) => {
+            chosen.set(target.id, new Set(moved(chosen.get(target.id)!, variable.id, other.dataset.variableId!, after)));
+            changed();
+        }, find);
+        line.append(handle, name, value, remove);
         node.append(line);
         const list = isList ? createList(doc, labels.noItems) : undefined;
         if (list) {
@@ -182,6 +331,65 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
             list?.update(items);
         }};
     };
+    const createGroup = (target: Target) => {
+        const labels = text(ja());
+        const title = target.isStage ? labels.stage : target.getName();
+        const node = doc.createElement('section');
+        node.className = 'tw-variable-panel__group';
+        node.dataset.targetId = target.id;
+        const heading = doc.createElement('div');
+        heading.className = 'tw-variable-panel__heading';
+        const content = doc.createElement('div');
+        content.className = 'tw-variable-panel__content';
+        content.id = `tw-variable-panel-group-${++groupSerial}`;
+        const toggle = doc.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'tw-variable-panel__toggle';
+        toggle.title = labels.toggle(title);
+        toggle.setAttribute('aria-label', toggle.title);
+        toggle.setAttribute('aria-controls', content.id);
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 12 12');
+        svg.setAttribute('aria-hidden', 'true');
+        const arrow = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        arrow.setAttribute('d', 'M3 1.5 10 6l-7 4.5Z');
+        svg.append(arrow);
+        toggle.append(svg);
+        const showContent = () => {
+            content.hidden = collapsed.has(target.id);
+            toggle.setAttribute('aria-expanded', String(!content.hidden));
+        };
+        const flip = () => {
+            if (!collapsed.delete(target.id)) collapsed.add(target.id);
+            showContent();
+            changed();
+        };
+        const image = doc.createElement('img');
+        image.alt = '';
+        image.draggable = false;
+        image.hidden = true;
+        if (target.isStage) image.dataset.backdrop = '';
+        const name = doc.createElement('h3');
+        name.textContent = title;
+        for (const part of [toggle, image, name]) part.addEventListener('click', flip);
+        const siblings = () => [...view.children] as HTMLElement[];
+        const handle = createHandle(title, node, siblings, (other, after) => {
+            const order = moved(chosen.keys(), target.id, other.dataset.targetId!, after);
+            const entries = order.map(id => [id, chosen.get(id)!] as const);
+            chosen.clear();
+            for (const [id, ids] of entries) chosen.set(id, ids);
+            changed();
+        }, () => view.querySelector<HTMLElement>(`[data-target-id="${quote(target.id)}"]`));
+        heading.append(handle, toggle, image, name);
+        node.append(heading, content);
+        showContent();
+        return {node, content, update() {
+            // The costume or backdrop on show now, as on the sprite tabs.
+            const source = assetImage(target.getCurrentCostume?.()?.asset);
+            if (source && image.getAttribute('src') !== source) image.src = source;
+            image.hidden = !source;
+        }};
+    };
     const refresh = () => {
         const current = groups();
         const key = JSON.stringify([ja(), current.map(({target, variables}) =>
@@ -191,16 +399,16 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
             rows = new Map();
             const labels = text(ja());
             const nodes: HTMLElement[] = [];
-            for (const {target, variables} of current) {
-                const heading = doc.createElement('h3');
-                heading.textContent = target.isStage ? labels.stage : target.getName();
-                nodes.push(heading);
+            headings = current.map(({target, variables}) => {
+                const group = createGroup(target);
+                nodes.push(group.node);
                 for (const variable of variables) {
                     const row = createRow(target, variable);
                     rows.set(target.id + '\0' + variable.id, row);
-                    nodes.push(row.node);
+                    group.content.append(row.node);
                 }
-            }
+                return group;
+            });
             if (!nodes.length) {
                 const empty = doc.createElement('p');
                 empty.className = 'tw-variable-panel__empty';
@@ -209,7 +417,9 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
             }
             view.replaceChildren(...nodes);
         }
+        for (const heading of headings) heading.update();
         for (const {target, variables} of current) {
+            if (collapsed.has(target.id)) continue;
             for (const variable of variables) rows.get(target.id + '\0' + variable.id)?.update(variable);
         }
     };
@@ -224,6 +434,7 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
     const open = (mode?: Presentation) => {
         // The title and the menu of the panel follow the language it was first opened in.
         host ??= createPanelHost(vm, doc, popup)({id: 'variables', title: text(ja()).title, content, japanese: ja(),
+            icon: variablesIcon,
             avoidStage: true, decorate, onClose: () => watch(false)});
         dismissNotice?.();
         dismissNotice = undefined;
@@ -246,19 +457,27 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
         capture() {
             const variables = groups().flatMap(({target, variables: list}) =>
                 list.map(({id}) => ({sprite: target.isStage ? null : target.getName(), id})));
-            return variables.length ? {variables, open: mode() !== null} : undefined;
+            const folded = groups().filter(({target}) => collapsed.has(target.id))
+                .map(({target}) => target.isStage ? null : target.getName());
+            return variables.length ? {variables, open: mode() !== null, ...(folded.length && {collapsed: folded})} : undefined;
         },
         apply(value) {
-            const saved = value as {variables?: unknown; open?: unknown} | null;
+            const saved = value as {variables?: unknown; open?: unknown; collapsed?: unknown} | null;
             if (!Array.isArray(saved?.variables)) return;
             chosen.clear();
+            collapsed.clear();
+            const find = (sprite: unknown) => runtime.targets.find(candidate => candidate.isOriginal !== false &&
+                (sprite === null ? candidate.isStage : !candidate.isStage && candidate.getName() === sprite));
             for (const entry of saved.variables) {
                 if (!entry || typeof entry.id !== 'string') continue;
-                const target = runtime.targets.find(candidate => candidate.isOriginal !== false &&
-                    (entry.sprite === null ? candidate.isStage : !candidate.isStage && candidate.getName() === entry.sprite));
+                const target = find(entry.sprite);
                 if (!target || !Object.hasOwn(target.variables, entry.id)) continue;
                 if (!chosen.has(target.id)) chosen.set(target.id, new Set());
                 chosen.get(target.id)!.add(entry.id);
+            }
+            for (const sprite of Array.isArray(saved.collapsed) ? saved.collapsed : []) {
+                const target = find(sprite);
+                if (target) collapsed.add(target.id);
             }
             if (saved.open === true && chosen.size) open();
             notify();
@@ -270,8 +489,7 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
         setShown(targetId, variableId, shown) {
             if (panel.isShown(targetId, variableId) === shown) return;
             if (shown) {
-                if (!chosen.has(targetId)) chosen.set(targetId, new Set());
-                chosen.get(targetId)!.add(variableId);
+                chosenOf(runtime.getTargetById(targetId) ?? {id: targetId, isStage: false}).add(variableId);
             } else {
                 chosen.get(targetId)!.delete(variableId);
                 if (!chosen.get(targetId)!.size) chosen.delete(targetId);
