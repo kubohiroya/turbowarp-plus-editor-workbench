@@ -178,8 +178,9 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     const hint = add(footer, 'span');
     const key = add(footer, 'kbd', 'Space');
     const destinations = lessonDestinations(config.lessonNavigation, ja);
-    const navigation = destinations && add(footer, 'nav');
-    if (navigation) {
+    // Every lesson can be read again from its last line; the next lesson and the course top need their addresses.
+    const navigation = add(footer, 'nav');
+    {
         navigation.hidden = true;
         navigation.setAttribute('aria-label', ja ? '単元の移動' : 'Lesson navigation');
         navigation.dataset.kamishibaiKeymapIgnore = '';
@@ -196,13 +197,13 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         // The green flag stops the story and clears this history on PROJECT_START.
         action(ja ? 'この単元の最初に戻る' : 'Restart this lesson',
             ja ? '最初のセリフからやり直す' : 'Play again from the first line', () => runtime.greenFlag?.());
-        if (destinations.next) {
+        if (destinations?.next) {
             action(ja ? '次の単元を開く' : 'Open the next lesson', ja ? 'このタブで開く' : 'Open in this tab', () => {
                 if (onNextLesson) onNextLesson(destinations.project);
                 else view.open(destinations.next.href, '_self');
             }, true);
         }
-        action(ja ? 'この講座のトップに戻る' : 'Back to the course top', ja ? '新しいタブで開く' : 'Open in a new tab',
+        if (destinations) action(ja ? 'この講座のトップに戻る' : 'Back to the course top', ja ? '新しいタブで開く' : 'Open in a new tab',
             () => view.open(destinations.catalog.href, '_blank', 'noopener,noreferrer'), !destinations.next);
     }
     stage.append(root);
@@ -393,7 +394,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         }
         if (!current || !text || !path) {
             // Keep the last speech and actions available after a final stage tap.
-            if (navigation && !navigation.hidden && lines.length &&
+            if (!navigation.hidden && lines.length &&
                 ['finished', 'title', 'idle', 'stopped'].includes(report('storyStatusReporter'))) {
                 clearPoint();
                 if (state.native) {
@@ -446,7 +447,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         const positions = scriptIndex?.positions;
         const number = positions?.get(path);
         progress.textContent = number ? `(${number}/${positions.size})` : '';
-        if (navigation) navigation.hidden = !number || number !== positions.size;
+        navigation.hidden = !number || number !== positions.size;
         updateHelp(scene);
         if (root.hidden) {
             root.hidden = false;

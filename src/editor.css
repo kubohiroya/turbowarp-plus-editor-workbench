@@ -1455,6 +1455,7 @@ details.layout-menu button {
 
 /* Keep the play controls and the lesson actions on one line even when the
    native stage is smaller than the chat surface. */
+.stage-viewport[data-floating="true"] > .stage-frame:has(:global([data-plus-monitors-below])),
 .stage-viewport[data-floating="true"] > .stage-frame:has(:global(.plus-tutorial-toolbar:not([hidden]))) {
     align-self: start;
     justify-self: stretch;
@@ -1742,12 +1743,18 @@ details.layout-menu button {
    Put that tab over the lower part of the window and let the rest of the editor scroll above it.
    Dockview places its overlays with a transform and containment, which also have to give way. */
 @media (max-width: 760px) {
-    :global(#app:has(.dv-render-overlay .plus-tutorial-chat:not([hidden]))) {
+    /* Full screen measures the window, which the hidden 1024px page would otherwise widen. */
+    :global(#app:has([data-gui-stage="fullscreen"] .plus-tutorial-chat)) {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+    }
+    :global(#app:has(.dv-render-overlay .plus-tutorial-chat)) {
         position: fixed;
         inset: 0 0 58dvh;
         overflow: auto;
     }
-    :global(.dv-render-overlay:has(.plus-tutorial-chat:not([hidden]))) {
+    :global(.dv-render-overlay:has(.plus-tutorial-chat)) {
         position: fixed !important;
         inset: 42dvh 0 0 !important;
         z-index: 2147483000 !important;
@@ -1761,6 +1768,36 @@ details.layout-menu button {
         background: #eaf2ff;
     }
 }
+
+/* Variables and lists under the stage, in the order the project shows them. Their own positions stay as they are. */
+:global([data-gui-stage][data-plus-monitors-below]) { overflow: visible !important; }
+:global([data-plus-monitors-below] .scratch-render-overlays) { overflow: hidden; }
+:global([data-plus-monitors-below] [class*="stage_monitor-wrapper"]) {
+    inset: calc(100% + 8px) 0 auto !important;
+    inline-size: auto !important;
+    block-size: auto !important;
+}
+:global([data-plus-monitors-below] .monitor-overlay) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px;
+    inline-size: auto !important;
+    block-size: auto !important;
+    max-block-size: var(--plus-monitor-room);
+    overflow: auto !important;
+    transform: none !important;
+    pointer-events: auto;
+}
+:global([data-plus-monitors-below] .monitor-overlay > .react-contextmenu-wrapper) { display: contents; }
+:global([data-plus-monitors-below] .monitor-overlay .react-draggable) {
+    position: relative !important;
+    inset: auto !important;
+    transform: none !important;
+    /* Dragging here would move the saved position on the stage. */
+    pointer-events: none;
+}
+:global([data-plus-monitors-below] .monitor-overlay :is(input, .no-drag)) { pointer-events: auto; }
 
 /* Separate player and inspection surfaces never mount the editing workspace. */
 :global(.tw-project-view) {
