@@ -31,9 +31,10 @@ export const inspectorIcon = line('<path d="M4 1.8v8.4M4 4h3M4 10.2h1.5"/><circl
 /** The ladybug that marks debugging in the editor. */
 export const debuggerIcon = image('<text x="8" y="13" font-size="13" text-anchor="middle">\u{1F41E}</text>');
 
-/** Two blocks that fit together, for the block palette. */
-export const paletteIcon = line('<path d="M2 2.5h2.5l1 1.2h2l1-1.2H14v4H8.5l-1 1.2h-2l-1-1.2H2Z"/>' +
-    '<path d="M2 9.5h2.5l1 1.2h2l1-1.2H12v4H2Z"/>');
+/** A painter's palette, for the block palette. */
+export const paletteIcon = line('<path d="M8 1.8C4.4 1.8 1.6 4.5 1.6 8s2.8 6.2 6.2 6.2c1 0 1.5-.7 1.5-1.4 0-1.1-1-1.3-1-2.2 0-.8.7-1.3 1.6-1.3' +
+    'h1.9c1.6 0 2.6-1 2.6-2.6C14.4 3.9 11.6 1.8 8 1.8Z"/><g fill="#000" stroke="none"><circle cx="4.4" cy="8.2" r="1"/>' +
+    '<circle cx="5.6" cy="5" r="1"/><circle cx="8.6" cy="4.1" r="1"/><circle cx="11.5" cy="5.6" r="1"/></g>');
 
 /** The name and icon of each view that runs or checks a project: the same in the Panels menu, its tab and its heading. */
 export const panelViews = {
