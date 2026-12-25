@@ -53,7 +53,18 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
     };
     let chat: ReturnType<typeof mountTutorialChat>;
     const toolbarHost = (floating || workspace || player) && !fullscreen && header ? header : undefined;
+    // A lesson's speech bubbles and actors share the stage with the practice, so its variables would cover them.
+    // Put the variables under the stage while the lesson shows it and the panel has room there.
+    const placeMonitors = () => {
+        const scene = workspace && !fullscreen && chat && !chat.active();
+        const room = scene ? node.clientHeight - (header?.offsetHeight ?? 0) - stage.offsetHeight - 24 : 0;
+        const below = room >= 72;
+        stage.toggleAttribute('data-plus-monitors-below', below);
+        if (below) stage.style.setProperty('--plus-monitor-room', room + 'px');
+        else stage.style.removeProperty('--plus-monitor-room');
+    };
     const refresh = () => {
+        placeMonitors();
         // The stage switch shows the authored scene at its base size during practice.
         const responsive = controller.settings().mode !== 'fixed';
         const fitTab = responsive && (workspace ? !chat || chat.active() : player && !!chat?.active());
@@ -124,6 +135,8 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
         vm.runtime.off('RUNTIME_DISPOSED', unload);
         unload();
         stage.removeAttribute('data-plus-responsive-tab');
+        stage.removeAttribute('data-plus-monitors-below');
+        stage.style.removeProperty('--plus-monitor-room');
         unsubscribe();
         observer.disconnect();
         view.removeEventListener('resize', refresh);

@@ -132,7 +132,7 @@ test('the title follows script position through jumps, rewinds and script edits'
     source.text += '    - Moko.say: {text: D}\n';
     await speak('Moko', 'second', 1, 'D');
     assert.equal(heading(), '章題(4/4)');
-    assert.equal(stage.querySelector('footer nav'), null);
+    assert.equal(stage.querySelectorAll('footer nav button').length, 1, 'a lesson without addresses can only be read again');
     source.text = 'scenes: [';
     await speak('Moko', 'first', 1, 'A');
     assert.equal(heading(), '章題');
@@ -189,10 +189,10 @@ test('English labels name the same three lesson actions', async () => {
     chat.dispose();
 });
 
-for (const status of ['finished', 'title', 'idle']) {
-    test(`the ended lesson keeps its chat over the title menu when the story is ${status}`, async () => {
+for (const [status, addresses] of [['finished', true], ['title', true], ['idle', true], ['title', false]] as const) {
+    test(`the ended lesson keeps its chat over the title menu when the story is ${status}${addresses ? '' : ', without lesson addresses'}`, async () => {
         const {runtime, stage, mount, speak, config, frame} = fixture();
-        Object.assign(config, {lessonNavigation: {course: 'intro', next: 'keyword-search'}});
+        if (addresses) Object.assign(config, {lessonNavigation: {course: 'intro', next: 'keyword-search'}});
         Object.assign(runtime.extensionStorage.kubohiroyakamishibairuntime4, {
             source: {text: 'scenes: {first: [{Moko.say: A}, {Pura.say: B}]}'}
         });
@@ -292,7 +292,7 @@ test('embedded chat hands the next project to the panel without navigating the p
     chat.dispose();
 });
 
-test('last unit only links the catalog and malformed destinations never create buttons', async () => {
+test('last unit only links the catalog and malformed destinations never create links', async () => {
     for (const next of [null, '../other', 'https://example.org', '']) {
         const {runtime, stage, mount, speak, config} = fixture();
         Object.assign(config, {lessonNavigation: {course: 'intro', next}});
@@ -302,7 +302,7 @@ test('last unit only links the catalog and malformed destinations never create b
         const chat = mount();
         await speak('Moko', 'first', 0, 'A');
         const buttons = stage.querySelectorAll('footer nav:not([hidden]) button');
-        assert.deepEqual([...buttons].map(b => b.textContent), next === null ? ['この単元の最初に戻る', 'この講座のトップに戻る'] : []);
+        assert.deepEqual([...buttons].map(b => b.textContent), next === null ? ['この単元の最初に戻る', 'この講座のトップに戻る'] : ['この単元の最初に戻る']);
         chat.dispose();
     }
 });
