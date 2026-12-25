@@ -37,6 +37,16 @@ export function PanelMenu({vm, locale, inspectData, MenuLabel, MenuBarMenu, Menu
     const [submenu, setSubmenu] = React.useState<{id: string; opening: SubmenuOpening} | null>(null);
     const ja = /^ja(?:-|$)/i.test(locale);
     const close = () => {setSubmenu(null); setOpen(false);};
+    const start = React.useRef<HTMLSpanElement>(null);
+    // The button is near the right edge of a phone's screen. Move the menu back onto the screen.
+    React.useLayoutEffect(() => {
+        const list = open ? start.current?.parentElement : undefined;
+        if (!list) return;
+        const beyond = list.getBoundingClientRect().right - list.ownerDocument.documentElement.clientWidth + 4;
+        // Not a transform, which would become the origin of the submenus.
+        if (beyond > 0) list.style.marginLeft = `${-beyond}px`;
+        return () => {list.style.marginLeft = '';};
+    }, [open]);
     const entries = open ? panelEntries(vm) : [];
     if (open && inspectData) {
         // The sprite panes own the inspector; its panel host tells where it is.
@@ -66,6 +76,7 @@ export function PanelMenu({vm, locale, inspectData, MenuLabel, MenuBarMenu, Menu
         <span className={labelClassName}>{ja ? 'パネル' : 'Panels'}</span>
         {caret && <img src={caret} draggable={false} width={8} height={5} alt="" />}
         <MenuBarMenu className={menuClassName} open={open} place={place}>
+            <span ref={start} hidden />
             {[entries.filter(entry => entry.order < 50), entries.filter(entry => entry.order >= 50)].map((group, index) =>
                 group.length > 0 && <MenuSection key={index}>
                 {group.map(entry => {

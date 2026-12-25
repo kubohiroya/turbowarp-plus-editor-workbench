@@ -64,6 +64,7 @@ function createDocumentWorkspace() {
     let saveScope: 'project' | 'tab' = 'project';
     let activeSession: (() => DocumentPanelSession | undefined) | undefined;
     let sessions: (() => Iterable<DocumentPanelSession | undefined>) | undefined;
+    let layoutSettled: (() => boolean) | undefined;
     const saveListeners = new Set<() => void>();
     const notifySave = () => saveListeners.forEach(listener => listener());
     const notify = () => listeners.forEach(listener => listener());
@@ -73,19 +74,26 @@ function createDocumentWorkspace() {
             open(request);
             return true;
         },
+        /**
+         * Whether the tabs of the project are in place. While they are not, such as while another project replaces them,
+         * a tab closes without the user's doing, and one opened now would be closed again.
+         */
+        get settled() {return Boolean(open) && (layoutSettled?.() ?? true);},
         /** Whether tabs can open here. */
         get available() {return Boolean(open);},
         connect(handler: NonNullable<typeof open>, getActiveSession?: NonNullable<typeof activeSession>,
-            getSessions?: NonNullable<typeof sessions>) {
+            getSessions?: NonNullable<typeof sessions>, isSettled?: () => boolean) {
             open = handler;
             activeSession = getActiveSession;
             sessions = getSessions;
+            layoutSettled = isSettled;
             notifySave();
             return () => {
                 if (open !== handler) return;
                 open = undefined;
                 activeSession = undefined;
                 sessions = undefined;
+                layoutSettled = undefined;
                 notifySave();
             };
         },

@@ -884,7 +884,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         views.set(id, view);
         try {
             return dockview.addPanel({id, title: tabTitle(view), component: 'sprite', inactive: !position,
-                position: position ?? (spriteGroup ? {referenceGroup: spriteGroup} : undefined),
+                position: position ?? codeGroupPosition(spriteGroup),
                 params: {icon: getIcon(target)}});
         } catch (error) {
             views.delete(id);
@@ -1003,6 +1003,14 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         }
         syncFixedProjectTab();
         if (request.tabGroup) joinTabGroup(id, request.tabGroup);
+    }
+
+    /** Where a sprite opens: with the code in use, rather than over a panel such as the variable list that is active. */
+    function codeGroupPosition(preferred?: DockviewGroupPanel | false) {
+        const panel = active && dockview.getPanel(active.id);
+        const beside = dockview.activePanel && documents.get(dockview.activePanel.id)?.request.area;
+        const group = preferred || (beside && panel?.group.api.location.type === 'grid' ? panel.group : undefined);
+        return group && {referenceGroup: group};
     }
 
     /** Where a document of an area opens: in the split that already shows its area, or in a new split beside the editor. */
@@ -1324,6 +1332,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         const layout = captureLayout();
         initialShape = layout && layoutShape({...layout, stageDrawer: undefined});
         finishRestore();
+        documentWorkspace?.notifySave();
     }
 
     function restoreLayout() {
@@ -1424,6 +1433,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             syncing = false;
         }
         refresh();
+        documentWorkspace?.notifySave();
     }
 
     function scheduleRestore() {
@@ -1507,6 +1517,14 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         }
         scheduleSave();
     });
+    // Scratch Blocks keeps a press from moving the focus, so a press in the code beside an active panel, such as the
+    // variable list, would leave that panel active and the code without its own palette.
+    const activateCode = (event: Event) => {
+        const panel = active && dockview.getPanel(active.id);
+        if (panel && dockview.activeGroup !== panel.group && panel.group.activePanel === panel &&
+            panel.group.element.contains(event.target as Node)) panel.api.setActive();
+    };
+    root.addEventListener('pointerdown', activateCode, true);
     const removal = dockview.onDidRemovePanel(panel => {
         const item = documents.get(panel.id);
         if (item) {
@@ -1534,7 +1552,8 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
     });
     const disconnectDocuments = documentWorkspace && documentWorkspace.connect(openDocument,
         () => documents.get(dockview.activePanel?.id)?.session,
-        function* () {for (const item of documents.values()) yield item.session;});
+        function* () {for (const item of documents.values()) yield item.session;},
+        () => !syncing && !pendingRestore && views.size > 0);
     let previousScope = documentWorkspace?.saveScope;
     const unsubscribeFixedProjectTab = documentWorkspace?.subscribeSave(() => {
         const scope = documentWorkspace.saveScope;
@@ -1607,6 +1626,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             renameDialog = undefined;
             vm.removeListener('targetsUpdate', refresh);
             selection.dispose();
+            root.removeEventListener('pointerdown', activateCode, true);
             removal.dispose();
             if (overlay) overlay.dispose();
             drop.dispose();
