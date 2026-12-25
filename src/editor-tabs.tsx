@@ -28,6 +28,8 @@ import type {WorkspaceProjectIdentity} from './sprite-tabs.js';
 import type {WorkspaceWelcomeBrand} from './workspace-welcome.js';
 import {parseExtensionCatalog} from '@kubohiroya/turbowarp-extension-security-dialog';
 import {attachFunctionCallMenu, BackCodeWindows, CodePaneCostumeThumbnail, createCodePaneAdapter, createFunction, mountProcedureEditor, readHatScripts, readScriptRelationGraph, SpriteCodeProvider, useCodeWindows} from '@kubohiroya/turbowarp-plus-editor-code-views/sprite-code-windows';
+import {openPaletteWindow, paletteCategoryIcons} from './palette-panel.js';
+
 export interface EditorTabPorts {
     welcomeBrand?: WorkspaceWelcomeBrand;
     WindowLayoutContext: React.Context<any>; StageDisplayMenuContext: React.Context<any>; TargetSwitchContext: React.Context<any>;
@@ -84,18 +86,7 @@ export function createEditorTabLayout({welcomeBrand, desktopCodeEnabled, openDes
             {beginReview: beginPlusReview, canLoad: canLoadPlusExtension});
     }
     const soundsTab = 2;
-    const categoryIcons = {
-        motion: categoryArtwork['icons/motion_icon.svg'],
-        looks: categoryArtwork['icons/looks_icon.svg'],
-        sound: categoryArtwork['icons/sound_icon.svg'],
-        events: categoryArtwork['icons/events_icon.svg'],
-        control: categoryArtwork['icons/control_icon.svg'],
-        sensing: categoryArtwork['icons/sensing_icon.svg'],
-        operators: categoryArtwork['icons/operators_icon.svg'],
-        variables: categoryArtwork['icons/variables_icon.svg'],
-        lists: categoryArtwork['icons/list_icon.svg'],
-        myBlocks: categoryArtwork['icons/block_icon.svg']
-    };
+    const categoryIcons = paletteCategoryIcons(categoryArtwork);
 
     function AttachedCodePanel({children}: {children: React.ReactNode}) {
         const [attached, setAttached] = React.useState(false);
@@ -267,8 +258,10 @@ export function createEditorTabLayout({welcomeBrand, desktopCodeEnabled, openDes
             createCodePaneAdapter(vm, locale, layoutFlags.workspaceMinimap ? attachCodePreviewMinimap : undefined), [vm, locale]);
         const popouts = React.useMemo(() => ({
             url: popupURL,
-            openPalette: () => openDetachedBlockPalette({locale, categoryIcons, decorate: decorateSurface})
-        }), [locale]);
+            openPalette: () => {
+                if (!openPaletteWindow(vm)) openDetachedBlockPalette({locale, categoryIcons, decorate: decorateSurface});
+            }
+        }), [vm, locale]);
         const code = useCodeWindows({vm, host, locale,
             enabled: !multiView && (layoutFlags.spriteCodeWindows || plusLayout) && !desktopCodeEnabled});
         const [states, setStates] = React.useState([]);

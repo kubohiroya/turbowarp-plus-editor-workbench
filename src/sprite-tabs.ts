@@ -1324,6 +1324,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         const layout = captureLayout();
         initialShape = layout && layoutShape({...layout, stageDrawer: undefined});
         finishRestore();
+        documentWorkspace?.notifySave();
     }
 
     function restoreLayout() {
@@ -1424,6 +1425,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             syncing = false;
         }
         refresh();
+        documentWorkspace?.notifySave();
     }
 
     function scheduleRestore() {
@@ -1507,6 +1509,14 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         }
         scheduleSave();
     });
+    // Scratch Blocks keeps a press from moving the focus, so a press in the code beside an active panel, such as the
+    // variable list, would leave that panel active and the code without its own palette.
+    const activateCode = (event: Event) => {
+        const panel = active && dockview.getPanel(active.id);
+        if (panel && dockview.activeGroup !== panel.group && panel.group.activePanel === panel &&
+            panel.group.element.contains(event.target as Node)) panel.api.setActive();
+    };
+    root.addEventListener('pointerdown', activateCode, true);
     const removal = dockview.onDidRemovePanel(panel => {
         const item = documents.get(panel.id);
         if (item) {
@@ -1534,7 +1544,8 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
     });
     const disconnectDocuments = documentWorkspace && documentWorkspace.connect(openDocument,
         () => documents.get(dockview.activePanel?.id)?.session,
-        function* () {for (const item of documents.values()) yield item.session;});
+        function* () {for (const item of documents.values()) yield item.session;},
+        () => !syncing && !pendingRestore && views.size > 0);
     let previousScope = documentWorkspace?.saveScope;
     const unsubscribeFixedProjectTab = documentWorkspace?.subscribeSave(() => {
         const scope = documentWorkspace.saveScope;
@@ -1607,6 +1618,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             renameDialog = undefined;
             vm.removeListener('targetsUpdate', refresh);
             selection.dispose();
+            root.removeEventListener('pointerdown', activateCode, true);
             removal.dispose();
             if (overlay) overlay.dispose();
             drop.dispose();

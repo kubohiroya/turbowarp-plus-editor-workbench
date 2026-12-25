@@ -31,15 +31,20 @@ export const inspectorIcon = line('<path d="M4 1.8v8.4M4 4h3M4 10.2h1.5"/><circl
 /** The ladybug that marks debugging in the editor. */
 export const debuggerIcon = image('<text x="8" y="13" font-size="13" text-anchor="middle">\u{1F41E}</text>');
 
+/** Two blocks that fit together, for the block palette. */
+export const paletteIcon = line('<path d="M2 2.5h2.5l1 1.2h2l1-1.2H14v4H8.5l-1 1.2h-2l-1-1.2H2Z"/>' +
+    '<path d="M2 9.5h2.5l1 1.2h2l1-1.2H12v4H2Z"/>');
+
 /** The name and icon of each view that runs or checks a project: the same in the Panels menu, its tab and its heading. */
 export const panelViews = {
     stage: {ja: '実行画面', en: 'Run view', icon: stageIcon},
     variables: {ja: '変数一覧', en: 'Variable list', icon: variablesIcon},
     debugger: {ja: 'デバッガー', en: 'Debugger', icon: debuggerIcon},
-    'data-inspector': {ja: 'データ構造の観察', en: 'Data Structure Inspector', icon: inspectorIcon}
+    'data-inspector': {ja: 'データ構造の観察', en: 'Data Structure Inspector', icon: inspectorIcon},
+    'block-palette': {ja: 'ブロックパレット', en: 'Block palette', icon: paletteIcon}
 } as const;
 
-const accented = new Set([variablesIcon, inspectorIcon, ...Object.values(drawerIcons)]);
+const accented = new Set([variablesIcon, inspectorIcon, paletteIcon, ...Object.values(drawerIcons)]);
 
 const empty = image('');
 

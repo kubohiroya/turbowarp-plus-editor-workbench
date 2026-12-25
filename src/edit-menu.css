@@ -45,6 +45,10 @@ ul:has(> li > .tw-edit-menu__command) {
     flex: none;
 }
 
+.tw-panel-menu__option {
+    border-top: 1px solid var(--ui-black-transparent, #d7dbe6);
+}
+
 .tw-panel-menu__icon {
     flex: none;
     margin-inline-end: 0.5rem;
