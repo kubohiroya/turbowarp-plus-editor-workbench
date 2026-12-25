@@ -32,9 +32,11 @@ function placeSubmenu(trigger: HTMLButtonElement, panel: HTMLUListElement, paren
     trigger.dataset.side = side;
 }
 
-export function MenuSubmenu({command, label, MenuItem, opening, onOpen, onClose, className, children}: {
+export function MenuSubmenu({command, label, icon, MenuItem, opening, onOpen, onClose, className, children}: {
     command: string;
     label: string;
+    /** Shown before the label. */
+    icon?: React.ReactNode;
     MenuItem: React.ElementType;
     opening?: SubmenuOpening;
     onOpen(opening: SubmenuOpening): void;
@@ -123,7 +125,7 @@ export function MenuSubmenu({command, label, MenuItem, opening, onOpen, onClose,
                     event.currentTarget.focus({preventScroll: true});
                     if (opening === 'press') onClose();
                     else onOpen('press');
-                }}>{label}</button>
+                }}>{icon}{label}</button>
             <ul id={id} className="tw-project-file-menu__submenu-items" ref={list} hidden={!open}>{children}</ul>
         </div>
     </MenuItem>;

@@ -18,9 +18,9 @@ test('the Panels menu lists the views in order and chooses one place for each', 
     const vm = {};
     const calls: string[] = [];
     let mode: string | null = 'tab';
-    registerPanel(vm, {id: 'variables', order: 20, label: ja => ja ? '変数' : 'Variables', mode: () => null,
+    registerPanel(vm, {id: 'variables', order: 20, label: ja => ja ? '変数一覧' : 'Variable list', mode: () => null,
         show: value => calls.push('variables ' + value), hide: () => calls.push('variables hide')});
-    registerPanel(vm, {id: 'stage', order: 10, label: ja => ja ? 'ステージ' : 'Stage', mode: () => mode as any,
+    registerPanel(vm, {id: 'stage', order: 10, label: ja => ja ? '実行画面' : 'Run view', icon: 'data:,x', mode: () => mode as any,
         can: value => value !== 'window', show: value => {calls.push('stage ' + value);}, hide: () => {calls.push('stage hide'); mode = null;}});
     const MenuLabel = ({open, onOpen, onClose, children}: any) =>
         h('div', {'data-label': '', onClick: (event: any) => { if (!event.target.closest('button')) (open ? onClose : onOpen)(); }}, children);
@@ -39,7 +39,8 @@ test('the Panels menu lists the views in order and chooses one place for each', 
     const items = () => [...document.querySelectorAll('ul:not([hidden]) > li > [role=menuitemradio]')] as HTMLButtonElement[];
     assert.equal(document.querySelector('[data-label]')!.textContent, 'パネル');
     openMenu();
-    assert.deepEqual(triggers().map(button => button.textContent), ['ステージ', '変数', 'データ構造の観察']);
+    assert.deepEqual(triggers().map(button => button.textContent), ['実行画面', '変数一覧', 'データ構造の観察']);
+    assert.deepEqual(triggers().map(button => button.querySelectorAll('img').length), [1, 0, 1]);
     act(() => triggers()[0].click());
     assert.deepEqual(items().map(button => button.textContent), ['引出しで表示', '✓タブで表示', '別ウィンドウで表示', '表示しない']);
     assert.deepEqual(items().map(button => button.getAttribute('aria-checked')), ['false', 'true', 'false', 'false']);

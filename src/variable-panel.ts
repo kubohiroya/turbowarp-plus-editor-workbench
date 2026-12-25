@@ -7,7 +7,7 @@
  * variable is remembered by its sprite and its id, since a duplicated sprite keeps the ids of its variables.
  */
 import {createPanelHost, showPanelNotice, type PanelPopup, type Presentation} from './panel-host.ts';
-import {variablesIcon} from './panel-icons.ts';
+import {panelViews} from './panel-icons.ts';
 import {assetImage, type CostumeAsset} from './costume-image.ts';
 import {registerPanel} from './panel-registry.ts';
 import type {ProjectScreenState} from './project-screen-state.ts';
@@ -75,21 +75,21 @@ export function formatValue(value: unknown): string {
 }
 
 const text = (ja: boolean) => ja ? {
-    title: '変数一覧', stage: 'ステージ（すべてのスプライト用）', remove: (name: string) => `「${name}」をパネルから外す`,
+    title: panelViews.variables.ja, stage: 'ステージ（すべてのスプライト用）', remove: (name: string) => `「${name}」をパネルから外す`,
     move: (name: string) => `「${name}」を並べ替える（ドラッグ、または上下の矢印キー）`,
     toggle: (name: string) => `「${name}」の変数を表示`,
     items: (count: number) => `${count}個`, noItems: '（空）',
     empty: 'まだ変数が選ばれていません。スプライトやステージの「変数」で、[x] の列にチェックを付けると、ここに値が表示されます。',
-    saved: 'この作品の変数の値は、メニューバーの「パネル」→「変数」で見られます。',
-    added: '変数パネルに追加しました。メニューバーの「パネル」→「変数」で開けます。'
+    saved: 'この作品の変数の値は、メニューバーの「パネル」→「変数一覧」で見られます。',
+    added: '「変数一覧」に追加しました。メニューバーの「パネル」→「変数一覧」で開けます。'
 } : {
-    title: 'Variable list', stage: 'Stage (for all sprites)', remove: (name: string) => `Remove ${name} from the panel`,
+    title: panelViews.variables.en, stage: 'Stage (for all sprites)', remove: (name: string) => `Remove ${name} from the panel`,
     move: (name: string) => `Reorder ${name} (drag, or the up and down arrow keys)`,
     toggle: (name: string) => `Show the variables of ${name}`,
     items: (count: number) => count === 1 ? '1 item' : `${count} items`, noItems: '(empty)',
     empty: 'No variables are chosen yet. Check the [x] column in the variables of a sprite or the stage to show its value here.',
-    saved: 'See the values of this project’s variables from Panels → Variables in the menu bar.',
-    added: 'Added to the variable panel. Open it from Panels → Variables in the menu bar.'
+    saved: 'See the values of this project’s variables from Panels → Variable list in the menu bar.',
+    added: 'Added to the variable list. Open it from Panels → Variable list in the menu bar.'
 };
 
 const css = `
@@ -446,7 +446,7 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
     const open = (mode?: Presentation) => {
         // The title and the menu of the panel follow the language it was first opened in.
         host ??= createPanelHost(vm, doc, popup)({id: 'variables', title: text(ja()).title, content, japanese: ja(),
-            icon: variablesIcon,
+            icon: panelViews.variables.icon,
             avoidStage: true, decorate, onClose: () => watch(false)});
         dismissNotice?.();
         dismissNotice = undefined;
@@ -466,7 +466,8 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
     };
 
     const unregister = registerPanel(vm, {
-        id: 'variables', order: 20, label: japanese => japanese ? '変数' : 'Variables',
+        id: 'variables', order: 20, label: japanese => panelViews.variables[japanese ? 'ja' : 'en'],
+        icon: panelViews.variables.icon,
         mode, show: open, hide: () => host?.close()
     });
     const stopSaving = screenState?.register(slice, {

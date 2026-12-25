@@ -16,6 +16,7 @@
  */
 import {getDocumentWorkspace} from './document-workspace.ts';
 import {createPanelHost, type PanelPopup, type Presentation} from './panel-host.ts';
+import {panelViews} from './panel-icons.ts';
 import {panelEntries, registerPanel} from './panel-registry.ts';
 
 export interface DebuggerInterface {
@@ -42,17 +43,15 @@ const buttonSelector = '.sa-debugger-container';
 // The add-on shows its Continue button only while the project is paused.
 const unpauseSelector = '.sa-debugger-unpause-container';
 
-/** The ladybug that marks debugging in the editor, as an image for the tab. */
-export const debuggerTabIcon = 'data:image/svg+xml,' + encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><text x="8" y="13" font-size="13" ' +
-    'text-anchor="middle">\u{1F41E}</text></svg>');
+export const debuggerTabIcon = panelViews.debugger.icon;
 
-export const debuggerTitle = (locale: string) => (/^ja(?:-|$)/i.test(locale) ? 'デバッガー' : 'Debugger');
+export const debuggerTitle = (locale: string) => panelViews.debugger[/^ja(?:-|$)/i.test(locale) ? 'ja' : 'en'];
 
 const debuggerEntry = {
     id: 'debugger',
     order: 30,
-    label: (ja: boolean) => ja ? 'デバッグ' : 'Debugger'
+    label: (ja: boolean) => panelViews.debugger[ja ? 'ja' : 'en'],
+    icon: panelViews.debugger.icon
 };
 /** Where the Panels menu asked a debugger that is still loading to open. */
 const requested = new WeakMap<object, Presentation>();

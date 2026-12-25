@@ -6,6 +6,7 @@
 import React from 'react';
 import {hostedPanel, presentationLabels, type Presentation} from './panel-host.js';
 import {panelEntries, type PanelEntry} from './panel-registry.js';
+import {paintIcon, panelViews} from './panel-icons.js';
 import {MenuSubmenu, type SubmenuOpening} from './menu-submenu.js';
 import type {CodeMenuProps} from './code-menu.js';
 
@@ -24,6 +25,12 @@ const panelIcon = (
     </svg>
 );
 
+function EntryIcon({icon}: {icon: string}) {
+    const image = React.useRef<HTMLImageElement>(null);
+    React.useLayoutEffect(() => paintIcon(image.current, icon), [icon]);
+    return <img ref={image} className="tw-panel-menu__icon" width={18} height={18} alt="" draggable={false} />;
+}
+
 export function PanelMenu({vm, locale, inspectData, MenuLabel, MenuBarMenu, MenuSection, MenuItem,
     menuClassName, labelClassName, caret, place = 'right'}: PanelMenuProps) {
     const [open, setOpen] = React.useState(false);
@@ -34,7 +41,8 @@ export function PanelMenu({vm, locale, inspectData, MenuLabel, MenuBarMenu, Menu
     if (open && inspectData) {
         // The sprite panes own the inspector; its panel host tells where it is.
         const inspector = () => hostedPanel(vm, 'data-inspector');
-        entries.push({id: 'data-inspector', order: 40, label: () => ja ? 'データ構造の観察' : 'Data Structure Inspector',
+        entries.push({id: 'data-inspector', order: 40, label: () => panelViews['data-inspector'][ja ? 'ja' : 'en'],
+            icon: panelViews['data-inspector'].icon,
             mode: () => inspector()?.mode() ?? null, show: inspectData, hide: () => inspector()?.close()});
     }
     const labels = presentationLabels(ja);
@@ -63,7 +71,8 @@ export function PanelMenu({vm, locale, inspectData, MenuLabel, MenuBarMenu, Menu
                 {group.map(entry => {
                     const current = entry.mode();
                     const opening = submenu?.id === entry.id ? submenu.opening : undefined;
-                    return <MenuSubmenu key={entry.id} command={entry.id} label={entry.label(ja)} MenuItem={MenuItem}
+                    return <MenuSubmenu key={entry.id} command={entry.id} label={entry.label(ja)}
+                        icon={entry.icon && <EntryIcon icon={entry.icon} />} MenuItem={MenuItem}
                         opening={opening} onOpen={next => setSubmenu(value =>
                             value?.id === entry.id && value.opening === 'press' ? value : {id: entry.id, opening: next})}
                         onClose={from => setSubmenu(value =>

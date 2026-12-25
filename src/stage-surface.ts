@@ -1,4 +1,5 @@
 import type {Presentation} from './panel-host.ts';
+import {panelViews} from './panel-icons.ts';
 import {registerPanel} from './panel-registry.ts';
 import type {Context, ElementType} from 'react';
 import {createPortal} from 'react-dom';
@@ -140,7 +141,8 @@ function registerStagePanel(vm: object, read: () => ShownStage, openDrawer: () =
     const unregister = registerPanel(vm, {
         id: 'stage',
         order: 10,
-        label: ja => ja ? 'ステージ' : 'Stage',
+        label: ja => panelViews.stage[ja ? 'ja' : 'en'],
+        icon: panelViews.stage.icon,
         mode: () => read().mode,
         can: mode => {
             const {editorFullscreen, dockAction, commands} = read();
