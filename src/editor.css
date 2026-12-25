@@ -1767,6 +1767,13 @@ details.layout-menu button {
         border-block-start: 1px solid #9bb1cc;
         background: #eaf2ff;
     }
+    /* The lesson buttons need more than what the run buttons leave, so give them a row of their own.
+       This strip stays light in the dark theme too. */
+    :global(.dv-render-overlay) .stage-header:has(> :global(.plus-tutorial-toolbar:not([hidden]))) { flex-wrap: wrap; }
+    :global(.dv-render-overlay .plus-tutorial-toolbar:not([hidden])) {
+        flex: 1 0 100%;
+        color: #20365a;
+    }
 }
 
 /* Variables and lists under the stage, in the order the project shows them. Their own positions stay as they are. */
