@@ -1,3 +1,5 @@
+import type {Presentation} from './panel-host.ts';
+import {registerPanel} from './panel-registry.ts';
 import type {Context, ElementType} from 'react';
 import {createPortal} from 'react-dom';
 import type {useDockviewStage} from './dockview-stage.ts';
@@ -106,6 +108,69 @@ type StagePlacement = Pick<NonNullable<ReturnType<typeof useDockviewStage>>, 'su
     Partial<Pick<NonNullable<ReturnType<typeof useDockviewStage>>,
         'commands' | 'drawerLayout' | 'updateDrawer' | 'resetDrawerPresentation'>>;
 
+interface ShownStage {
+    mode: Presentation | null;
+    editorFullscreen?: boolean;
+    dockAction?: StageDockAction;
+    commands?: {open(): void; close(): void} | null;
+    closeDrawerRef?: {current: (() => void) | null};
+    reveal(): void;
+}
+
+/** Offer the stage in the Panels menu. Leaving a tab or a separate window finishes in a later render. */
+function registerStagePanel(vm: object, read: () => ShownStage, openDrawer: () => void) {
+    let request = 0;
+    const leave = (then?: () => void) => {
+        const mine = ++request;
+        const {mode, dockAction, commands, closeDrawerRef} = read();
+        if (mode === 'window') dockAction?.dock?.();
+        else if (mode === 'tab') commands?.close();
+        else if (mode === 'drawer' && !then) closeDrawerRef?.current?.();
+        let frames = 60;
+        const settle = () => {
+            if (mine !== request) return;
+            const now = read().mode;
+            if (then && (now === null || now === 'drawer')) then();
+            // The stage may come back to the drawer it was in before.
+            else if (!then && now === 'drawer') read().closeDrawerRef?.current?.();
+            else if (frames-- > 0 && (then || now !== null)) requestAnimationFrame(settle);
+        };
+        requestAnimationFrame(settle);
+    };
+    const unregister = registerPanel(vm, {
+        id: 'stage',
+        order: 10,
+        label: ja => ja ? 'ステージ' : 'Stage',
+        mode: () => read().mode,
+        can: mode => {
+            const {editorFullscreen, dockAction, commands} = read();
+            if (editorFullscreen) return false;
+            return mode === 'window' ? Boolean(dockAction?.external) : mode === 'tab' ? Boolean(commands) : true;
+        },
+        show(mode) {
+            const now = read();
+            if (now.mode === mode) return;
+            now.reveal();
+            const open = () => {
+                if (mode === 'drawer') openDrawer();
+                else if (mode === 'tab') read().commands?.open();
+                else read().dockAction?.undock();
+            };
+            // The browser opens a separate window only while it handles the click.
+            if (mode === 'window') {
+                if (now.mode === 'tab') now.commands?.close();
+                now.dockAction?.undock();
+            } else if (now.mode === 'window' || now.mode === 'tab') leave(open);
+            else open();
+        },
+        hide: () => leave()
+    });
+    return () => {
+        request++;
+        unregister();
+    };
+}
+
 export function createStageSurface(React: typeof import('react'), {
     context, EdgeDrawer, Panel
 }: {
@@ -179,6 +244,20 @@ export function createStageSurface(React: typeof import('react'), {
             portalContent: Boolean(placement),
             holdOpenSelector: '[data-turbowarp-app-shell-source-chooser][role="dialog"][aria-modal="true"]'
         }, inline) : inline;
+        const separate = dockAction?.kind === 'opening' || dockAction?.kind === 'external';
+        const shown = {
+            mode: (editorFullscreen ? null : separate ? 'window' : placement?.docked ? 'tab' :
+                stageDrawer && drawerOpen && !stageHidden ? 'drawer' : null) as Presentation | null,
+            editorFullscreen, dockAction, commands: placement?.commands, closeDrawerRef,
+            reveal: () => {if (stageHidden) setStageVisible?.(true);}
+        };
+        const latest = React.useRef(shown);
+        latest.current = shown;
+        const panelVm = launcher && stageDrawer ? launcher.vm : undefined;
+        React.useLayoutEffect(() => {
+            if (!panelVm) return;
+            return registerStagePanel(panelVm, () => latest.current, () => focusDrawer.current?.());
+        }, [panelVm, focusDrawer]);
         const launcherView = launcher && (stageDrawer || editorFullscreen) ? createPortal(React.createElement(StageLauncher, {
             locale, options: launcher, dockAction,
             tab: placement?.commands ? {docked: placement.docked, commands: placement.commands} : undefined,

@@ -68,6 +68,8 @@ export interface StageDockAction {
     external: boolean;
     mount?: HTMLElement;
     undock(): void;
+    /** Returns the stage from the separate window. */
+    dock?(): void;
 }
 
 interface MenuItem {

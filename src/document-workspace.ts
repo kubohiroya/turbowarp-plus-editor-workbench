@@ -73,6 +73,8 @@ function createDocumentWorkspace() {
             open(request);
             return true;
         },
+        /** Whether tabs can open here. */
+        get available() {return Boolean(open);},
         connect(handler: NonNullable<typeof open>, getActiveSession?: NonNullable<typeof activeSession>,
             getSessions?: NonNullable<typeof sessions>) {
             open = handler;

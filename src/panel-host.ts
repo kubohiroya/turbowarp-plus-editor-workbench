@@ -45,15 +45,34 @@ interface Panel {
     content: HTMLElement;
     japanese: boolean;
     avoidStage?: boolean;
+    /** Where it opens until the user chooses a place. The default is the drawer. */
+    initial?: Presentation;
+    /** The tab's icon, and its identity when it is not the utility tab named by `id`. */
+    icon?: string;
+    reference?: {providerId: string; documentId: string};
+    /** Prepares a separate window, such as by copying the editor's styles. Returns what undoes it. */
+    decorate?(doc: Document): (() => void) | void;
     onClose(): void;
 }
 
+/** What the Panels menu needs from a panel that a panel host shows. */
+export interface HostedPanel {
+    /** Where the panel is on show now, or null while it is closed or hidden. */
+    mode(): Presentation | null;
+    show(mode?: Presentation, report?: Report): void;
+    close(): void;
+}
+const hosted = new WeakMap<object, Map<string, HostedPanel>>();
+export const hostedPanel = (vm: object, id: string) => hosted.get(vm)?.get(id);
+
 // The editor owns content. A surface owns only its frame, never the VM or the recording.
-export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<OpenRequest, MountedSurface>) {
+export type PanelPopup = SurfaceHost<OpenRequest, MountedSurface> | null;
+export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
     const workspace = getDocumentWorkspace(vm);
-    return ({id, title, content, japanese: ja, avoidStage = false, onClose}: Panel) => {
+    return ({id, title, content, japanese: ja, avoidStage = false, initial = 'drawer', icon: tabIcon,
+        reference = {providerId: 'utility', documentId: id}, decorate, onClose}: Panel) => {
         const key = 'tw-plus.panel.' + id;
-        let preferred: Presentation = 'drawer';
+        let preferred: Presentation = initial;
         try {
             const saved = doc.defaultView.localStorage.getItem(key) as Presentation;
             if (modes.includes(saved)) preferred = saved;
@@ -181,7 +200,9 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
                         if (pending !== cancel) return;
                         pending = undefined;
                         mount.ownerDocument.title = title;
-                        const next: Placement = {mode, release: cancel, reveal: () => mount.ownerDocument.defaultView?.focus()};
+                        const undecorate = decorate?.(mount.ownerDocument) || undefined;
+                        const next: Placement = {mode, release() {undecorate?.(); cancel();},
+                            reveal: () => mount.ownerDocument.defaultView?.focus()};
                         connection.disconnected.addEventListener('abort', () => {
                             if (current === next) close();
                         }, {once: true});
@@ -196,7 +217,7 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
                 } catch { fallback(report); }
             } else if (mode === 'tab') {
                 const request = {
-                    reference: {providerId: 'utility', documentId: id}, filename: title, title, transient: true, area: id,
+                    reference, icon: tabIcon, filename: title, title, transient: true, area: id,
                     layoutItems: () => layoutItems('tab'),
                     mount(parent: HTMLElement, remove: () => void, _onSaveAvailable?: () => void, host?: {tabStrip: boolean}) {
                         if (pending !== cancel) {
@@ -270,6 +291,18 @@ export function createPanelHost(vm: object, doc: Document, popup?: SurfaceHost<O
                 report?.(result(next));
             }
         }
-        return {show, close, dispose: () => close(false)};
+        const panel: HostedPanel = {
+            mode: () => current && !(current.mode === 'drawer' && frame.parentElement?.hidden) ? current.mode : null,
+            show, close: () => close()
+        };
+        const panels = hosted.get(vm) ?? new Map<string, HostedPanel>();
+        hosted.set(vm, panels);
+        panels.set(id, panel);
+        /** Take content back that was lent out while the panel was closed. */
+        const adopt = () => body.append(content);
+        return {...panel, adopt, dispose() {
+            close(false);
+            if (panels.get(id) === panel) panels.delete(id);
+        }};
     };
 }
