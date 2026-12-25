@@ -30,7 +30,7 @@ import {installProjectFocus} from '../project-focus.js';
 import {prepareLayoutChange, requestTutorialLayout, type LayoutPreference} from '../layout-preference.js';
 import {installTutorialSession} from '../tutorial-session.ts';
 import {installNextWorkTabs} from '../next-work.ts';
-import {installProjectStartup, isTutorialProject, type StartupScreenMode} from '../project-startup.js';
+import {installProjectStartup, outsideProjectHost, isTutorialProject, type StartupScreenMode} from '../project-startup.js';
 import {renderProjectCommitDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-commit-dialog';
 import {renderProjectPublicationDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-publication-dialog';
 import type {PublicationCommit} from '@kubohiroya/turbowarp-plus-editor-git/project-publication';
@@ -212,12 +212,20 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         };
         const stopLayout = layoutPreference && properties.subscribe(checkLayout);
         checkLayout();
+        const page = document?.defaultView?.location ?? globalThis.location;
+        const outside = page && outsideProjectHost(new URL((search || '?') + page.hash, page.href), !!viewer);
         // Older hosts do not distinguish the embed entry, which already owns autoplay.
         const stopStartup = startupView?.setScreenMode && startupView.isEmbedded && installProjectStartup({
             search, vm,
             loadState: () => properties.loadState(), subscribeLoad: listener => properties.subscribe(listener),
             viewState: startupView.current, subscribeView: startupView.subscribe,
-            setScreenMode: viewer ? undefined : startupView.setScreenMode, embedded: startupView.isEmbedded?.(), beforePresentation: checkLayout
+            setScreenMode: viewer ? undefined : startupView.setScreenMode, embedded: startupView.isEmbedded?.(), beforePresentation: checkLayout,
+            refuseAutoplay: outside ? () => {
+                if (document?.body) showNotice(document, focusLocale().startsWith('ja') ?
+                    `この作品は別のサイト（${outside}）にあるため、自動では開始しません。動かすときは、実行画面の緑の旗を押してください。` :
+                    `This project comes from another site (${outside}), so it does not start by itself. To run it, click the green flag in the run view.`,
+                {locale: focusLocale(), timeout: 30000});
+            } : undefined
         });
         const stopTutorial = !viewer && startupView?.tutorialPlayer && document?.defaultView &&
             installTutorialSession(document, startupView.tutorialPlayer, properties, vm, focusLocale(), startupView);

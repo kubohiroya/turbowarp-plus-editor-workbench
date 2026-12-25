@@ -480,9 +480,11 @@ The cache manager forwards optional cache diagnostics from the payload host (mis
 
 Add `autoplay=1` to the Editor's startup URL to start the project once, as the green flag does, after the project named by `project_url` has loaded and its view is ready. Without it, with `autoplay=0` or with an invalid value nothing starts. The embed page's `autoplay` (no value) and `autoplay=true` also work.
 
+Autoplay works only when the project in `project_url` has the same origin as the editor. For a project on another site, or a Scratch project named by a number after `#`, opening a link must not run someone else's work: the requested view is applied, a notice names the site, and the project waits for the green flag. `localhost` and `127.0.0.1` count as one site for development.
+
 `screen=editor` shows the normal editor, `screen=player` the player and `screen=fullscreen` the stage full screen inside the browser. It can be used without `autoplay`. A missing or invalid screen name keeps the current view. Neither value makes the browser itself go full screen or opens another window.
 
-Example: `editor.html?project_url=https%3A%2F%2Fexample.com%2Flesson.sb3&autoplay=1&screen=editor`. When the stage is hidden in the normal editor, show the run view to watch the project. If the browser restricts audio, sound works after the first click or other interaction.
+Example, for an editor on `https://example.com/`: `editor.html?project_url=https%3A%2F%2Fexample.com%2Flesson.sb3&autoplay=1&screen=editor`. When the stage is hidden in the normal editor, show the run view to watch the project. If the browser restricts audio, sound works after the first click or other interaction.
 
 A project that needs extension approval waits until the person approves and runs it. A failed or cancelled load, or switching to another project, discards the request, and a manual stop is not followed by an automatic restart. `./project-tools` matches the existing load result with the host's view state, and runs only for hosts whose `projectLoadState` provides `setScreenMode` and `isEmbedded`; the embed page keeps its own autoplay and does not start twice. Roll back by using `autoplay=0` or by reverting the Workbench and Editor wiring; no project data or saved layout is migrated.
 

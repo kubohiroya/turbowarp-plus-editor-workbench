@@ -96,6 +96,16 @@ test('the real Editor honors startup modes, runs once, and leaves failed or disa
         await open(query); await ready(); await page.waitForTimeout(150);
         assert.equal(await counter(), 0); results.push({query, runs: 0});
     }
+    await context.route('https://other.example/**', route => route.fulfill({contentType: 'application/zip', body: bytes,
+        headers: {'access-control-allow-origin': '*'}}));
+    for (const screen of ['editor', 'player']) {
+        await open({autoplay: '1', screen}, 'https://other.example/a.sb3'); await ready();
+        await expect(page.getByTestId('project-notice-snackbar')).toContainText('other.example');
+        assert.equal(await counter(), 0); results.push({outside: screen, runs: 0});
+    }
+    // The viewer still starts it with the green flag.
+    await page.locator('img[class*="green-flag_green-flag"], [data-testid="green-flag"]').first().click();
+    await expect.poll(counter).toBe(1);
     await open({autoplay: '1'}); await ready(); await expect.poll(counter).toBe(1);
     await page.evaluate(async url => {
         const vm = (window as any).vm; vm.stopAll(); await vm.loadProject(await (await fetch(url)).arrayBuffer());

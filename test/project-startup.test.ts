@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import test from 'node:test';
-import {installProjectStartup, isTutorialProject, readProjectStartup} from '../src/project-startup.ts';
+import {installProjectStartup, isTutorialProject, outsideProjectHost, readProjectStartup} from '../src/project-startup.ts';
 
-function harness(search: string, embedded = false, beforePresentation?: () => Promise<boolean>) {
+function harness(search: string, embedded = false, beforePresentation?: () => Promise<boolean>, outside = false) {
     const loadListeners = new Set<() => void>(), viewListeners = new Set<() => void>();
     const frames = new Set<() => void>();
     const calls: string[] = [];
@@ -16,6 +16,7 @@ function harness(search: string, embedded = false, beforePresentation?: () => Pr
         greenFlag() {calls.push('greenFlag'); vm.runtime.emit('PROJECT_STOP_ALL');}
     });
     const dispose = installProjectStartup({search, vm, embedded, beforePresentation,
+        refuseAutoplay: outside ? () => {calls.push('refused');} : undefined,
         loadState: () => load, viewState: () => view,
         subscribeLoad(listener) {loadListeners.add(listener); return () => {loadListeners.delete(listener);};},
         subscribeView(listener) {viewListeners.add(listener); return () => {viewListeners.delete(listener);};},
@@ -86,6 +87,42 @@ test('the host becoming ready first still waits for the load promise to succeed'
     h.load('loaded'); h.frame(); h.frame();
     assert.deepEqual(h.calls, ['start', 'greenFlag']);
     assert.equal(h.listeners(), 0);
+});
+
+test('a project from another site gets its screen mode but waits for the green flag', () => {
+    const h = harness('?autoplay=1&screen=player', false, undefined, true);
+    h.load('loaded'); h.view('SHOWING_WITH_ID'); h.frame(); h.frame();
+    assert.deepEqual(h.calls, ['player', 'refused']);
+    assert.equal(h.listeners(), 0);
+    // Without autoplay there is nothing to refuse.
+    const quiet = harness('?screen=player', false, undefined, true);
+    quiet.load('loaded'); quiet.view('SHOWING_WITH_ID'); quiet.frame(); quiet.frame();
+    assert.deepEqual(quiet.calls, ['player']);
+});
+
+test('only this site, or loopback during development, may start a project from a link', () => {
+    const host = (query: string, page = 'https://example.org/editor/editor.html') => outsideProjectHost(new URL(query, page));
+    const link = (value: string) => '?autoplay=1&project_url=' + encodeURIComponent(value);
+    for (const own of ['?autoplay=1', '?autoplay=1#editor', link('https://example.org/other/a.sb3'),
+        link('https://example.org/a.sb3') + '#123']) assert.equal(host(own), undefined, own);
+    for (const [query, expected] of [
+        [link('https://other.example/a.sb3'), 'other.example'], [link('http://example.org/a.sb3'), 'example.org'],
+        [link('https://example.org:8443/a.sb3'), 'example.org:8443'], [link('https://example.org.other.example/a'), 'example.org.other.example'],
+        [link('https://example.org@other.example/a'), 'other.example'], [link('//other.example/a.sb3'), 'other.example'],
+        // The loader reads these as host names, not as paths on this site.
+        [link('samples/a.sb3'), 'samples'], [link('/a.sb3'), 'a.sb3'], [link('HTTPS://example.org/a.sb3'), 'https'],
+        [link('data:application/zip,a'), 'URL'], [link('https://'), 'URL'], ['?autoplay=1#123', 'scratch.mit.edu'],
+        // The loader opens the first of repeated addresses.
+        [link('https://other.example/a.sb3') + '&project_url=https://example.org/a.sb3', 'other.example']
+    ]) assert.equal(host(query), expected, query);
+    // The play and view pages resolve the same addresses against themselves.
+    const viewer = (value: string) => outsideProjectHost(new URL(link(value), 'https://example.org/editor/editor.html'), true);
+    for (const own of ['sample.sb3', '/a.sb3', '../a.sb3', 'https://example.org/a.sb3']) assert.equal(viewer(own), undefined, own);
+    for (const other of ['//other.example/a.sb3', 'https://other.example/a.sb3', '\\\\other.example/a.sb3']) {
+        assert.equal(viewer(other), 'other.example', other);
+    }
+    assert.equal(host(link('http://127.0.0.1:8000/a.sb3'), 'http://localhost:8601/editor.html'), undefined);
+    assert.equal(host(link('http://localhost:8000/a.sb3')), 'localhost:8000');
 });
 
 test('a mode can be requested without playing the project', () => {
