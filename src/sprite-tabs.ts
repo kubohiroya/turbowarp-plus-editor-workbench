@@ -1,4 +1,4 @@
-import {stageIcon} from './panel-icons.ts';
+import {paintIcon, stageIcon} from './panel-icons.ts';
 import React from 'react';
 import {createPortal, render, unmountComponentAtNode} from 'react-dom';
 import {createDockview, DefaultTab, themeLight} from 'dockview';
@@ -298,7 +298,7 @@ class SpriteTab extends DefaultTab {
         const close = this.element.querySelector<HTMLElement>('.dv-default-tab-action');
         if (close) close.style.display = params.fixedProjectTab || params.closeProtected ? 'none' : '';
         this.icon.hidden = !params.icon;
-        if (params.icon) this.icon.src = params.icon;
+        if (params.icon) paintIcon(this.icon, params.icon);
         else this.icon.removeAttribute('src');
     }
 }

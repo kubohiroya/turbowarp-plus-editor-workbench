@@ -4,6 +4,7 @@ import {IconMenuButton} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {stagePresentationItems} from './stage-launcher.ts';
 import {panelLayoutIconPath} from './sprite-layout-menu.ts';
 import {getDocumentWorkspace} from './document-workspace.ts';
+import {paintIcon} from './panel-icons.ts';
 import {claimDrawer} from './drawer-owner.ts';
 import {showNotice} from './project-notice.ts';
 import type {SurfaceHost, MountedSurface, OpenRequest} from '@kubohiroya/turbowarp-plus-editor-windows/surfaces';
@@ -89,9 +90,9 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
         heading.style.flex = '1 1 120px';
         if (tabIcon) {
             const image = doc.createElement('img');
-            image.src = tabIcon;
             image.alt = '';
             image.style.cssText = 'width:16px;height:16px;margin-inline-end:6px;vertical-align:-3px';
+            paintIcon(image, tabIcon);
             heading.prepend(image);
         }
         const menu = doc.createElement('div');
