@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import React from 'react';
+import {variablePanel} from './variable-panel.js';
 import {createAssetTransferPanel, type ProjectAssetTransferPort} from '@kubohiroya/turbowarp-plus-editor-script-transfer';
 import {createSurface} from '@kubohiroya/turbowarp-plus-editor-windows/surfaces';
 import {DockablePanel, OpenWindowButton, useWindowHost} from '@kubohiroya/turbowarp-plus-editor-windows';
@@ -129,12 +130,17 @@ export function createEditorTabLayout({welcomeBrand, desktopCodeEnabled, openDes
         if (!variables.length) return variables;
         const counts = countVariableAccesses(vm.runtime, id);
         const monitors = vm.runtime.getMonitorState();
+        const panel = variablePanel(vm);
         return variables.map(variable => ({
             ...variable,
             monitor: {
                 visible: Boolean(monitors.get(variable.id)?.visible),
                 setVisible: visible => showSpriteVariableOnStage(vm.runtime, id, variable.id, visible)
             },
+            ...(panel && {panel: {
+                visible: panel.isShown(id, variable.id),
+                setVisible: (visible: boolean) => panel.setShown(id, variable.id, visible)
+            }}),
             accesses: {
                 ...counts.get(variable.id) ?? {read: 0, write: 0},
                 open: access => openVariableSearch(vm.runtime, {ownerId: id, variableId: variable.id, access})
@@ -538,9 +544,11 @@ export function createEditorTabLayout({welcomeBrand, desktopCodeEnabled, openDes
             vm.on('PROJECT_CHANGED', refreshVariables);
             vm.on('MONITORS_UPDATE', refreshMonitorVisibility);
             refreshMonitorVisibility(vm.runtime.getMonitorState());
+            const stopVariablePanel = variablePanel(vm)?.subscribe(refreshVariables);
             const stopTemporaryVariables = watchTemporaryVariables(vm.runtime, refreshVariables);
             return () => {
                 stopTemporaryVariables();
+                stopVariablePanel?.();
                 vm.removeListener('PROJECT_CHANGED', refreshVariables);
                 vm.removeListener('MONITORS_UPDATE', refreshMonitorVisibility);
                 if (refreshFrame !== undefined) cancelAnimationFrame(refreshFrame);

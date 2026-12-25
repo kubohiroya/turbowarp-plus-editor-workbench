@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MPL-2.0
+import assert from 'node:assert/strict';
+import {after, before, test} from 'node:test';
+import {JSDOM} from 'jsdom';
+import {connectVariablePanel, formatValue, variablePanel} from '../dist/variable-panel.js';
+import {panelEntries} from '../dist/panel-registry.js';
+
+const dom = new JSDOM();
+before(() => Object.assign(globalThis, {window: dom.window, document: dom.window.document}));
+after(() => {
+    Reflect.deleteProperty(globalThis, 'window');
+    Reflect.deleteProperty(globalThis, 'document');
+    dom.window.close();
+});
+
+const target = (id: string, name: string, isStage: boolean, variables: object[], isOriginal = true) => ({
+    id, isStage, isOriginal, getName: () => name,
+    variables: Object.fromEntries(variables.map(variable => [(variable as {id: string}).id, variable]))
+});
+const project = (prefix = '') => [
+    target(prefix + 'cat', 'ネコ', false, [{id: 'x', name: '速さ', type: '', value: 7}]),
+    // A duplicated sprite keeps the ids of its variables.
+    target(prefix + 'dog', 'イヌ', false, [{id: 'x', name: '速さ', type: '', value: 1}]),
+    target(prefix + 'stage', 'Stage', true, [{id: 's', name: '得点', type: '', value: 0.1 + 0.2},
+        {id: 'l', name: '記録', type: 'list', value: Array.from({length: 5000}, (_, i) => i * 2)}])
+];
+const setup = (width = 1200) => {
+    const window = new JSDOM('', {url: 'https://example.org/', pretendToBeVisual: true}).window;
+    Object.defineProperty(window, 'innerWidth', {value: width});
+    let slice;
+    let changes = 0;
+    const vm = {runtime: {
+        targets: project() as any[],
+        getTargetById(id: string) {return this.targets.find(item => item.id === id);},
+        emitProjectChanged: () => changes++
+    }};
+    const panel = connectVariablePanel(vm as any, window.document, {getLocale: () => 'ja',
+        screenState: {register(_key, value) {slice = value; return () => undefined;}}});
+    const names = () => [...window.document.querySelectorAll('.tw-variable-panel :is(h3,.tw-variable-panel__name)')].map(e => e.textContent);
+    const entry = () => panelEntries(vm).find(({id}) => id === 'variables');
+    return {window, document: window.document, vm, panel, names, entry, slice: () => slice, changes: () => changes};
+};
+
+test('checking a variable opens the panel, which groups the choice by owner and follows the values', async () => {
+    const {window, document, vm, panel, names, entry, changes} = setup();
+    assert.equal(variablePanel(vm), panel);
+    assert.equal(entry()!.mode(), null);
+    panel.setShown('cat', 'x', true);
+    assert.equal(entry()!.mode(), 'drawer');
+    panel.setShown('stage', 's', true);
+    panel.setShown('stage', 'l', true);
+    assert.equal(changes(), 3);
+    assert.ok(!panel.isShown('dog', 'x'), 'the same id in another sprite is another variable');
+    assert.deepEqual(names(), ['ステージ（すべてのスプライト用）', '得点', '記録', 'ネコ', '速さ']);
+    const values = () => [...document.querySelectorAll('.tw-variable-panel__value')].map(e => e.textContent);
+    assert.deepEqual(values(), ['0.3', '7']);
+    assert.ok(document.querySelectorAll('.tw-variable-panel__item').length < 20, 'a long list draws only what is in sight');
+    vm.runtime.targets[0].variables.x.value = 'はやい';
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.deepEqual(values(), ['0.3', 'はやい']);
+    // Deleting a variable or its sprite removes the row.
+    delete vm.runtime.targets[2].variables.s;
+    vm.runtime.targets.shift();
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.deepEqual(names(), ['ステージ（すべてのスプライト用）', '記録']);
+    (document.querySelector('.tw-variable-panel__row button') as HTMLButtonElement).click();
+    assert.deepEqual(names(), []);
+    assert.match(document.querySelector('.tw-variable-panel')!.textContent!, /まだ変数が選ばれていません/);
+    entry()!.hide();
+    assert.equal(entry()!.mode(), null);
+    panel.dispose();
+    assert.equal(entry(), undefined);
+    window.close();
+});
+
+test('the choice is saved by sprite name and comes back with the panel open', () => {
+    const first = setup();
+    first.panel.setShown('dog', 'x', true);
+    first.panel.setShown('stage', 's', true);
+    const saved = JSON.parse(JSON.stringify(first.slice().capture()));
+    assert.deepEqual(saved, {variables: [{sprite: null, id: 's'}, {sprite: 'イヌ', id: 'x'}], open: true});
+    first.panel.dispose();
+    const second = setup();
+    // A loaded project has new target ids.
+    second.vm.runtime.targets = project('new-');
+    second.slice().apply({variables: [...saved.variables, {sprite: 'いない', id: 'x'}, {sprite: null, id: 'gone'}, null], open: true});
+    assert.deepEqual(second.names(), ['ステージ（すべてのスプライト用）', '得点', 'イヌ', '速さ']);
+    assert.equal(second.entry()!.mode(), 'drawer');
+    second.slice().apply({variables: 'broken'});
+    assert.ok(second.panel.isShown('new-dog', 'x'));
+    second.panel.dispose();
+    const none = setup();
+    assert.equal(none.slice().capture(), undefined);
+    none.panel.dispose();
+});
+
+test('on a narrow screen checking says where the panel is instead of covering the list', () => {
+    const {document, panel, entry} = setup(390);
+    panel.setShown('cat', 'x', true);
+    assert.equal(entry()!.mode(), null);
+    assert.match(document.querySelector('.tw-project-notice')!.textContent!, /「パネル」→「変数」/);
+    entry()!.show('drawer');
+    assert.equal(document.querySelector('.tw-project-notice'), null);
+    panel.dispose();
+});
+
+test('values are written as the stage monitors write them', () => {
+    assert.deepEqual([1 / 3, 5, true, '', 'x'.repeat(3000)].map(formatValue).map(text => text.length > 20 ? text.length : text),
+        ['0.333333', '5', 'true', '', 2001]);
+});

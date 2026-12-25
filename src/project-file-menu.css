@@ -1,6 +1,7 @@
 @import './menu-cascade-arrow.css';
 
-ul:has(> li .tw-project-file-menu__item) {
+ul:has(> li .tw-project-file-menu__item),
+ul:has(> li > .tw-project-file-menu__submenu) {
     background-color: var(--ui-white);
     color: var(--text-primary);
 }

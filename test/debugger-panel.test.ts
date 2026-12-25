@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {after, before} from 'node:test';
 import {JSDOM} from 'jsdom';
-import {attachDebuggerPanel, debuggerReference, dockedClass} from '../dist/debugger-panel.js';
+import {attachDebuggerPanel, debuggerReference, dockedClass, offerDebugger} from '../dist/debugger-panel.js';
+import {panelEntries} from '../dist/panel-registry.js';
 import {getDocumentWorkspace} from '../dist/document-workspace.js';
+
+// React renders the panel's layout menu, which needs the globals.
+const reactDom = new JSDOM();
+before(() => Object.assign(globalThis, {window: reactDom.window, document: reactDom.window.document}));
+after(() => {
+    Reflect.deleteProperty(globalThis, 'window');
+    Reflect.deleteProperty(globalThis, 'document');
+    reactDom.window.close();
+});
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -72,7 +82,7 @@ test('the debugger opens as a workspace tab and closes with it from either side'
     click(window, debug.button);
     await settle();
     const panel = workspace.panel();
-    assert.equal(debug.element.parentElement, panel.slot, 'opening moves the window into the tab');
+    assert.ok(panel.slot.contains(debug.element), 'opening moves the window into the tab');
     assert.ok(debug.element.classList.contains(dockedClass));
     assert.equal(panel.title, 'デバッガー');
     // The tab carries the ladybug that marks debugging in the editor.
@@ -155,6 +165,30 @@ test('without a workspace that takes panels the debugger stays the floating wind
     assert.ok(!debug.element.classList.contains(dockedClass));
     debug.header.dispatchEvent(new window.Event('pointerdown', {bubbles: true}));
     assert.equal(debug.drags(), 1, 'the floating window still drags by its header');
+});
+
+test('the Panels menu moves the debugger, and turns on an add-on that is off', async () => {
+    const {window} = new JSDOM('<!doctype html><html lang="ja"><body></body></html>', {url: 'https://example.org/'});
+    const {document} = window;
+    const vm = {};
+    let enabled = 0;
+    offerDebugger(vm, () => enabled++);
+    const entry = () => panelEntries(vm).find(({id}) => id === 'debugger');
+    assert.equal(entry().mode(), null);
+    entry().show('drawer');
+    assert.equal(enabled, 1);
+    const debug = createDebugger(document);
+    debug.tab.className = 'sa-debugger-tab-selected';
+    const attached = attachDebuggerPanel(debug, {document, vm});
+    await settle();
+    assert.equal(entry().mode(), 'drawer', 'it opens where the menu asked');
+    assert.ok(debug.element.closest('aside'));
+    entry().hide();
+    await settle();
+    assert.equal(entry().mode(), null);
+    assert.equal(debug.element.parentElement, document.body);
+    assert.equal(debug.visibility.at(-1), false);
+    attached.dispose();
 });
 
 // The docked toolbar continues the debugger's own tab, so it must share the selected tab's color
