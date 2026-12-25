@@ -98,5 +98,11 @@ test('view and play isolate the project definition and transfer the unmodified s
     await expect(direct.locator('.tw-view-vars output')).toHaveText('1', {timeout: 15000});
     await expect(direct.getByText('ファイル', {exact: true})).toHaveCount(0);
     await expect(direct.locator('.blocklyDraggable')).toHaveCount(0);
+    // The same link to a project on another site opens it, but only the viewer starts it.
+    await direct.route('https://other.example/**', route => route.fulfill({body: bytes, headers: {'access-control-allow-origin': '*'}}));
+    url.search = '?lang=ja&readonly=1&project_url=https://other.example/sample.sb3&autoplay=1';
+    await direct.goto(url.href);
+    await expect(direct.getByTestId('project-notice-snackbar')).toContainText('other.example', {timeout: 15000});
+    await expect(direct.locator('.tw-view-vars output')).toHaveText('0');
     assert.deepEqual(errors, []);
 });

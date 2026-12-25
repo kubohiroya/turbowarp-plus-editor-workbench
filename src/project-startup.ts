@@ -18,15 +18,16 @@ const loopback = (host: string) => ['127.0.0.1', 'localhost', '[::1]'].includes(
 /**
  * The host of the project a link opens, when it is not served by this site. Anyone can write such a link,
  * so opening it must not run the project. Loopback addresses count as one site during development.
+ * The play and view pages (`viewer`) also accept an address relative to the page.
  */
-export function outsideProjectHost(page: URL): string | undefined {
+export function outsideProjectHost(page: URL, viewer = false): string | undefined {
     const value = page.searchParams.get('project_url');
     // Without an address, a number after # names a project on the Scratch site.
-    if (!value) return /#\d/.test(page.hash) ? 'scratch.mit.edu' : undefined;
+    if (!value) return !viewer && /#\d/.test(page.hash) ? 'scratch.mit.edu' : undefined;
     let project: URL | undefined;
     try {
-        // Read the address as the project loader does: without a known scheme it starts with a host name.
-        project = new URL(/^(https?|data):/.test(value) ? value : 'https://' + value, page);
+        // Read the address as the page does: the editor's loader takes one without a known scheme as a host name.
+        project = new URL(viewer || /^(https?|data):/.test(value) ? value : 'https://' + value, page);
     } catch {/* An address that cannot be read is not this site's. */}
     if (project && /^https?:$/.test(project.protocol) && (project.origin === page.origin ||
         (loopback(page.hostname) && loopback(project.hostname)))) return;

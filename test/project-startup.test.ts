@@ -115,6 +115,12 @@ test('only this site, or loopback during development, may start a project from a
         // The loader opens the first of repeated addresses.
         [link('https://other.example/a.sb3') + '&project_url=https://example.org/a.sb3', 'other.example']
     ]) assert.equal(host(query), expected, query);
+    // The play and view pages resolve the same addresses against themselves.
+    const viewer = (value: string) => outsideProjectHost(new URL(link(value), 'https://example.org/editor/editor.html'), true);
+    for (const own of ['sample.sb3', '/a.sb3', '../a.sb3', 'https://example.org/a.sb3']) assert.equal(viewer(own), undefined, own);
+    for (const other of ['//other.example/a.sb3', 'https://other.example/a.sb3', '\\\\other.example/a.sb3']) {
+        assert.equal(viewer(other), 'other.example', other);
+    }
     assert.equal(host(link('http://127.0.0.1:8000/a.sb3'), 'http://localhost:8601/editor.html'), undefined);
     assert.equal(host(link('http://localhost:8000/a.sb3')), 'localhost:8000');
 });

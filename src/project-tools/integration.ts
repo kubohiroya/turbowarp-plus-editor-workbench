@@ -213,7 +213,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         const stopLayout = layoutPreference && properties.subscribe(checkLayout);
         checkLayout();
         const page = document?.defaultView?.location ?? globalThis.location;
-        const outside = page && outsideProjectHost(new URL((search || '?') + page.hash, page.href));
+        const outside = page && outsideProjectHost(new URL((search || '?') + page.hash, page.href), !!viewer);
         // Older hosts do not distinguish the embed entry, which already owns autoplay.
         const stopStartup = startupView?.setScreenMode && startupView.isEmbedded && installProjectStartup({
             search, vm,
