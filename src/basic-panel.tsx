@@ -87,6 +87,7 @@ export function createBasicPanel({WindowLayoutContext, PopupLayout, surfaceRecov
         const {showUndock, locale, plusLayout, vm, drawerView, selectDrawerView, targetsPinned, setTargetsPinned} =
             React.useContext(WindowLayoutContext);
         const drawerPanel = plusLayout && vm ? drawerPanels[id] : undefined;
+        const folded = React.useRef(false);
         const openTab = React.useRef<(request: PanelRequest) => ReturnType<SurfaceHost<undefined, PanelMount>['open']>>();
         const canUndock = alwaysShowUndock || showUndock;
         const [state, setState] = React.useState<SurfaceState<PanelMount>>({kind: 'docked'});
@@ -170,6 +171,7 @@ export function createBasicPanel({WindowLayoutContext, PopupLayout, surfaceRecov
                 else surface.undock({id, title, rememberPlacement: false, presentation: 'internal', tab: true});
             },
             hide() {
+                folded.current = false;
                 if (state.kind !== 'docked') returnHere();
                 // The view comes back to the drawer, which folds away if it would show there.
                 if (drawerView === drawerPanel.view) setTargetsPinned(false);
@@ -177,6 +179,27 @@ export function createBasicPanel({WindowLayoutContext, PopupLayout, surfaceRecov
         };
         const latest = React.useRef(panel);
         latest.current = panel;
+        // A drawer that shows this view has nothing left in it while the view is in a tab or a window.
+        const away = Boolean(drawerPanel) && state.kind === 'external';
+        const drawerState = React.useRef({drawerView, targetsPinned, selectDrawerView, setTargetsPinned});
+        drawerState.current = {drawerView, targetsPinned, selectDrawerView, setTargetsPinned};
+        React.useLayoutEffect(() => {
+            if (!away) return;
+            const {drawerView, targetsPinned, setTargetsPinned} = drawerState.current;
+            if (drawerView === drawerPanel.view && targetsPinned) {
+                folded.current = true;
+                setTargetsPinned(false);
+            }
+            return () => {
+                if (!folded.current) return;
+                folded.current = false;
+                const current = drawerState.current;
+                // The user may have opened the drawer with another view meanwhile.
+                if (current.targetsPinned) return;
+                current.selectDrawerView(drawerPanel.view);
+                current.setTargetsPinned(true);
+            };
+        }, [away]);
         openTab.current = request => {
             const closed = new AbortController();
             let remove: (() => void) | undefined;

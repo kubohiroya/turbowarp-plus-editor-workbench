@@ -59,13 +59,28 @@ test('the views of the left drawer move to a tab and back from the Panels menu',
     const input = window.document.querySelector('#content') as HTMLInputElement;
     input.value = '入力中';
     await act(async () => entry.show('tab'));
+    await render();
     assert.equal(entry.mode(), 'tab');
+    assert.equal(pinned, false, 'the drawer that would be left empty folds');
     assert.equal(slot.querySelector<HTMLInputElement>('#content')?.value, '入力中', 'the view keeps its state');
     // The user closes the tab: the view returns, and the closed tab is not closed again.
     await act(async () => session.dispose());
+    await render();
     assert.deepEqual([entry.mode(), closes, slot.querySelector('#content')], ['drawer', 0, null]);
+    // Another view opened in the drawer meanwhile stays there.
     await act(async () => entry.show('tab'));
+    drawerView = 'sprites';
+    pinned = true;
+    await render();
+    await act(async () => session.dispose());
+    await render();
+    assert.deepEqual([drawerView, pinned, entry.mode()], ['sprites', true, null]);
     await act(async () => entry.show('drawer'));
+    await render();
+    await act(async () => entry.show('tab'));
+    await render();
+    await act(async () => entry.show('drawer'));
+    await render();
     assert.deepEqual([entry.mode(), closes], ['drawer', 1]);
     await act(async () => entry.hide());
     await render();

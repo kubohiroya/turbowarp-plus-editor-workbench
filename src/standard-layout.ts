@@ -453,6 +453,8 @@ export function createStandardLayout(React, {styles, targetStyles, context, Layo
         const content = element(targetTools.Provider, {value: tools}, panel);
         const drawer = children => element(EdgeDrawer, {
             edge: 'left', pinned: targetsPinned, focusPanelRef: focusDrawer,
+            // A view in a tab stays a React child of the drawer, so only its place in the page may open the drawer.
+            portalContent: true,
             label: isJapanese(locale) ? 'スプライト一覧を展開' : 'Reveal sprite list'
         }, children);
         // Without host views the drawer keeps the sprite list as its only, unwrapped content.
