@@ -7,6 +7,8 @@ export interface PanelEntry {
     /** The place in the menu, from the top. The views for running and checking come before 50, those for editing after. */
     order: number;
     label(japanese: boolean): string;
+    /** An image, the same as on the view's tab. */
+    icon?: string;
     /** Where the view is on show now, or null while it is not. */
     mode(): Presentation | null;
     /** The places it can go to now. Without it, all of them. */

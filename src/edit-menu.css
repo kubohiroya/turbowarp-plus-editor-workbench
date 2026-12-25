@@ -45,6 +45,12 @@ ul:has(> li > .tw-edit-menu__command) {
     flex: none;
 }
 
+.tw-panel-menu__icon {
+    flex: none;
+    margin-inline-end: 0.5rem;
+    vertical-align: middle;
+}
+
 .tw-code-menu__check {
     flex: none;
     width: 1.25rem;

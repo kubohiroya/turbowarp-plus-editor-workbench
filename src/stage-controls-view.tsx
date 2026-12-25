@@ -160,7 +160,7 @@ class StageControlsView extends React.PureComponent<StageControlsProps, StageCon
         if (!buttons.length && !debuggerButton && !recordButton && !panel && !children) return null;
         const japanese = /^ja(?:-|$)/i.test(menuLocale);
         return <>
-            {debuggerButton && <DebuggerButton element={debuggerButton} label={japanese ? 'デバッグ' : 'Debugger'} />}
+            {debuggerButton && <DebuggerButton element={debuggerButton} label={japanese ? 'デバッガー' : 'Debugger'} />}
             {recordButton && <RecordButton element={recordButton.element} idleText={recordButton.idleText} />}
             {children}
             {(buttons.length > 0 || panel) && <div className="tw-stage-controls__menu-dock">

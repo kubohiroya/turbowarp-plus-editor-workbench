@@ -197,7 +197,7 @@ test('on a narrow screen checking says where the panel is instead of covering th
     const {document, panel, entry} = setup(390);
     panel.setShown('cat', 'x', true);
     assert.equal(entry()!.mode(), null);
-    assert.match(document.querySelector('.tw-project-notice')!.textContent!, /「パネル」→「変数」/);
+    assert.match(document.querySelector('.tw-project-notice')!.textContent!, /「パネル」→「変数一覧」/);
     entry()!.show('drawer');
     assert.equal(document.querySelector('.tw-project-notice'), null);
     panel.dispose();

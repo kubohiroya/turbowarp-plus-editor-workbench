@@ -24,7 +24,22 @@ export const drawerIcons: Record<DrawerViewId, string> = {
         '<path d="M5 5v6M11 8c0 2.5-6 1.5-6 3"/>'),
     agents: line(`<path d="${agentsIconPath}"/>`)
 };
-const accented = new Set([variablesIcon, ...Object.values(drawerIcons)]);
+/** A magnifier over a tree of values, for the data structure inspector. */
+export const inspectorIcon = line('<path d="M4 1.8v8.4M4 4h3M4 10.2h1.5"/><circle cx="4" cy="1.8" r=".6"/>' +
+    '<circle cx="9.8" cy="8.8" r="3.4"/><path d="m12.4 11.4 2.1 2.1"/>');
+
+/** The ladybug that marks debugging in the editor. */
+export const debuggerIcon = image('<text x="8" y="13" font-size="13" text-anchor="middle">\u{1F41E}</text>');
+
+/** The name and icon of each view that runs or checks a project: the same in the Panels menu, its tab and its heading. */
+export const panelViews = {
+    stage: {ja: '実行画面', en: 'Run view', icon: stageIcon},
+    variables: {ja: '変数一覧', en: 'Variable list', icon: variablesIcon},
+    debugger: {ja: 'デバッガー', en: 'Debugger', icon: debuggerIcon},
+    'data-inspector': {ja: 'データ構造の観察', en: 'Data Structure Inspector', icon: inspectorIcon}
+} as const;
+
+const accented = new Set([variablesIcon, inspectorIcon, ...Object.values(drawerIcons)]);
 
 const empty = image('');
 

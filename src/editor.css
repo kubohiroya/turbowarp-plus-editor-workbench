@@ -306,6 +306,8 @@
 
 .target-list-content > :global([class*="sprite-selector_add-button_"]) {
     z-index: 2;
+    /* The GUI places it by an ancestor's `dir`, which a separate window does not have. */
+    inset-inline: auto 1rem;
 }
 
 .target-list-content > :global([class*="sprite-selector_add-button_"]) > :global(.__react_component_tooltip) {
@@ -1595,8 +1597,6 @@ details.layout-menu button {
     overflow: auto;
     background: var(--ui-secondary, #e6f0ff);
 }
-/* A tab is wide, so the stage and the add button stay beside the sprites instead of at the far corner. */
-.drawerViewTab .target-list-content { max-inline-size: 420px; }
 :global(.plus-tutorial-variables:not([hidden])) {
     display: flex;
     flex-direction: column;

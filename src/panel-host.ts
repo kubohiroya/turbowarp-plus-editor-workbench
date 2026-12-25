@@ -4,7 +4,7 @@ import {IconMenuButton} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {stagePresentationItems} from './stage-launcher.ts';
 import {panelLayoutIconPath} from './sprite-layout-menu.ts';
 import {getDocumentWorkspace} from './document-workspace.ts';
-import {paintIcon} from './panel-icons.ts';
+import {paintIcon, panelViews} from './panel-icons.ts';
 import {claimDrawer} from './drawer-owner.ts';
 import {showNotice} from './project-notice.ts';
 import type {SurfaceHost, MountedSurface, OpenRequest} from '@kubohiroya/turbowarp-plus-editor-windows/surfaces';
@@ -70,7 +70,7 @@ export const hostedPanel = (vm: object, id: string) => hosted.get(vm)?.get(id);
 export type PanelPopup = SurfaceHost<OpenRequest, MountedSurface> | null;
 export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
     const workspace = getDocumentWorkspace(vm);
-    return ({id, title, content, japanese: ja, avoidStage = false, initial = 'drawer', icon: tabIcon,
+    return ({id, title, content, japanese: ja, avoidStage = false, initial = 'drawer', icon: tabIcon = panelViews[id as keyof typeof panelViews]?.icon,
         reference = {providerId: 'utility', documentId: id}, decorate, onClose}: Panel) => {
         const key = 'tw-plus.panel.' + id;
         let preferred: Presentation = initial;

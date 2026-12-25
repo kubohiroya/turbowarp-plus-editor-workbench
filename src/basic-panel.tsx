@@ -228,6 +228,7 @@ export function createBasicPanel({WindowLayoutContext, PopupLayout, surfaceRecov
         const drawerViewId = drawerPanel?.view;
         React.useLayoutEffect(() => drawerViewId && registerPanel(vm, {
             id, order: drawerPanels[id].order, label: () => title,
+            icon: drawerIcons[drawerViewId],
             mode: () => latest.current.mode,
             can: mode => latest.current.can(mode),
             show: mode => latest.current.show(mode),

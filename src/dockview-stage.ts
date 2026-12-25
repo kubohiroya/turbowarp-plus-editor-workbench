@@ -1,3 +1,4 @@
+import {panelViews} from './panel-icons.ts';
 import React from 'react';
 import type {IconMenuItem} from '@kubohiroya/turbowarp-plus-editor-windows';
 import type {StageDrawerLayout} from './workspace-layout.ts';
@@ -67,7 +68,7 @@ export function useDockviewStage(enabled: boolean, locale: string, active = true
 
     const japanese = /^ja(?:-|$)/i.test(locale);
     const pane = React.useMemo<DockviewStagePane>(() => ({
-        title: japanese ? '実行画面' : 'Run view',
+        title: panelViews.stage[japanese ? 'ja' : 'en'],
         attach(destination) {
             dock.current = destination;
             move();
