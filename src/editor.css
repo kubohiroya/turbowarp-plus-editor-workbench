@@ -1597,6 +1597,8 @@ details.layout-menu button {
     overflow: auto;
     background: var(--ui-secondary, #e6f0ff);
 }
+/* The conversation is light in every theme, so the variables in its place are too. */
+:global(.plus-tutorial-variables) { --color-scheme: light; }
 :global(.plus-tutorial-variables:not([hidden])) {
     display: flex;
     flex-direction: column;

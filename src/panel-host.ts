@@ -86,9 +86,12 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
         let pending: (() => void) | undefined;
         const frame = doc.createElement('section');
         frame.dataset.panelHost = id;
-        frame.style.cssText = 'display:flex;flex-direction:column;height:100%;min-height:0;background:white;color:#233853;font:14px system-ui';
+        // A separate window that does not copy the editor's theme stays light.
+        frame.style.cssText = 'color-scheme:var(--color-scheme,light);display:flex;flex-direction:column;height:100%;min-height:0;' +
+            'background:light-dark(white,var(--ui-white,#111));color:light-dark(#233853,var(--text-primary,#eee));font:14px system-ui';
         const bar = doc.createElement('div');
-        bar.style.cssText = 'position:relative;z-index:1;display:flex;align-items:center;gap:6px;padding:8px;background:#edf3fa;flex-wrap:wrap';
+        bar.style.cssText = 'position:relative;z-index:1;display:flex;align-items:center;gap:6px;padding:8px;' +
+            'background:light-dark(#edf3fa,var(--ui-tertiary,#2e2e2e));flex-wrap:wrap';
         const heading = doc.createElement('strong');
         heading.textContent = title;
         heading.style.flex = '1 1 120px';
@@ -112,14 +115,15 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
             color:inherit;background:transparent;border:0;border-radius:4px;cursor:pointer}
         .tw-panel-layout .tw-icon-menu__trigger-icon,.tw-panel-layout svg{display:block;width:24px;height:24px}
         .tw-panel-layout .tw-icon-menu__menu{position:absolute;top:100%;right:0;z-index:5;width:max-content;
-            max-width:min(240px,75vw);padding:4px;background:white;color:#233853;border:1px solid #cdd6e1;
+            max-width:min(240px,75vw);padding:4px;border:1px solid light-dark(#cdd6e1,#555);
+            background:light-dark(white,var(--ui-secondary,#1e1e1e));color:light-dark(#233853,var(--text-primary,#eee));
             border-radius:5px;box-shadow:0 2px 8px #30364d45}
         .tw-panel-layout .tw-icon-menu__menu button{display:flex;align-items:center;gap:8px;width:100%;
             padding:8px 12px;text-align:start;font:inherit;color:inherit;border:0;background:transparent;cursor:pointer}
         .tw-panel-layout .tw-icon-menu__item-icon svg{width:20px;height:20px}
-        .tw-panel-layout button[aria-current=true]{font-weight:bold;background:#e1effc}
+        .tw-panel-layout button[aria-current=true]{font-weight:bold;background:light-dark(#e1effc,#3a4552)}
         .tw-panel-layout button[aria-current=true]::after{content:'✓';margin-inline-start:auto}
-        .tw-panel-layout button:hover,.tw-panel-layout button:focus-visible{background:#d7e7f9}
+        .tw-panel-layout button:hover,.tw-panel-layout button:focus-visible{background:light-dark(#d7e7f9,#4a5868)}
         .tw-panel-layout button:focus-visible{outline:2px solid #227eb0}`;
         const layoutItems = (mode: Presentation) => stagePresentationItems(ja ? 'ja' : 'en', mode, {
             tab: () => show('tab'), drawer: () => show('drawer'),
@@ -263,7 +267,8 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
             } else {
                 const drawer = doc.createElement('aside');
                 drawer.dataset.panelDrawer = id;
-                drawer.style.cssText = 'position:fixed;inset:48px 0 0 auto;width:min(420px,96vw);z-index:90;box-shadow:-3px 2px 14px #132b4833;border-left:1px solid #bcccdc';
+                drawer.style.cssText = 'position:fixed;inset:48px 0 0 auto;width:min(420px,96vw);z-index:90;box-shadow:-3px 2px 14px #132b4833;' +
+                    'color-scheme:var(--color-scheme,light);border-left:1px solid light-dark(#bcccdc,#444)';
                 doc.body.append(drawer);
                 const win = doc.defaultView;
                 let edge: string | undefined, besideStage = false;
