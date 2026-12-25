@@ -170,6 +170,29 @@ test('a group folds, moves with its variables and shows the costume of its owner
     second.panel.dispose();
 });
 
+test('a lesson borrows the content, and opening the panel takes it back', () => {
+    const {document, panel, entry} = setup();
+    assert.ok(!panel.hasVariables());
+    panel.setShown('cat', 'x', true);
+    assert.ok(panel.hasVariables());
+    const lesson = document.createElement('section');
+    let taken = 0;
+    const release = panel.embed(lesson, () => taken++);
+    assert.equal(entry()!.mode(), null);
+    assert.match(lesson.textContent!, /速さ/);
+    entry()!.show('drawer');
+    assert.equal(taken, 1);
+    assert.equal(lesson.childNodes.length, 0);
+    assert.match(document.querySelector('aside .tw-variable-panel')!.textContent!, /速さ/);
+    release();
+    assert.equal(entry()!.mode(), 'drawer', 'a lesson that lost the content leaves the panel alone');
+    panel.embed(lesson, () => taken++)();
+    assert.equal(taken, 1);
+    entry()!.show('drawer');
+    assert.match(document.querySelector('aside')!.textContent!, /速さ/);
+    panel.dispose();
+});
+
 test('on a narrow screen checking says where the panel is instead of covering the list', () => {
     const {document, panel, entry} = setup(390);
     panel.setShown('cat', 'x', true);

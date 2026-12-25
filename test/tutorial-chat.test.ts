@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
+import type {VariablePanel} from '../src/variable-panel.ts';
 import {mountTutorialChat} from '../src/tutorial-chat.ts';
 
 function fixture() {
@@ -28,8 +29,8 @@ function fixture() {
             if (opcode.endsWith('__storyVariableReporter')) return ({NAME}) => content[NAME];
         }
     });
-    const mount = (onNextLesson?: (project: string) => void) =>
-        mountTutorialChat(runtime, stage, 'ja', () => {}, onNextLesson);
+    const mount = (onNextLesson?: (project: string) => void, variables?: VariablePanel) =>
+        mountTutorialChat(runtime, stage, 'ja', () => {}, onNextLesson, undefined, variables);
     const frame = () => new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
     const speak = async (speaker, section, id, text) => {
         scene = section;
@@ -55,6 +56,54 @@ test('neither a tutorial profile nor matching sprite names select chat', () => {
     runtime.findProjectOptionsComment = () => ({text:'broken // _twconfig_'});
     assert.equal(mount(), undefined);
     assert.equal(stage.querySelector('[role=log]'), null);
+});
+
+test('a lesson with chosen variables shows them in place of the conversation', async () => {
+    const {mount, stage, speak} = fixture();
+    let has = false;
+    let listener = () => {};
+    let taken: (() => void) | undefined;
+    let elsewhere: 'drawer' | null = null;
+    const calls: string[] = [];
+    const variables = {
+        hasVariables: () => has, mode: () => elsewhere, show: () => calls.push('show'),
+        subscribe(value) {listener = value; return () => {};},
+        embed(parent, onTaken) {
+            parent.textContent = '得点 5';
+            taken = onTaken;
+            return () => {calls.push('release'); parent.textContent = '';};
+        }
+    } as unknown as VariablePanel;
+    const chat = mount(undefined, variables);
+    await speak('Moko', 'first', 1, 'こんにちは');
+    const root = stage.querySelector<HTMLElement>('.plus-tutorial-chat')!;
+    const [stageButton, button] = [...stage.querySelectorAll<HTMLButtonElement>('header button')];
+    const list = stage.querySelector<HTMLElement>('.plus-tutorial-variables')!;
+    assert.ok(button.hidden, 'without variables there is nothing to show');
+    has = true;
+    listener();
+    assert.deepEqual([button.hidden, button.textContent], [false, '変数']);
+    button.click();
+    assert.equal(list.textContent, '得点 5');
+    assert.ok(root.hasAttribute('data-variables') && !list.hidden && chat.active());
+    assert.deepEqual([stageButton.textContent, button.textContent], ['ステージ', '会話に戻る']);
+    stageButton.click();
+    assert.ok(list.hidden && !chat.active(), 'the stage takes the place of the variables');
+    assert.deepEqual([stageButton.textContent, button.textContent], ['会話に戻る', '変数']);
+    button.click();
+    assert.ok(!list.hidden && chat.active());
+    button.click();
+    assert.ok(list.hidden && chat.active(), 'back in the conversation');
+    assert.deepEqual(calls, ['release', 'release']);
+    // Opened in the drawer from the Panels menu, the variables leave the lesson, and the button brings them forward.
+    button.click();
+    elsewhere = 'drawer';
+    taken!();
+    assert.ok(list.hidden);
+    button.click();
+    assert.ok(list.hidden);
+    assert.deepEqual(calls, ['release', 'release', 'show']);
+    chat.dispose();
 });
 
 test('any cast can use chat without a heading, profile or history', async () => {

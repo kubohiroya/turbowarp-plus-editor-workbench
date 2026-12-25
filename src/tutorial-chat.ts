@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import type {VariablePanel} from './variable-panel.ts';
 import {savedOptions} from './stage-runtime.ts';
 import {isMap, isScalar, isSeq, parseDocument} from 'yaml';
 import {appendChatRuns, createTutorialFigures, type ChatFigure, type ChatRun, type FigureSource} from './tutorial-figure.ts';
@@ -60,7 +61,7 @@ function lessonDestinations(navigation: {course?: unknown; next?: unknown}, ja: 
     return {catalog, next, project};
 }
 
-type Conversation = {lines: Line[]; native: boolean; popout?: boolean; cue?: {path: string; point: unknown}};
+type Conversation = {lines: Line[]; native: boolean; variables?: boolean; popout?: boolean; cue?: {path: string; point: unknown}};
 // Docking and full screen can replace the viewport while the same story is playing.
 const conversations = new WeakMap<object, Conversation>();
 const portraits = new WeakMap<object, string>();
@@ -80,7 +81,7 @@ function portrait(actor): string {
 }
 
 export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, refresh: () => void,
-    onNextLesson?: (project: string) => void, toolbarHost?: HTMLElement) {
+    onNextLesson?: (project: string) => void, toolbarHost?: HTMLElement, variables?: VariablePanel) {
     const config = savedOptions(runtime).plusPresentation;
     if (config?.layout !== 'chat' || !Array.isArray(config.speakers) || !config.speakers.length ||
         !config.speakers.every(isSpeaker) || (config.history !== undefined && typeof config.history !== 'boolean')) return;
@@ -123,6 +124,12 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         actions.hidden = true;
         actions.dataset.kamishibaiKeymapIgnore = '';
         toolbarHost.append(actions);
+    }
+    // Shows the values of the exercise apart from its stage, when the lesson has chosen variables for the panel.
+    const values = variables && add(actions, 'button', ja ? '変数' : 'Variables');
+    if (values) {
+        values.type = 'button';
+        values.hidden = !variables.hasVariables();
     }
     const help = add(actions, 'span');
     // Only lessons with an explicit practice binding can request an editor overlay.
@@ -174,6 +181,11 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     if (left) picture(intro, portrait(left.actor));
     add(intro, 'figcaption', caption);
     if (right) picture(intro, portrait(right.actor));
+    const list = add(root, 'section');
+    list.className = 'plus-tutorial-variables';
+    list.hidden = true;
+    list.setAttribute('aria-label', ja ? '変数一覧' : 'Variable list');
+    let releaseList: (() => void) | undefined;
     const footer = add(root, 'footer');
     const hint = add(footer, 'span');
     const key = add(footer, 'kbd', 'Space');
@@ -208,10 +220,34 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     }
     stage.append(root);
     const active = () => !root.hidden && !state.native;
+    const listed = () => !!state.variables && !root.hidden && !!variables?.hasVariables();
+    const syncList = () => {
+        const shown = listed();
+        list.hidden = !shown;
+        root.toggleAttribute('data-variables', shown);
+        if (shown) {
+            releaseList ??= variables!.embed(list, () => {
+                // The user opened the panel in the drawer, a tab or a window.
+                releaseList = undefined;
+                state.variables = false;
+                mode();
+            });
+        } else {
+            releaseList?.();
+            releaseList = undefined;
+        }
+    };
     const mode = () => {
         if (toolbarHost) actions.hidden = root.hidden;
         root.dataset.native = String(state.native);
-        toggle.textContent = state.native ? (ja ? '会話に戻る' : 'Show chat') : (ja ? 'ステージ' : 'Stage');
+        syncList();
+        const back = ja ? '会話に戻る' : 'Show chat';
+        const stageLabel = ja ? 'ステージ' : 'Stage';
+        toggle.textContent = state.native ? back : stageLabel;
+        if (values) {
+            values.hidden = !variables!.hasVariables();
+            values.textContent = listed() ? back : ja ? '変数' : 'Variables';
+        }
         refresh();
     };
     toggle.onclick = e => {
@@ -219,10 +255,24 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         toggle.blur();
         figures.close();
         state.native = !state.native;
+        state.variables = false;
         mode();
         syncPoint();
         scroll();
     };
+    if (values) values.onclick = event => {
+        event.stopPropagation();
+        values.blur();
+        figures.close();
+        // The user has it beside the lesson already.
+        if (variables!.mode()) return variables!.show();
+        state.variables = !listed();
+        state.native = false;
+        mode();
+        syncPoint();
+        scroll();
+    };
+    const stopVariables = variables?.subscribe(() => {if (!root.hidden) mode();});
     const scroll = () => {
         const last = log.lastElementChild as HTMLElement;
         if (last) log.scrollTop = Math.min(last.offsetTop - 8, log.scrollHeight - log.clientHeight);
@@ -281,7 +331,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         const practice = Object.hasOwn(practices, helpUnit) && practices[helpUnit];
         popout.hidden = !practice;
         const line = lines.at(-1);
-        if (!practice || !state.popout || !active() || !line || state.cue?.path !== line.path) return;
+        if (!practice || !state.popout || !active() || listed() || !line || state.cue?.path !== line.path) return;
         pointing = new AbortController();
         const {signal} = pointing;
         runtime.emit?.('TW_PLUS_TUTORIAL_POINT', {
@@ -340,6 +390,11 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     const cover = (ended: boolean) => {
         root.toggleAttribute('data-ended', ended);
         toggle.hidden = ended;
+        if (values) values.hidden = ended || !variables!.hasVariables();
+        if (ended && state.variables) {
+            state.variables = false;
+            syncList();
+        }
         if (toolbarHost) actions.hidden = ended || root.hidden;
         const menus = ended ? stage.querySelectorAll<HTMLElement>(
             '[data-dsl4-title-controls], [data-turbowarp-app-shell-title-controls]') : [];
@@ -357,6 +412,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         cover(false);
         if (root.hidden) return;
         root.hidden = true;
+        syncList();
         if (toolbarHost) actions.hidden = true;
         refresh();
     };
@@ -484,7 +540,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     runtime.on('PROJECT_START', clear);
     // Keep pointer taps on the real canvas so the lesson retains its own input arbitration.
     const wheel = (event: WheelEvent) => {
-        if (!active() || event.ctrlKey || !event.deltaY) return;
+        if (!active() || listed() || event.ctrlKey || !event.deltaY) return;
         event.preventDefault();
         event.stopPropagation();
         log.scrollTop += event.deltaY * [1, 18, log.clientHeight][event.deltaMode];
@@ -492,7 +548,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     // The native stage disables touch scrolling. A drag reads history without consuming a line.
     let drag: {id: number; y: number; top: number; moved: boolean} | undefined;
     const down = (event: PointerEvent) => {
-        if (!active() || event.target !== stage.querySelector('canvas') || !event.isPrimary) return;
+        if (!active() || listed() || event.target !== stage.querySelector('canvas') || !event.isPrimary) return;
         drag = {id: event.pointerId, y: event.clientY, top: log.scrollTop, moved: false};
     };
     const move = (event: PointerEvent) => {
@@ -517,6 +573,8 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         active,
         dispose() {
             figures.dispose();
+            stopVariables?.();
+            releaseList?.();
             runtime.off('KAMISHIBAI_CHAT_PRESENTATION', schedule);
             clearPoint();
             cover(false);
