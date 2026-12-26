@@ -286,6 +286,8 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
             createCommitQueue: services.createCommitQueue, createCommitJournal: services.createCommitJournal,
             saveWithLock, flushEdits: flushPendingSurfaceEdits, readAuthor, refresh: () => {void gitPanel?.refresh();}
         });
+        // The same account a local commit is made with, for commits built outside the local branch.
+        const accountAuthor = () => pair?.controller.soloCommit('')?.author;
         const assetPublication = (): ProjectFolderWorkflows['assetPublication'] => {
             const repository = gitPanel?.getCommitRepository?.();
             if (!repository || !connectionSettings) return undefined;
@@ -294,7 +296,9 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                 inspect: signal => inspectPublicationRepository({root: repository.root, getSession: connectionSettings.getSession, signal, guard}),
                 publish: request => {
                     const check = () => {guard();request.guard?.();};
-                    const execute = getSession => publishPagesAssets({...request, root: repository.root, getSession, guard: check});
+                    // The pair work is restored before `execute` runs, so the account is read there.
+                    const execute = async getSession => publishPagesAssets({...request, root: repository.root, getSession, guard: check,
+                        author: accountAuthor(), localAuthor: await readAuthor()});
                     return pair ? pair.collaboration.runPush(repository.root, execute) : execute(connectionSettings.getSession);
                 }
             };
@@ -520,7 +524,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
         };
         gitPanel = mountGitPanel({vm: host.vm, document, host: {
             connectionSettings,
-            collaboration: pair?.collaboration,
+            collaboration: pair && {...pair.collaboration, accountAuthor},
             pullRequestPublication: () => connectionSettings?.getView().mode === 'desktop' ?
                 desktopPublication : cloudflarePublication,
             // Stage and commit with the repository's own Git identity (#318).

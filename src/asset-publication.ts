@@ -116,7 +116,10 @@ export function renderAssetPublicationForm(document: Document, source: AssetPubl
         if (code === 'session') return text('GitHub に接続し、このリポジトリへの push を許可してください。', 'Connect to GitHub and allow push to this repository.');
         if (code === 'changed' || code === 'diverged') return text('作品または公開先が変わりました。画面を開き直して確認してください。', 'The project or destination changed. Reopen this screen and check again.');
         if (code === 'large') return text('公開するデータが送信上限を超えています。選択する項目を減らしてください。', 'The data exceeds the upload limit. Select fewer items.');
-        if (code === 'author') return text('リポジトリにコミット用の名前とメールアドレスを設定してください。', 'Set the commit author name and email in the repository.');
+        if (code === 'author') return text('コミットの作者の名前とメールが決まっていません。「ローカル Git」のコミット欄で名前とメールを入れるか、右上の「コミットに使うアカウント」でアカウントを選んで入れてください。',
+            'The commit has no author name and email. Enter them in the commit form of Local Git, or choose the account under "Account for commits" at the top right and enter them there.');
+        if (code === 'identity') return text('コミットに使うアカウントの名前かメールが入っていません。右上のアカウントを開いて「本人が確認したコミット用メール」を入れてください。GitHub の非公開用メールも使えます。',
+            'The account for commits has no name or email. Open the account at the top right and enter its "Confirmed commit email". Your GitHub no-reply address also works.');
         if (code === 'unsupported') return text('公開先のパスが既存ファイルと衝突しています。既存の内容は上書きしていません。', 'A destination path conflicts with existing files. They were not overwritten.');
         if (code === 'pushUnknown') return text('送信結果を確認できません。ファイルは公開済みの可能性があります。GitHub で確認してからやり直してください。', 'The push outcome is unknown. Files may already be published. Check GitHub before retrying.');
         return text('処理を完了できませんでした。', 'The operation could not be completed.') + ' ' +
