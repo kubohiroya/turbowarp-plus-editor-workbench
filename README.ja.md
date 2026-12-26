@@ -178,6 +178,7 @@ turbowarp-plus-editor の `packages/editor-ui` と `packages/editor-backpack` �
 | `./project-load-progress`・`./project-load-progress-view`・`./project-size-approval` | 読み込みの進み具合と、標準の上限を超える作品を開く前の確認 |
 | `./stage-controls`・`./stage-controls-view` | 拡張が登録するステージの操作と、デバッガーと録画のボタンを含むメニューバーの表示 |
 | `./restart-indicator` | `attachRestartIndicator(button, {runtime, locale})` は、実行中だけホストの緑の旗を循環矢印に変え、解除用の関数を返す |
+| `./stale-page` | 公開のたびに名前が変わるスクリプトを、ブラウザーに残った古いページが読めなくなったときの備え（`stalePageScript`）。サイトを作る側が、返された文字列をページの head の `<script>` に書く。読み込み中なら1分に1回まで開き直し、作品を開いたあとは保存と再読み込みを促す |
 | `./busy-cursor`・`./browser-tab-title` | 時間のかかる処理の待ちカーソルと、ブラウザーのタブの題名 |
 | `./cache-manager` | 「キャッシュ管理…」の画面。Loader の IndexedDB キャッシュを Title Menu の一覧表で見せ、プロジェクトのメニューの `cacheManager` から開く。`project`（project tools の `cacheManagerProject(vm)`）を渡すと、開いている作品の行を作品データのホストで埋め込み、Editor が保存を報告した後にだけ手放す |
 | `./backpack` | 別窓のバックパック。窓をまたぐコピーは `@kubohiroya/turbowarp-plus-editor-windows` を使う |
