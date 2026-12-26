@@ -129,6 +129,8 @@ test('the next lesson loads hidden and replaces the current one only once it has
     assert.equal(new URL(next.src).searchParams.get('project_url'), base + 'talk-2.sb3');
     assert.equal(next.getAttribute('aria-hidden'), 'true');
     assert.equal(next.style.visibility, 'hidden');
+    next.dispatchEvent(new window.Event('tw-plus-tutorial-ended'));
+    assert.equal(stops(), 0, 'the hidden player cannot close the exercise');
     // Only the hidden lesson can report that it started.
     send(frame.contentWindow, 'tw-plus-tutorial-started');
     assert.equal(frame.isConnected, true);
@@ -139,6 +141,7 @@ test('the next lesson loads hidden and replaces the current one only once it has
     assert.equal(stops(), 0);
     // The old lesson's closing message no longer ends the session; the new one's does.
     send(frame.contentWindow, 'tw-plus-tutorial-ended');
+    frame.dispatchEvent(new window.Event('tw-plus-tutorial-ended'));
     assert.ok(doc.querySelector('aside'));
     send(next.contentWindow, 'tw-plus-tutorial-ended');
     assert.equal(doc.querySelector('aside'), null);

@@ -52,6 +52,14 @@ export function tutorialSource(location: URL, player: URL) {
     return playerSource(lesson, player, location.searchParams.get('lang') || 'ja');
 }
 
+function endButton(doc: Document, ja: boolean) {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.textContent = ja ? '講座を終了' : 'End lesson';
+    button.title = ja ? '練習の実行を止め、編集内容を残します' : 'Stop practice and keep your edits';
+    return button;
+}
+
 // The embed entry renders a native stage without a Workbench viewport. Reuse
 // the same history and input handling once both the VM and stage are ready.
 function installPlayer(doc: Document, project: Project, runtime: any, locale: string, state?: ViewState) {
@@ -61,6 +69,20 @@ function installPlayer(doc: Document, project: Project, runtime: any, locale: st
     const notify = (type: unknown) => view.parent.postMessage(type, view.location.origin);
     const requestNext = (url: string) => notify({type: next, url});
     const exit = () => notify(ended);
+    // The panel's media query owns the split. Only replace its header while the chat can host the exit.
+    const frame = view.frameElement;
+    const close = endButton(doc, locale.startsWith('ja'));
+    // Dispatch on the owning iframe. WebKit can report a different message source after a view switch.
+    close.onclick = () => frame?.dispatchEvent(new view.Event(ended));
+    const syncHeader = () => {
+        if (!frame) return;
+        const inline = chat?.active() &&
+            view.parent.getComputedStyle(frame).getPropertyValue('--tutorial-stacked').trim() === '1';
+        frame.toggleAttribute('data-chat-header', Boolean(inline));
+        if (!inline) close.remove();
+        else if (close.parentElement !== chat.header) chat.header.append(close);
+    };
+    view.addEventListener('resize', syncHeader);
     // Tell the panel once this lesson is on screen and running, so a previous lesson can close.
     let running = false;
     let announced = false;
@@ -111,8 +133,9 @@ function installPlayer(doc: Document, project: Project, runtime: any, locale: st
         if (!next || next === stage) return;
         chat?.dispose();
         stage = next;
-        chat = mountTutorialChat(runtime, stage, locale, () => {}, requestNext);
+        chat = mountTutorialChat(runtime, stage, locale, syncHeader, requestNext);
         if (chat) stage.dataset.tutorialPlayer = '';
+        syncHeader();
         announce();
     };
     const observer = new view.MutationObserver(sync);
@@ -126,6 +149,8 @@ function installPlayer(doc: Document, project: Project, runtime: any, locale: st
     sync();
     return () => {
         view.removeEventListener('pagehide', exit);
+        view.removeEventListener('resize', syncHeader);
+        frame?.removeAttribute('data-chat-header');
         view.removeEventListener('message', reply);
         runtime.off?.('PROJECT_RUN_START', run);
         runtime.off?.(nextWorkEvent, offered);
@@ -161,10 +186,7 @@ export function installTutorialSession(doc: Document, playerPath: string, projec
     const heading = doc.createElement('header');
     const title = ja ? '講座の会話' : 'Lesson';
     panel.setAttribute('aria-label', title);
-    const close = doc.createElement('button');
-    close.type = 'button';
-    close.textContent = ja ? '講座を終了' : 'End lesson';
-    close.title = ja ? '練習の実行を止め、編集内容を残します' : 'Stop practice and keep your edits';
+    const close = endButton(doc, ja);
     let frame = doc.createElement('iframe');
     frame.title = title;
     frame.src = src.href;
@@ -252,6 +274,9 @@ export function installTutorialSession(doc: Document, playerPath: string, projec
     // A player that navigates away ends; one that is not the player fails.
     const watchLoad = (target: HTMLIFrameElement, failed: () => void) => {
         let loaded = false;
+        target.addEventListener(ended, () => {
+            if (target === frame) finish();
+        });
         target.onload = () => {
             if (loaded) return target === frame ? finish() : failed();
             if (!target.contentDocument || target.contentDocument.location.pathname !== src.pathname) return failed();
