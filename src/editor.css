@@ -2051,3 +2051,32 @@ details.layout-menu button {
 :global(.plus-tutorial-figure-dialog)::backdrop { background: #000a; }
 :global(.plus-tutorial-figure-dialog) img {display: block; width: 100%; max-height: 72dvh; object-fit: contain; margin: 8px 0;}
 :global(.plus-tutorial-figure-dialog) button {cursor: pointer; padding: 8px 16px; font: inherit;}
+:global(.plus-tutorial-figure-dialog[data-exercise][open]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    width: 94vw;
+    max-height: 94dvh;
+    font: 600 15px/1.4 system-ui, sans-serif;
+    overscroll-behavior: contain;
+}
+:global(.plus-tutorial-figure-dialog[data-exercise]) p {
+    grid-area: 1 / 1;
+    margin: 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+:global(.plus-tutorial-figure-dialog[data-exercise]) button {
+    grid-area: 1 / 2;
+    background: #223d60;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    min-height: 44px;
+}
+:global(.plus-tutorial-figure-dialog[data-exercise]) img {
+    grid-column: 1 / -1;
+    max-height: max(120px, calc(94dvh - 84px));
+    margin: 0;
+}

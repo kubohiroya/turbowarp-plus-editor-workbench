@@ -32,29 +32,40 @@ export function createTutorialFigures(doc: Document, ja: boolean) {
     let epoch = 0;
     let sharedSource: FigureSource | undefined;
     const leases = new Map<string, Promise<ImageLease>>();
-    const open = (button: HTMLButtonElement, figure: ChatFigure, lease: ImageLease) => {
-        close();
+    const open = (host: Document, button: HTMLButtonElement, figure: ChatFigure, lease: ImageLease) => {
         trigger = button;
-        dialog = doc.createElement('dialog');
+        dialog = host.createElement('dialog');
         dialog.className = 'plus-tutorial-figure-dialog';
         dialog.dataset.kamishibaiKeymapIgnore = '';
         dialog.setAttribute('role', 'dialog');
         dialog.setAttribute('aria-modal', 'true');
         dialog.setAttribute('aria-label', figure.caption || figure.alt);
-        const dismiss = doc.createElement('button');
+        const dismiss = host.createElement('button');
         dismiss.type = 'button'; dismiss.textContent = ja ? '閉じる' : 'Close';
         dismiss.autofocus = true;
-        const image = doc.createElement('img'); image.src = lease.url; image.alt = figure.alt;
-        const caption = doc.createElement('p'); caption.textContent = figure.caption || figure.alt;
+        const image = host.createElement('img'); image.src = lease.url; image.alt = figure.alt;
+        const caption = host.createElement('p'); caption.textContent = figure.caption || figure.alt;
         dialog.append(dismiss, image, caption);
         dismiss.onclick = close;
-        dialog.addEventListener('click', event => {event.stopPropagation(); if (event.target === dialog) close();});
+        dialog.addEventListener('click', event => {
+            event.stopPropagation();
+            if (event.target !== dialog) return;
+            const rect = dialog.getBoundingClientRect();
+            if (event.clientX < rect.left || event.clientX > rect.right ||
+                event.clientY < rect.top || event.clientY > rect.bottom) close();
+        });
         dialog.addEventListener('cancel', event => {event.preventDefault(); close();});
         dialog.addEventListener('keydown', event => event.stopPropagation());
         dialog.addEventListener('keyup', event => event.stopPropagation());
         // Native modal makes the background inert. Mount within the fullscreen element if needed.
-        (doc.fullscreenElement || doc.body).append(dialog);
+        (host.fullscreenElement || host.body).append(dialog);
         dialog.showModal();
+        if (host !== doc) {
+            dialog.dataset.exercise = '';
+            host.defaultView.addEventListener('keydown', intercept, true);
+            host.defaultView.addEventListener('keyup', intercept, true);
+            doc.defaultView.addEventListener('pagehide', close);
+        }
         dismiss.focus();
     };
     const intercept = (event: KeyboardEvent) => {
@@ -76,6 +87,12 @@ export function createTutorialFigures(doc: Document, ja: boolean) {
         sharedSource?.closeFigure?.();
         sharedSource = undefined;
         if (!dialog) return;
+        const host = dialog.ownerDocument;
+        if (host !== doc) {
+            host.defaultView.removeEventListener('keydown', intercept, true);
+            host.defaultView.removeEventListener('keyup', intercept, true);
+            doc.defaultView.removeEventListener('pagehide', close);
+        }
         dialog.close();
         dialog.remove(); dialog = undefined;
         if (trigger?.isConnected) trigger.focus();
@@ -116,8 +133,12 @@ export function createTutorialFigures(doc: Document, ja: boolean) {
                 button.onclick = event => {
                     event.stopPropagation();
                     close();
-                    if (source.openFigure?.(figure, lease, button)) sharedSource = source;
-                    else open(button, figure, lease);
+                    // Only the active, same-origin exercise player can open a modal over the editor.
+                    const frame = doc.defaultView?.frameElement;
+                    if (frame?.matches('.plus-tutorial-panel > iframe:not([aria-hidden])')) {
+                        open(frame.ownerDocument, button, figure, lease);
+                    } else if (source.openFigure?.(figure, lease, button)) sharedSource = source;
+                    else open(doc, button, figure, lease);
                 };
                 button.addEventListener('keydown', event => event.stopPropagation());
                 button.addEventListener('keyup', event => event.stopPropagation());
