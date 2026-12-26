@@ -127,7 +127,7 @@ export function projectSaveShortcut(storage: ProjectFileStorage, folder?: Folder
  *   `storage.finish(handle, title, unchanged())`.
  */
 export async function saveProjectAs(storage: ProjectFileStorage, name: string, {
-    current, unchanged, serialize, committed, collect, mode = 'copy', useProjectFormat
+    current, unchanged, serialize, committed, collect, onCopied, mode = 'copy', useProjectFormat
 }: {
     current(): boolean;
     /** Whether the project was not edited while saving; used by the `save` mode only. */
@@ -136,6 +136,7 @@ export async function saveProjectAs(storage: ProjectFileStorage, name: string, {
     useProjectFormat?: boolean;
     serialize<T>(title: string, run: () => T): T;
     committed(): void;
+    onCopied?(handle: FileSystemFileHandle | null, title: string): void;
     // Collects edits still held by other windows. A failure leaves them there for a retry.
     collect?(): Promise<void>;
 }) {
@@ -156,7 +157,10 @@ export async function saveProjectAs(storage: ProjectFileStorage, name: string, {
         if (!current()) return false;
         committed();
         if (mode === 'save') storage.finish(handle, title, unchanged ? unchanged() : true);
-        else storage.copied?.(handle, title);
+        else {
+            storage.copied?.(handle, title);
+            onCopied?.(handle, title);
+        }
         return true;
     } catch (error) {
         storage.fail(error);

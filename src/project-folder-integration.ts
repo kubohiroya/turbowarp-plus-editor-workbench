@@ -300,7 +300,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
             };
         };
         const stopAssetPublication = services.tools.bindAssetPublication?.(vm, assetPublication);
-        // Save a Copy: the copy goes to the chosen place and is left closed; with Git it becomes its own repository.
+        // Save a Copy: only open the copy on explicit request; with Git it becomes its own repository.
         const copyFolder: ProjectFolderWorkflows['copyFolder'] = unpackProject ? async (serialize, current, title, options = {}) => {
             try {
                 const destination = (options.location ?? folderLocation) === 'browser' ? 'browser' as const :
@@ -317,6 +317,16 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                             `The copy was saved, but Git could not be enabled: ${(error as Error)?.message ?? error}`);
                     }
                 }
+                options.onCopied?.({
+                    title: title || written.name, location: destination === 'browser' ? 'browser' : 'device',
+                    git: Boolean(options.initializeGit && localGit),
+                    async open(newTab) {
+                        if (!newTab) return await folder.openDirectory(written, () => false) === 'opened';
+                        if (destination !== 'browser') return openProjectInNewTab(vm, {kind: 'folder', directory: written});
+                        const project = await folder.browserProjects?.find(written);
+                        return !!project && openBrowserProjectInNewTab(vm, project.id);
+                    }
+                });
                 return true;
             } catch (error) {
                 if ((error as DOMException).name === 'AbortError') return false;

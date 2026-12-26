@@ -253,7 +253,7 @@ entries.newProject = {defaultTitle: 'Scratch Project', browserFolders: true, dev
 
 **Save Project with no save target.** Save Project (`save`, Ctrl/⌘+S) is enabled whenever the project can be saved. It overwrites the project's file (`storage.overwrite`) or saves into its folder (`folder.save`); a project with neither, such as a new project in memory, runs the new `entries.saveNew`. The host opens the same `renderSaveAsForm` there (name, SB3 or project folder, Git and GitHub), titled `projectFileDialogTitle('save', locale)` ("Save Project"), and the result **becomes the save target**: for an SB3, `saveProjectAs(..., {mode: 'save', unchanged})` calls `storage.finish(handle, title, unchanged)`, where the host sets the file handle and title and marks the project saved as before; for a folder or a new GitHub repository the host opens and attaches it, as the old Save As did. Pass the same action as the third argument of `projectSaveShortcut(storage, folder, saveNew)`; passing Save a Copy there would leave such a project copying forever.
 
-**Save a Copy of the Project… (breaking for hosts).** Saving a copy writes a copy and leaves the project where it is: its title, file handle, folder and unsaved changes stay. `saveProjectAs` in its default `mode: 'copy'` never calls `storage.finish`; after writing it runs `committed()` and then the new optional `storage.copied(handle, title)`, where the host only ends its save indicator. Title the dialog with `projectFileDialogTitle('save-as', locale)` ("Save a Copy of the Project").
+**Save a Copy of the Project… (breaking for hosts).** Writing a copy preserves the original. For folders and reopenable SB3 files, the next dialog offers “Keep editing the original” and “Open the saved copy”. Closing it or pressing Esc keeps the original. Unsaved edits cause the copy to open in a new tab. Downloads show instructions for opening the file manually. `saveProjectAs` in its default `mode: 'copy'` never calls `storage.finish`; after writing it runs `committed()` and then the new optional `storage.copied(handle, title)`, where the host only ends its save indicator. Title the dialog with `projectFileDialogTitle('save-as', locale)` ("Save a Copy of the Project").
 
 Which path attaches:
 
@@ -261,7 +261,7 @@ Which path attaches:
 | --- | --- | --- |
 | Save Project, with a target | stays the same target | `storage.overwrite` / `folder.save` |
 | Save Project, no target (`entries.saveNew`) | yes: the new file, folder or repository | `saveProjectAs({mode: 'save'})` → `storage.finish`; the host attaches a folder or repository |
-| Save a Copy of the Project… (`entries.saveAs`) | never | `saveProjectAs()` (copy) → `storage.copied`; the host does not attach a folder or repository |
+| Save a Copy of the Project… (`entries.saveAs`) | only when the copy is opened | `storage.copied` leaves the original intact. Opening the copy sets its save target. |
 
 A host that wired the old Save As must, for the copy path, stop:
 

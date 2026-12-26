@@ -23,6 +23,8 @@ import {isValidSaveName, projectFileDialogTitle, renderExportView, renderExtensi
     suggestSaveName} from '../project-file-dialogs.js';
 import type {NewProjectChoices, NewProjectRequest, NewProjectResult, ProjectFileStorage, ExtensionStorage, Serialize}
     from '../project-file-dialogs.js';
+import {chooseSavedCopy, type SavedCopy} from '../saved-copy.js';
+import {getDocumentWorkspace} from '../sprite-tabs.ts';
 import {createNewProjectHandler} from '../new-project.js';
 import {showNotice} from '../project-notice.js';
 import {openProjectInNewTab} from '../project-open-tabs.js';
@@ -397,7 +399,11 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                     if (tools.saving) return false;
                     tools.saving = true;
                     const sequence = properties.loadState().sequence;
-                    const current = () => open() && projects.get(vm) === tools && properties.loadState().sequence === sequence;
+                    const sameProject = () => projects.get(vm) === tools && properties.loadState().sequence === sequence;
+                    const current = () => open() && sameProject();
+                    const dirty = () => Boolean(catalogEnvironment?.(document)?.isDirty() ||
+                        getDocumentWorkspace(vm).fileEdits().some(file => file.isDirty()));
+                    let copy: SavedCopy | undefined;
                     let edited = false;
                     const changed = () => {edited = true;};
                     vm.on?.('PROJECT_CHANGED', changed);
@@ -414,7 +420,9 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                                     target);
                             }
                             const {location, initializeGit} = request;
-                            if (mode === 'copy') return await folderWorkflows?.copyFolder?.(serialize, current, name, {location, initializeGit});
+                            if (mode === 'copy') return await folderWorkflows?.copyFolder?.(serialize, current, name, {
+                                location, initializeGit, onCopied: result => {copy = result;}
+                            });
                             // A folder on the device is picked by createFolder itself, which asks before overwriting.
                             const created = await folderWorkflows?.createFolder?.(serialize, current, name,
                                 location === 'browser' ? 'browser' : undefined);
@@ -437,6 +445,21 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                             current,
                             collect: () => flushPendingSurfaceEdits(),
                             unchanged: () => !edited,
+                            onCopied(handle, title) {
+                                copy = handle ? {title, location: 'file', async open(newTab) {
+                                    const file = await handle.getFile();
+                                    if (!sameProject()) return false;
+                                    if (newTab || dirty()) return openProjectInNewTab(vm, {kind: 'file', file, handle});
+                                    const data = await file.arrayBuffer();
+                                    if (!sameProject() || dirty()) return false;
+                                    vm.quit();
+                                    await vm.loadProject(data, {replaceLegacyExtensions: true});
+                                    detachFolder();
+                                    storage.finish(handle, title, true);
+                                    vm.renderer?.draw();
+                                    return true;
+                                }} : {title, location: 'download'};
+                            },
                             serialize(title, run) {
                                 embed = format === 'embedded' ? payloads?.embedOnSave() : undefined;
                                 return withProjectSerialization(vm, {title, deferCommit: commit => {commitMetadata = commit;}},
@@ -453,6 +476,10 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                     } finally {
                         vm.off?.('PROJECT_CHANGED', changed);
                         tools.saving = false;
+                        if (copy && current()) {
+                            close();
+                            await chooseSavedCopy(document, locale, copy, sameProject, () => edited || dirty());
+                        }
                     }
                 }, close, {
                     folder: folderWorkflows?.createFolder ? {
