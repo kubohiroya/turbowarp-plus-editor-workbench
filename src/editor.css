@@ -1687,6 +1687,7 @@ details.layout-menu button {
 }
 /* Only the stacked chat has the exit button directly in its header. */
 :global(.plus-tutorial-chat):has(> header > button) article { max-width: none; }
+:global(.plus-tutorial-chat):has(> header > button) [role="log"] { container: lesson-log / size; }
 :global(.plus-tutorial-chat) article + article { margin-top: 13px; }
 :global(.plus-tutorial-chat)[data-popout] figure img,
 :global(.plus-tutorial-chat)[data-popout] article:last-child { opacity: .72; }
@@ -2013,6 +2014,35 @@ details.layout-menu button {
     border-radius: 4px; box-shadow: none; object-fit: contain;
 }
 :global(.plus-tutorial-chat button.plus-tutorial-figure:hover) {background: #edf3fb;}
+@container lesson-log (min-width: 700px) {
+    /* Keep the name, speech and optional stamp in the column beside the speaker. */
+    :global(article > div:has(> .plus-tutorial-figure)) {
+        display: grid;
+        max-width: 100%;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto auto 1fr;
+        align-items: start;
+        column-gap: 16px;
+    }
+    :global(article[data-side="right"] > div:has(> .plus-tutorial-figure)) {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+    :global(article > div:has(> .plus-tutorial-figure) p) { text-wrap: balance; }
+    :global(.plus-tutorial-chat button.plus-tutorial-figure) {
+        grid-area: 1 / 2 / 4;
+        margin-top: 0;
+        width: auto;
+        max-width: min(360px, 40cqw);
+    }
+    :global([data-side="right"] button.plus-tutorial-figure) { grid-column: 1; }
+    :global(.plus-tutorial-chat button.plus-tutorial-figure img) {
+        width: auto;
+        max-width: 100%;
+        /* Reserve space for the caption, button padding and scroll inset. */
+        max-height: max(144px, calc(100cqh - 44px));
+        margin-inline: auto;
+    }
+}
 :global(.plus-tutorial-figure-dialog) {
     border: none; border-radius: 14px; padding: 14px; margin: auto; color: #142d45;
     background: #fff; box-sizing: border-box; width: min(92vw, 1100px); max-height: 92dvh;

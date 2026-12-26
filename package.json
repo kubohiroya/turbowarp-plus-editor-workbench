@@ -309,7 +309,7 @@
     "@turbowarp/jszip": "3.12.0",
     "@kubohiroya/turbowarp-extension-loader": "^0.19.2",
     "@kubohiroya/turbowarp-plus-editor-project-folder": "^0.25.1",
-    "@kubohiroya/turbowarp-plus-editor-code-views": "^0.44.0",
+    "@kubohiroya/turbowarp-plus-editor-code-views": "^0.45.0",
     "@kubohiroya/turbowarp-extension-security-dialog": "^0.17.0",
     "esbuild": "0.25.12",
     "@kubohiroya/turbowarp-plus-editor-auth": "^0.5.4",

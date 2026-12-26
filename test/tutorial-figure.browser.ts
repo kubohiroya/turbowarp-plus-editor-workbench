@@ -60,3 +60,39 @@ test('named spans and SVG modal preserve chat navigation and release resources',
     await page.evaluate(() => (window as any).figures.dispose());
     assert.equal(await page.evaluate(() => (window as any).released), 1);
 });
+
+test('only a wide stacked conversation places figures opposite the speaker', async t => {
+    const browser = await chromium.launch({headless: true});
+    t.after(() => browser.close());
+    const page = await browser.newPage({viewport: {width: 1194, height: 298}});
+    const styles = await build({entryPoints: [fileURLToPath(new URL('../src/editor.css', import.meta.url))],
+        loader: {'.css': 'local-css'}, write: false});
+    await page.setContent(`<main class="plus-tutorial-chat" data-native="false">
+        <header><strong>Lesson</strong><button>End</button></header>
+        <div role="log"><article data-side="left"><div><b>Name</b><p>Message</p>
+            <button class="plus-tutorial-figure"><img width="502" height="381"
+                src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='502' height='381'/%3E">
+                <span>Enlarge</span></button></div></article></div><footer>Next</footer></main>`);
+    await page.addStyleTag({content: styles.outputFiles[0].text});
+    const row = page.locator('article');
+    const log = page.getByRole('log');
+    const measure = () => row.evaluate(el => {
+        const box = (selector: string) => el.querySelector(selector)!.getBoundingClientRect().toJSON();
+        return {text: box('p'), figure: box('button'), image: box('img')};
+    });
+    const left = await measure();
+    assert.ok(left.text.right < left.figure.left && left.text.top < left.figure.bottom);
+    assert.ok(left.figure.height <= await log.evaluate(el => el.clientHeight));
+    assert.ok(Math.abs(left.image.width / left.image.height - 502 / 381) < 0.01);
+    await row.evaluate(el => el.setAttribute('data-side', 'right'));
+    const right = await measure();
+    assert.ok(right.figure.right < right.text.left && right.text.top < right.figure.bottom);
+    await page.setViewportSize({width: 375, height: 300});
+    const narrow = await measure();
+    assert.ok(narrow.text.bottom < narrow.figure.top);
+    assert.ok(await log.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.locator('header button').evaluate(el => el.remove());
+    await page.setViewportSize({width: 1194, height: 710});
+    const standalone = await measure();
+    assert.ok(standalone.text.bottom < standalone.figure.top);
+});
