@@ -134,3 +134,19 @@ test('Stop invalidates an outstanding upload without changing the project', asyn
     assert.equal(f.published.size, 0);assert.equal(f.changed, 0);assert.equal(f.reads.length, 0);
     assert.equal(f.button('apply').hidden, true);
 });
+
+test('a missing commit author says where to enter it, and the project stays unchanged', async t => {
+    for (const [code, locale, expected] of [
+        ['identity', 'ja', '本人が確認したコミット用メール'], ['identity', 'en', 'Confirmed commit email'],
+        ['author', 'ja', 'コミットに使うアカウント'], ['author', 'en', 'Account for commits']
+    ]) {
+        const f = fixture(t);
+        f.open(locale);await f.review();
+        f.beforePublish = async () => {throw Object.assign(new Error(code), {code});};
+        f.button('publish').click();
+        await settle(() => f.document.body.textContent!.includes(expected));
+        assert.equal(f.published.size, 0);
+        assert.equal(f.changed, 0);
+        assert.equal(f.button('publish').disabled, false, 'publishing can be retried after entering the author');
+    }
+});
