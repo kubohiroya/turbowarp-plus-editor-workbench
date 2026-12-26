@@ -571,6 +571,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     schedule();
     return {
         active,
+        header,
         dispose() {
             figures.dispose();
             stopVariables?.();

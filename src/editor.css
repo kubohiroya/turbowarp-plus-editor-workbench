@@ -1973,8 +1973,28 @@ details.layout-menu button {
     :global(#app[data-tutorial-exercise]) { inset: 0 0 auto; height: 58vh; }
     /* The GUI's inline 640px minimum would put the zoom controls below the fold. */
     :global(#app[data-tutorial-exercise] [class*="gui_page-wrapper_"]) { min-height: 0 !important; }
-    :global(.plus-tutorial-panel) { inset: 58vh 0 0; width: auto; }
+    :global(.plus-tutorial-panel) { inset: 58vh 0 0; width: auto; --tutorial-stacked: 1; }
+    :global(.plus-tutorial-panel:has(> iframe[data-chat-header]:not([aria-hidden]))) > header { display: none; }
     :global(.plus-tutorial-panel) p:not([role="alert"]) { display: none; }
+}
+
+/* Keep the exit in reach even when a lesson supplies additional guide buttons. */
+:global(.plus-tutorial-chat) header:has(> button) { flex-wrap: nowrap; }
+:global(.plus-tutorial-chat) header:has(> button) > strong { flex: 1 0 6em; }
+:global(.plus-tutorial-chat) header:has(> button) > strong > span:first-child {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+:global(.plus-tutorial-chat) header:has(> button) > div {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    pointer-events: auto;
+    white-space: nowrap;
+}
+@media (max-width: 520px) {
+    :global(.plus-tutorial-chat) header:has(> button) { padding-inline: 6px; font-size: 13px; }
+    :global(.plus-tutorial-chat) header:has(> button) label span span { display: none; }
 }
 
 :global(.plus-tutorial-chat article p strong.plus-tutorial-inline) {
