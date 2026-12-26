@@ -1685,6 +1685,8 @@ details.layout-menu button {
     margin: 0 auto;
     max-width: 700px;
 }
+/* Only the stacked chat has the exit button directly in its header. */
+:global(.plus-tutorial-chat):has(> header > button) article { max-width: none; }
 :global(.plus-tutorial-chat) article + article { margin-top: 13px; }
 :global(.plus-tutorial-chat)[data-popout] figure img,
 :global(.plus-tutorial-chat)[data-popout] article:last-child { opacity: .72; }
