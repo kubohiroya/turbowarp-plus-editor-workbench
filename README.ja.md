@@ -258,7 +258,7 @@ entries.newProject = {defaultTitle: 'Scratch の作品', browserFolders: true, d
 
 **保存先の無い作品の「プロジェクトを保存」。** 「プロジェクトを保存」（`save`、Ctrl/⌘+S）は、保存できる作品ならいつも使える。作品のファイルへの上書き（`storage.overwrite`）か、フォルダへの保存（`folder.save`）をし、どちらも無い作品（メモリ上の新しい作品など）では新しい `entries.saveNew` を呼ぶ。ホストはそこで同じ `renderSaveAsForm`（名前、SB3 かプロジェクトフォルダ、Git と GitHub）を `projectFileDialogTitle('save', locale)`（「プロジェクトを保存」）の題名で開き、その結果を**作品の保存先にする**。SB3 なら `saveProjectAs(..., {mode: 'save', unchanged})` が `storage.finish(handle, title, unchanged)` を呼び、ホストは今までどおりファイルのハンドルと作品名を設定して保存済みにする。フォルダや GitHub の新しいリポジトリなら、以前の「名前を変えて保存」と同じくホストが開いて結び付ける。`projectSaveShortcut(storage, folder, saveNew)` の第 3 引数にも同じものを渡す。ここに「コピーを保存」を渡すと、保存先の無い作品はいつまでも写しを作るだけになる。
 
-**プロジェクトのコピーを保存…（ホストに影響する変更）。** 写しを書くだけで、今の作品はそのまま残る。作品名、ファイルのハンドル、フォルダ、未保存の変更は変わらない。既定の `mode: 'copy'` の `saveProjectAs` は `storage.finish` を呼ばず、書き終えたら `committed()` に続けて新しい任意の `storage.copied(handle, title)` を呼ぶ。ホストはここで保存中の表示を終えるだけにする。ダイアログの題名は `projectFileDialogTitle('save-as', locale)`（「プロジェクトのコピーを保存」）。
+**プロジェクトのコピーを保存…（ホストに影響する変更）。** 書き込みだけでは元の作品の保存先は変わらない。フォルダと開き直せる SB3 では、保存後に「元のプロジェクトで続ける」と「保存したコピーを開く」を選べる。閉じるボタンと Esc は元の作品を維持する。未保存の編集があればコピーを別タブで開く。ダウンロードのみの場合は手動で開く手順を案内する。既定の `mode: 'copy'` の `saveProjectAs` は `storage.finish` を呼ばず、書き終えたら `committed()` に続けて新しい任意の `storage.copied(handle, title)` を呼ぶ。ホストはここで保存中の表示を終えるだけにする。ダイアログの題名は `projectFileDialogTitle('save-as', locale)`（「プロジェクトのコピーを保存」）。
 
 保存先になるかどうか：
 
@@ -266,7 +266,7 @@ entries.newProject = {defaultTitle: 'Scratch の作品', browserFolders: true, d
 | --- | --- | --- |
 | 「プロジェクトを保存」（保存先あり） | 今の保存先のまま | `storage.overwrite`・`folder.save` |
 | 「プロジェクトを保存」（保存先なし、`entries.saveNew`） | 新しいファイル・フォルダ・リポジトリが保存先になる | `saveProjectAs({mode: 'save'})` → `storage.finish`。フォルダとリポジトリはホストが結び付ける |
-| 「プロジェクトのコピーを保存…」（`entries.saveAs`） | 変わらない | `saveProjectAs()`（写し）→ `storage.copied`。ホストはフォルダもリポジトリも結び付けない |
+| 「プロジェクトのコピーを保存…」（`entries.saveAs`） | コピーを開いたときのみ | `storage.copied` では切り替えず、選択後に開いたコピーに保存する |
 
 今の「名前を変えて保存」を結線しているホストは、写しの経路で次をやめる。
 

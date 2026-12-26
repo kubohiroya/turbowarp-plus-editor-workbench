@@ -118,3 +118,22 @@ test('Ctrl/Cmd+S overwrites the target, saves into the folder, or opens the save
     projectSaveShortcut({...storage(log), canSave: false}, undefined, saveNew);
     assert.deepEqual(log, ['save-new', 'overwrite', 'folder']);
 });
+
+test('only a successful copy reports a destination for the choice dialog', async () => {
+    const gui = storage([]);
+    const handle = {name: 'Saved.sb3'} as FileSystemFileHandle;
+    const copies: unknown[] = [];
+    const options = {
+        current: () => true, committed() {}, serialize: <T>(_title: string, run: () => T) => run(),
+        onCopied: (file: FileSystemFileHandle | null, title: string) => copies.push([file, title])
+    };
+    await saveProjectAs(gui, 'Original', {...options, mode: 'save'});
+    gui.pick = async () => handle;
+    assert.equal(await saveProjectAs(gui, 'Original', options), false);
+    assert.deepEqual(copies, []);
+    gui.write = async () => {};
+    await saveProjectAs(gui, 'Original', options);
+    delete gui.pick;
+    await saveProjectAs(gui, 'Download', options);
+    assert.deepEqual(copies, [[handle, 'Saved'], [null, 'Download']]);
+});
