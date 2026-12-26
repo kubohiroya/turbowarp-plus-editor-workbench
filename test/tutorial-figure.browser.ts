@@ -61,6 +61,52 @@ test('named spans and SVG modal preserve chat navigation and release resources',
     assert.equal(await page.evaluate(() => (window as any).released), 1);
 });
 
+test('a lesson figure covers the exercise and returns focus to its thumbnail', async t => {
+    const browser = await chromium.launch({headless: true});
+    t.after(() => browser.close());
+    const page = await browser.newPage({viewport: {width: 1194, height: 710}});
+    const styles = await build({entryPoints: [fileURLToPath(new URL('../src/editor.css', import.meta.url))],
+        loader: {'.css': 'local-css'}, write: false});
+    await page.setContent('<button id="exercise">Edit</button><aside class="plus-tutorial-panel"><iframe></iframe></aside>');
+    await page.addStyleTag({content: styles.outputFiles[0].text});
+    const player = page.frames()[1];
+    await player.addScriptTag({content: bundle});
+    await player.evaluate(() => {
+        const w = window as any;
+        w.figures = w.tutorialFigures.createTutorialFigures(document, true);
+        w.figures.append(document.body, {asset: 'test', alt: '図', caption: 'ブロックの説明'}, {
+            openFigure() {return true;}, // A runtime viewer in this frame would be clipped.
+            async resolveFigure() {
+                const url = URL.createObjectURL(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="500" height="380"/>'],
+                    {type: 'image/svg+xml'}));
+                return {url, mimeType: 'image/svg+xml', release() {URL.revokeObjectURL(url);}};
+            }
+        });
+    });
+    const thumb = player.getByRole('button', {name: '図（拡大）'});
+    const modal = page.getByRole('dialog', {name: 'ブロックの説明'});
+    await thumb.click();
+    assert.equal(await modal.count(), 1);
+    await modal.locator('img').evaluate((image: HTMLImageElement) => image.decode());
+    const image = await modal.locator('img').boundingBox();
+    assert.ok(image.y < 300 && image.height > 500);
+    await page.locator('#exercise').focus();
+    assert.ok(await modal.evaluate(el => el.contains(document.activeElement)));
+    await page.keyboard.press('Escape');
+    assert.equal(await modal.count(), 0);
+    assert.ok(await thumb.evaluate(el => el === document.activeElement));
+    await page.setViewportSize({width: 1366, height: 888});
+    await thumb.click();
+    assert.ok((await modal.boundingBox()).width > 1024);
+    await modal.getByRole('button', {name: '閉じる'}).click();
+    await thumb.click();
+    await page.mouse.click(2, 2);
+    assert.equal(await modal.count(), 0);
+    await thumb.click();
+    await page.locator('iframe').evaluate(el => el.remove());
+    assert.equal(await modal.count(), 0);
+});
+
 test('only a wide stacked conversation places figures opposite the speaker', async t => {
     const browser = await chromium.launch({headless: true});
     t.after(() => browser.close());
