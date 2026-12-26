@@ -1467,8 +1467,11 @@ details.layout-menu button {
     inline-size: fit-content;
     margin-inline: auto;
 }
+/* A run view can be narrow in a window of any size, so the lesson buttons take a row of their own
+   once the run buttons leave them less than they need. */
 .stage-header:has(> :global(.plus-tutorial-toolbar:not([hidden]))) {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
 }
 .stage-header:has(> :global(.plus-tutorial-toolbar:not([hidden]))) > :first-child {
@@ -1477,9 +1480,10 @@ details.layout-menu button {
 }
 :global(.plus-tutorial-toolbar:not([hidden])) {
     container-type: inline-size;
-    flex: 1;
+    flex: 1 1 250px;
     min-inline-size: 0;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 6px;
@@ -1491,19 +1495,6 @@ details.layout-menu button {
     min-inline-size: 7em;
 }
 :global(.plus-tutorial-toolbar) > span:empty { display: none; }
-@container (max-width: 200px) {
-    :global(.plus-tutorial-toolbar) label span span { display: none; }
-}
-@container (max-width: 144px) {
-    :global(.plus-tutorial-toolbar) label span { display: none; }
-    :global(.plus-tutorial-toolbar) label::after { content: "↗"; }
-}
-@container (max-width: 126px) {
-    :global(.plus-tutorial-toolbar) > button {
-        min-inline-size: 5.8em;
-        padding-inline: 3px;
-    }
-}
 :global(.plus-tutorial-chat) {
     position: absolute;
     inset: 0;
@@ -1582,6 +1573,18 @@ details.layout-menu button {
 }
 :global(.plus-tutorial-toolbar) button:hover,
 :global(.plus-tutorial-chat) button:hover { background: #486b95; }
+/* These widths leave room for the buttons that the lesson's extension adds. */
+@container (max-width: 340px) {
+    :global(.plus-tutorial-toolbar) label span span { display: none; }
+}
+@container (max-width: 290px) {
+    :global(.plus-tutorial-toolbar) label span { display: none; }
+    :global(.plus-tutorial-toolbar) label::after { content: "↗"; }
+}
+@container (max-width: 250px) {
+    :global(.plus-tutorial-toolbar) button { padding-inline: 5px; }
+    :global(.plus-tutorial-toolbar) > button { min-inline-size: 5.8em; }
+}
 :global(.plus-tutorial-chat[data-native="true"]),
 :global(.plus-tutorial-chat[data-native="true"]) header { background: transparent; }
 :global(.plus-tutorial-chat[data-native="true"]) header { justify-content: end; }
@@ -1803,9 +1806,7 @@ details.layout-menu button {
         border-block-start: 1px solid #9bb1cc;
         background: #eaf2ff;
     }
-    /* The lesson buttons need more than what the run buttons leave, so give them a row of their own.
-       This strip stays light in the dark theme too. */
-    :global(.dv-render-overlay) .stage-header:has(> :global(.plus-tutorial-toolbar:not([hidden]))) { flex-wrap: wrap; }
+    /* This strip stays light in the dark theme too. */
     :global(.dv-render-overlay .plus-tutorial-toolbar:not([hidden])) {
         flex: 1 0 100%;
         color: #20365a;
