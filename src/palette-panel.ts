@@ -11,7 +11,7 @@ import {getDocumentWorkspace} from './document-workspace.ts';
 export interface PalettePanelOptions {
     /** Draws the editor for the code in use in `mount`. `editing` tells whether palettes are arranged or only used. */
     mountPalette(mount: HTMLElement, options: {locale: string; editing: boolean; onEditing(editing: boolean): void}):
-        {edit(editing: boolean): void; dispose(): void};
+        {dispose(): void};
     popup?: PanelPopup;
     decorate?(doc: Document): (() => void) | void;
     getLocale(): string;
@@ -106,12 +106,6 @@ export function connectPalettePanel(vm: object, doc: Document, {mountPalette, po
     const leave = () => {leaving = true;};
     doc.defaultView.addEventListener('pagehide', leave);
     return {show, mode,
-        /** Shows the panel where it was last, ready to arrange the palettes. */
-        edit() {
-            setEditing(true);
-            if (drawn) drawn.palette.edit(true);
-            show();
-        },
         dispose() {
             leaving = true;
             stopWaiting();

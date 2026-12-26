@@ -19,7 +19,7 @@ async function setup(t, saved: Record<string, string> = {}) {
         mountPalette(_mount, {editing, onEditing}) {
             const palette = {editing, onEditing, disposed: false};
             palettes.push(palette);
-            return {edit(next) {palette.editing = next;}, dispose() {palette.disposed = true;}};
+            return {dispose() {palette.disposed = true;}};
         }
     });
     t.after(() => {
@@ -27,7 +27,7 @@ async function setup(t, saved: Record<string, string> = {}) {
         dom.window.close();
         for (const key of ['window', 'document']) Reflect.deleteProperty(globalThis, key);
     });
-    return {dom, panel, palettes, entry: panelEntries(vm).find(({id}) => id === 'block-palette')!,
+    return {dom, palettes, entry: panelEntries(vm).find(({id}) => id === 'block-palette')!,
         workspace: getDocumentWorkspace(vm), stored: () => dom.window.localStorage.getItem('tw-plus.block-palette')};
 }
 
@@ -46,16 +46,14 @@ test('the palette is drawn while its panel is on screen, and closing the panel f
     assert.equal(stored(), null);
 });
 
-test('whether palettes are arranged or only used is kept, and the button in the code always opens the editor', async t => {
-    const {entry, palettes, panel} = await setup(t);
+test('whether palettes are arranged or only used is kept', async t => {
+    const {entry, palettes} = await setup(t);
     entry.show('drawer');
     assert.equal(palettes[0].editing, true);
     palettes[0].onEditing(false);
     entry.hide();
     entry.show('drawer');
     assert.equal(palettes[1].editing, false);
-    panel.edit();
-    assert.equal(palettes[1].editing, true);
 });
 
 test('a tab comes back once the tabs of the project are in place, also after another project replaced them', async t => {
