@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {chromium} from '@playwright/test';
 
-test('on a phone the lesson buttons leave the run buttons free and stay readable in the dark theme', async t => {
+test('the lesson buttons leave the run buttons free at any width, and stay readable on a phone in the dark theme', async t => {
     const css = (await readFile(new URL('../src/editor.css', import.meta.url), 'utf8')).replace(/:global\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g, '$1');
     const browser = await chromium.launch();
     t.after(() => browser.close());
@@ -34,4 +34,18 @@ test('on a phone the lesson buttons leave the run buttons free and stay readable
     assert.ok(phone.caption > 0, 'the caption is shown');
     await page.setViewportSize({width: 1024, height: 768});
     assert.equal((await state()).color, 'rgb(238, 238, 238)');
+
+    // A tab of the run view can be narrower than a phone, whatever the size of the window.
+    for (const variables of [false, true]) {
+        await page.evaluate(shown => {
+            if (shown) document.querySelector('.plus-tutorial-toolbar button')!.insertAdjacentHTML('afterend', '<button>変数</button>');
+        }, variables);
+        for (const width of [200, 233, 300, 370, 400, 480]) {
+            await page.locator('.dv-render-overlay').evaluate((node, value) => { (node as HTMLElement).style.width = value + 'px'; }, width);
+            const narrow = await state();
+            const at = `${width}px${variables ? ' with the variables button' : ''}`;
+            assert.deepEqual(narrow.hit, ['flag', 'pause', 'stop', 'volume'], at);
+            assert.ok(narrow.left >= 0 && narrow.right <= width, `the buttons fit ${at}`);
+        }
+    }
 });
