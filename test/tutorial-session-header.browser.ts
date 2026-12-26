@@ -38,7 +38,7 @@ test('a stacked lesson shares one header and keeps an exit while loading and sho
     const end = player.getByRole('button', {name: '講座を終了'});
     await expect(outer).toBeVisible();
     await player.locator('[data-gui-stage]').evaluate(el => {
-        el.insertAdjacentHTML('beforeend', '<svg><g visibility="visible" data-bubble-surface="p:0"><text>Hello</text></g></svg>');
+        el.insertAdjacentHTML('beforeend', `<svg><g visibility="visible" data-bubble-surface="p:0"><text>${'Hello '.repeat(40)}</text></g></svg>`);
     });
     await expect(header).toBeVisible();
     for (const width of [1194, 1344, 1343, 375]) {
@@ -52,6 +52,16 @@ test('a stacked lesson shares one header and keeps an exit while loading and sho
             const box = await header.boundingBox();
             assert.ok(box && box.height <= 50);
             assert.ok(await header.evaluate(el => el.scrollWidth <= el.clientWidth));
+        }
+        const log = player.getByRole('log');
+        const row = log.locator('article');
+        await expect(row).toBeVisible();
+        assert.ok(await log.evaluate(el => el.scrollWidth <= el.clientWidth));
+        if (width === 1194 || width === 1343) {
+            const line = await row.boundingBox();
+            const bubble = await row.locator('p').boundingBox();
+            assert.ok(line && line.width > width * 0.9);
+            assert.ok(bubble && bubble.width > width * 0.7);
         }
     }
     await player.getByRole('button', {name: 'ステージ'}).click();
