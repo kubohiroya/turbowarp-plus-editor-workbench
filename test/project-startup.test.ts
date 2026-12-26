@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import test from 'node:test';
-import {installProjectStartup, isTutorialProject, outsideProjectHost, readProjectStartup, startupPage} from '../src/project-startup.ts';
+import {holdEmbeddedAutoplay, installProjectStartup, isTutorialProject, outsideProjectHost, readProjectStartup, startupPage} from '../src/project-startup.ts';
 
 function harness(search: string, embedded = false, beforePresentation?: () => Promise<boolean>, outside = false) {
     const loadListeners = new Set<() => void>(), viewListeners = new Set<() => void>();
@@ -196,4 +196,28 @@ test('a page without an address of its own still starts, and every project is fr
         assert.equal(host(''), undefined, href);
         assert.equal(host('?autoplay=1&project_url=https://example.org/a.sb3'), 'example.org', href);
     }
+});
+
+test('an embedded project from another site runs only once the person clicks or presses a key', () => {
+    const make = (search: string) => {
+        const calls: string[] = [];
+        let event: unknown;
+        const vm = {start() {calls.push('start');}, greenFlag() {calls.push('greenFlag');}};
+        holdEmbeddedAutoplay(search, vm, () => event as Event | undefined);
+        return {calls, run(during?: {type: string; isTrusted: boolean}) {event = during; vm.start(); vm.greenFlag(); event = undefined;}};
+    };
+    // The embed page takes any value of autoplay, even 0.
+    for (const search of ['?autoplay', '?autoplay=1', '?autoplay=0', '?autoplay=1&autoplay=1']) {
+        const h = make(search);
+        h.run();
+        h.run({type: 'load', isTrusted: true}); h.run({type: 'message', isTrusted: true}); h.run({type: 'click', isTrusted: false});
+        assert.deepEqual(h.calls, [], search);
+        h.run({type: 'click', isTrusted: true});
+        assert.deepEqual(h.calls, ['start', 'greenFlag'], search);
+        h.run(); // Later runs, such as from an addon, are the person's session.
+        assert.equal(h.calls.length, 4, search);
+    }
+    const plain = make('?addons=pause');
+    plain.run();
+    assert.deepEqual(plain.calls, ['start', 'greenFlag']);
 });
