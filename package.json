@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-plus-editor-workbench",
-  "version": "0.84.4",
+  "version": "0.85.1",
   "description": "The TurboWarp Plus Editor workbench: layout, dockable sprite tabs, stage, debugger tab and file menu",
   "type": "module",
   "license": "MPL-2.0",
@@ -55,6 +55,10 @@
     "./panel-menu": {
       "types": "./dist/panel-menu.d.ts",
       "default": "./dist/panel-menu.js"
+    },
+    "./palette-panel": {
+      "types": "./dist/palette-panel.d.ts",
+      "default": "./dist/palette-panel.js"
     },
     "./variable-panel": {
       "types": "./dist/variable-panel.d.ts",
@@ -301,7 +305,7 @@
     "@turbowarp/jszip": "3.12.0",
     "@kubohiroya/turbowarp-extension-loader": "^0.19.2",
     "@kubohiroya/turbowarp-plus-editor-project-folder": "^0.25.1",
-    "@kubohiroya/turbowarp-plus-editor-code-views": "^0.43.5",
+    "@kubohiroya/turbowarp-plus-editor-code-views": "^0.44.0",
     "@kubohiroya/turbowarp-extension-security-dialog": "^0.17.0",
     "esbuild": "0.25.12",
     "@kubohiroya/turbowarp-plus-editor-auth": "^0.5.4",
@@ -331,7 +335,7 @@
     "@turbowarp/jszip": ">=3.12.0 <4 || 4.0.0",
     "@kubohiroya/turbowarp-extension-loader": "^0.19.2",
     "@kubohiroya/turbowarp-plus-editor-project-folder": "^0.24.5 || ^0.25.0",
-    "@kubohiroya/turbowarp-plus-editor-code-views": ">=0.43.5 <0.44.0",
+    "@kubohiroya/turbowarp-plus-editor-code-views": ">=0.43.5 <0.45.0",
     "@kubohiroya/turbowarp-extension-security-dialog": "^0.17.0",
     "@kubohiroya/turbowarp-plus-editor-auth": "0.5.4",
     "@kubohiroya/turbowarp-plus-editor-host": "0.1.2",

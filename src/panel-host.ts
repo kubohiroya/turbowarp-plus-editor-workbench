@@ -53,6 +53,10 @@ interface Panel {
     reference?: {providerId: string; documentId: string};
     /** Prepares a separate window, such as by copying the editor's styles. Returns what undoes it. */
     decorate?(doc: Document): (() => void) | void;
+    /** On a phone the drawer is a sheet at the bottom, so that the code stays in view above a low one. */
+    sheet?: 'low' | (() => 'low' | 'tall');
+    /** Called when the panel is moved, hidden or shown again. */
+    onChange?(): void;
     onClose(): void;
 }
 
@@ -71,7 +75,7 @@ export type PanelPopup = SurfaceHost<OpenRequest, MountedSurface> | null;
 export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
     const workspace = getDocumentWorkspace(vm);
     return ({id, title, content, japanese: ja, avoidStage = false, initial = 'drawer', icon: tabIcon = panelViews[id as keyof typeof panelViews]?.icon,
-        reference = {providerId: 'utility', documentId: id}, decorate, onClose}: Panel) => {
+        reference = {providerId: 'utility', documentId: id}, sheet, decorate, onChange, onClose}: Panel) => {
         const key = 'tw-plus.panel.' + id;
         let preferred: Presentation = initial;
         try {
@@ -148,9 +152,11 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
         body.append(content);
         frame.append(style, bar, status, body);
         let releaseSlot: (() => void) | undefined;
+        let layout: (() => void) | undefined;
         function conceal() {
             frame.parentElement.hidden = true;
             releaseSlot?.();
+            onChange?.();
         }
         function close(notify = true) {
             pending?.();
@@ -180,6 +186,7 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
             previous?.release();
             try { doc.defaultView.localStorage.setItem(key, preferred); } catch { /* session only */ }
             next.reveal();
+            onChange?.();
         }
         function result(placement: Placement): PanelReveal {
             return {mode: placement.mode, ...(placement.besideStage ? {besideStage: placement.besideStage()} : {})};
@@ -199,6 +206,7 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
             status.textContent = '';
             if (current?.mode === mode) {
                 current.reveal();
+                onChange?.();
                 report?.(result(current));
                 return;
             }
@@ -240,6 +248,7 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
                         const next: Placement = {mode, release: remove, reveal: () => workspace.open(request)};
                         place({...next, reveal() {}}, parent, host?.tabStrip);
                         current = next;
+                        onChange?.();
                         report?.(result(next));
                         return {requestClose: remove, dispose() {if (current === next) {
                             current = undefined;
@@ -267,14 +276,38 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
                 let stage: HTMLElement | null;
                 function position() {
                     if (drawer.hidden) return;
+                    // The page is wider than a phone's screen, and what is fixed to its right or bottom edge is out of view.
+                    const {clientWidth, clientHeight} = doc.documentElement;
+                    const width = Math.min(win.innerWidth, clientWidth || win.innerWidth);
+                    const height = Math.min(win.innerHeight, clientHeight || win.innerHeight);
+                    if (sheet && width < 600) {
+                        const tall = typeof sheet === 'function' && sheet() === 'tall';
+                        const sheetHeight = tall ? Math.max(0, height - 88) : Math.min(330, Math.round(height * .45));
+                        drawer.style.inset = `${height - sheetHeight}px auto auto 0`;
+                        drawer.style.width = width + 'px';
+                        drawer.style.height = sheetHeight + 'px';
+                        // Above the left drawer, which is always open at that width.
+                        drawer.style.zIndex = '130';
+                        if (edge !== 'bottom') {
+                            releaseSlot?.();
+                            edge = 'bottom';
+                            releaseSlot = claimDrawer(doc, edge, conceal);
+                        }
+                        return;
+                    }
+                    if (sheet) {
+                        drawer.style.inset = '48px 0 0 auto';
+                        drawer.style.zIndex = '90';
+                        drawer.style.height = '';
+                    }
                     const nextStage = avoidStage ? doc.querySelector<HTMLElement>('[data-plus-stage-frame]') : null;
                     if (stage !== nextStage) {
                         if (stage) observer?.unobserve(stage);
                         stage = nextStage;
                         if (stage) observer?.observe(stage);
                     }
-                    const geometry = drawerPlacement(win.innerWidth, stage?.getBoundingClientRect());
-                    drawer.style.right = geometry.right + 'px';
+                    const geometry = drawerPlacement(width, stage?.getBoundingClientRect());
+                    drawer.style.right = win.innerWidth - width + geometry.right + 'px';
                     drawer.style.width = geometry.width + 'px';
                     besideStage = geometry.besideStage;
                     drawer.dataset.besideStage = String(besideStage);
@@ -289,6 +322,7 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
                     observer.observe(doc.documentElement);
                 }
                 win.addEventListener('resize', position);
+                layout = position;
                 if (avoidStage) win.addEventListener('pointerup', position);
                 const next: Placement = {mode, besideStage: () => besideStage, reveal() {
                     drawer.hidden = false;
@@ -297,6 +331,7 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
                 }, release() {
                     observer?.disconnect();
                     win.removeEventListener('resize', position);
+                    layout = undefined;
                     win.removeEventListener('pointerup', position);
                     releaseSlot?.(); drawer.remove();
                 }};
@@ -313,7 +348,10 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
         panels.set(id, panel);
         /** Take content back that was lent out while the panel was closed. */
         const adopt = () => body.append(content);
-        return {...panel, adopt, dispose() {
+        return {...panel, adopt,
+            /** Takes up another height of the sheet. */
+            layout: () => layout?.(),
+            dispose() {
             close(false);
             if (panels.get(id) === panel) panels.delete(id);
         }};
