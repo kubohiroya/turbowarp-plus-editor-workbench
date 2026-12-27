@@ -365,3 +365,4 @@ export {
     extendSpriteList, extendSpriteSelector, extendStageHeader, extendStageSelector, extendStageWrapper,
     extendTargetPaneComponent, type StageTargetsHost
 } from './gui-stage-targets.js';
+export {extendLibrary} from './gui-library.js';
