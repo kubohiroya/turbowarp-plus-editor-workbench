@@ -8,6 +8,11 @@ export interface NoticeAction {
     keepOpen?: boolean;
 }
 
+/** Tells that the browser did not let a separate window open. The view stays where it was. */
+export const showBlockedWindowNotice = (document: Document, locale: string) => showNotice(document, locale.startsWith('ja') ?
+    'ブラウザーがポップアップを止めたため、別ウィンドウを開けませんでした。このサイトのポップアップを許可してから、もう一度お試しください。' :
+    'The browser blocked the pop-up, so the separate window could not open. Allow pop-ups for this site and try again.', {locale});
+
 const shown = new WeakMap<Document, () => void>();
 
 /**
