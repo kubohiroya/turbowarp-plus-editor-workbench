@@ -154,3 +154,20 @@ test('without the add-on a single recorder starts from the button, and a project
     React.act(() => part.dispose());
     assert.equal(recordButtonOf(host), null);
 });
+
+test('a control that opens an extension\'s settings stays off the menu bar', async () => {
+    const {createStageControlsService} = await import('../dist/stage-controls.js');
+    const service = createStageControlsService();
+    let opened = 0;
+    const settings = service.api.addButton({id: 'compute', label: 'Backend', icon: '🧠', settingsFor: 'story', onClick: () => opened++});
+    service.api.addButton({id: 'camera', label: 'Camera', onClick() {}}).update({visible: true});
+    assert.deepEqual(service.extensionSettings(), [], 'hidden until the extension shows it');
+    settings.update({visible: true, label: 'Backend (WASM)'});
+    assert.deepEqual(service.snapshot().map(control => control.id), ['camera']);
+    assert.deepEqual(service.extensionSettings().map(control => [control.settingsFor, control.label]), [['story', 'Backend (WASM)']]);
+    service.extensionSettings()[0].onClick();
+    assert.equal(opened, 1);
+    settings.focus();
+    service.clear();
+    assert.deepEqual(service.extensionSettings(), []);
+});

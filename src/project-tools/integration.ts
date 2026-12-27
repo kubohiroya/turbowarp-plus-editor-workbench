@@ -27,6 +27,7 @@ import {chooseSavedCopy, type SavedCopy} from '../saved-copy.js';
 import {getDocumentWorkspace} from '../sprite-tabs.ts';
 import {createNewProjectHandler} from '../new-project.js';
 import {showNotice} from '../project-notice.js';
+import getStageControls from '../stage-controls.ts';
 import {openProjectInNewTab} from '../project-open-tabs.js';
 import {installProjectFocus} from '../project-focus.js';
 import {prepareLayoutChange, requestTutorialLayout, type LayoutPreference} from '../layout-preference.js';
@@ -40,6 +41,7 @@ import type {ProjectFolderWorkflows} from '../project-folder-workflows.js';
 import {renderAssetPublicationForm} from '../asset-publication.js';
 import type {PagesAssetPublicationPort} from '@kubohiroya/turbowarp-plus-editor-git/pages-asset-publication';
 import {projectFolderOverwriteWarning} from '@kubohiroya/turbowarp-plus-editor-project-folder';
+import type {PreviewCatalog} from '@kubohiroya/turbowarp-extension-security-dialog';
 import type {ExtensionSpec} from '@kubohiroya/turbowarp-extension-loader';
 import JSZip from '@turbowarp/jszip';
 import {installProjectScreenState} from '../project-screen-state.js';
@@ -48,6 +50,8 @@ import {createProjectCatalogRuntime} from '../project-catalog-host.js';
 import type {CatalogFolderPorts} from '../project-catalog-host.js';
 
 export interface ProjectToolsPorts {
+    /** The catalog the extensions screen takes names and pictures from; without it, each extension's own header. */
+    extensionCatalog?: PreviewCatalog;
     layoutPreference?: LayoutPreference;
     installEditorExtensionHost(vm: any, settings: any): any;
     installProjectProperties: ReturnType<typeof createProjectProperties>;
@@ -72,7 +76,7 @@ export interface ProjectToolsPorts {
 /** Feature state and workflows are local to one host integration. */
 export function createProjectTools({installEditorExtensionHost, installProjectProperties, createProjectDialogs,
     editorProjectArchives, projectToolsEnabled: PROJECT_TOOLS_ENABLED, manualProjectURIEnabled: MANUAL_PROJECT_URI_ENABLED,
-    readStartupFlags: readWebStartupFeatureFlags, projectLoadState, catalogEnvironment, layoutPreference}: ProjectToolsPorts) {
+    readStartupFlags: readWebStartupFeatureFlags, projectLoadState, catalogEnvironment, layoutPreference, extensionCatalog}: ProjectToolsPorts) {
     const projects = new WeakMap();
     const assetPublications = new WeakMap<object, () => PagesAssetPublicationPort | undefined>();
     const bindAssetPublication = (vm: object, read: () => PagesAssetPublicationPort | undefined) => {
@@ -367,6 +371,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             snapshot: () => withProjectSerialization(vm, {preview: true}, () => vm.saveProjectSb3('arraybuffer')),
             collectPendingEdits: flushPendingSurfaceEdits,
             zip: JSZip,
+            catalog: extensionCatalog,
             projectKey: () => tools.properties.loadState().sequence,
             ...(tools.fetchImpl ? {fetch: tools.fetchImpl} : {}),
             loadedExtensions: () => vm.extensionManager?._loadedExtensions?.keys() ?? [],
@@ -502,11 +507,13 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             });
         const openPayloads = () => openPayloadFormats(vm, tools, locale, folderWorkflows);
         const authoring = getExtensionAuthoringHost(vm);
+        const extensionSettings = () => getStageControls(vm).extensionSettings();
         const openExtensions = () => dialogs.showView(label('機能拡張', 'Extensions'), locale, (document, close) => {
             // Versions and stored forms follow the rules the sb3-toolchain CLI uses (#901).
-            if (authoring) return renderExtensionUpdateForm(document, locale, close, extensionUpdates(vm, tools, authoring), {add});
+            if (authoring) return renderExtensionUpdateForm(document, locale, close, extensionUpdates(vm, tools, authoring), {add, settings: extensionSettings()});
             let saved = new Map<string, ExtensionSpec>();
             return renderExtensionsForm(document, locale, close, add, {
+                settings: extensionSettings(),
                 async list() {
                     const manifest = await authoring?.inspect();
                     saved = new Map((manifest?.extensions || []).map(spec => [spec.id, spec]));
@@ -634,7 +641,8 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                 tools.dialogs.showProperties(locale, tools.projectURIEnabled ? editProjectURI(vm) : undefined,
                     {offerSb3Formats: tools.offerSb3Formats, openExtensions: authoring ? () => tools.dialogs.showView(
                         locale.startsWith('ja') ? '機能拡張' : 'Extensions', locale, (document, close) =>
-                            renderExtensionUpdateForm(document, locale, close, extensionUpdates(vm, tools, authoring))) : undefined});
+                            renderExtensionUpdateForm(document, locale, close, extensionUpdates(vm, tools, authoring),
+                                {settings: getStageControls(vm).extensionSettings()})) : undefined});
             } else if (type === 'payloads') {
                 openPayloadFormats(vm, tools, locale);
             } else if (type === 'bundle-assets') {

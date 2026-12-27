@@ -49,7 +49,7 @@ export const debuggerTitle = (locale: string) => panelViews.debugger[/^ja(?:-|$)
 
 const debuggerEntry = {
     id: 'debugger',
-    order: 30,
+    order: 20,
     label: (ja: boolean) => panelViews.debugger[ja ? 'ja' : 'en'],
     icon: panelViews.debugger.icon
 };

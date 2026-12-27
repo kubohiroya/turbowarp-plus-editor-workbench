@@ -467,7 +467,7 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
     };
 
     const unregister = registerPanel(vm, {
-        id: 'variables', order: 20, label: japanese => panelViews.variables[japanese ? 'ja' : 'en'],
+        id: 'variables', order: 30, label: japanese => panelViews.variables[japanese ? 'ja' : 'en'],
         icon: panelViews.variables.icon,
         mode, show: open, hide: () => host?.close()
     });

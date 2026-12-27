@@ -176,7 +176,7 @@ turbowarp-plus-editor の `packages/editor-ui` と `packages/editor-backpack` �
 | `./project-file-menu`・`./project-file-dialogs` | ファイルメニュー、新しいプロジェクトを作成…（メモリ上・フォルダ・GitHub の新しいリポジトリ）、プロジェクトのコピーを保存（現在の形式・埋め込み・フォルダ、GitHub の新しいリポジトリ）、保存用の名前、書き出しの表示、拡張の置き場所のフォーム |
 | `./project-search` | 作品全体の検索と置換のボックス（検索そのものは `@kubohiroya/turbowarp-plus-editor-project-model` にある）。ブロックの結果を選ぶと、同じスプライトの一致箇所に縦横の帯とスクロールバーの目印を付け、選択中を黄色、ほかの一致を薄い灰色で示す（`@kubohiroya/turbowarp-plus-editor-block-guides`）。検索語を変える、Esc を押す、別の結果を選ぶ、スプライトを切り替えると消える |
 | `./project-load-progress`・`./project-load-progress-view`・`./project-size-approval` | 読み込みの進み具合と、標準の上限を超える作品を開く前の確認 |
-| `./stage-controls`・`./stage-controls-view` | 拡張が登録するステージの操作と、録画のボタンを含むメニューバーの表示。エディターの録画機能は `recordActions.addButton` で登録し、録画アドオンと合わせて2つ以上あるとき、録画のボタンはメニューになる |
+| `./stage-controls`・`./stage-controls-view` | 拡張が登録するステージの操作と、録画のボタンを含むメニューバーの表示。エディターの録画機能は `recordActions.addButton` で登録し、録画アドオンと合わせて2つ以上あるとき、録画のボタンはメニューになる。`addButton` に `settingsFor`（拡張の ID）を渡した操作はボタンにせず、ファイルメニューの「作品の設定」→「機能拡張…」で、その拡張の設定として開けるようにする |
 | `./restart-indicator` | `attachRestartIndicator(button, {runtime, locale})` は、実行中だけホストの緑の旗を循環矢印に変え、解除用の関数を返す |
 | `./stale-page` | 公開のたびに名前が変わるスクリプトを、ブラウザーに残った古いページが読めなくなったときの備え（`stalePageScript`）。サイトを作る側が、返された文字列をページの head の `<script>` に書く。読み込み中なら1分に1回まで開き直し、作品を開いたあとは保存と再読み込みを促す |
 | `./busy-cursor`・`./browser-tab-title` | 時間のかかる処理の待ちカーソルと、ブラウザーのタブの題名 |
@@ -196,7 +196,7 @@ turbowarp-plus-editor の `packages/editor-ui` と `packages/editor-backpack` �
 
 ### 機能拡張：版と保存形式
 
-「機能拡張」の画面（ファイルメニューの機能拡張の項目と、作品のプロパティの「機能拡張…」から開く）は、作品が使うすべての機能拡張を、保存形式・版・取得元・SHA-256 とともに一覧する。Plus マニフェストを持たない旧来の `data:` 拡張も含む。拡張ごとに、版（最新の安定版・指定した版・旧版）と保存形式（`remote-non-cacheable`・`remote-cacheable`・`embedded-file`・`embedded-data`）を変更できる。作品に取得元の記録がないコードは、公開元（npm パッケージか GitHub のリポジトリ）を指定し、解決したコードが作品の持つバイト列と一致する必要がある。
+「機能拡張」の画面（ファイルメニューの機能拡張の項目と、作品のプロパティの「機能拡張…」から開く）は、作品が使うすべての機能拡張を、保存形式・版・取得元・SHA-256 とともに一覧する。Plus マニフェストを持たない旧来の `data:` 拡張も含む。拡張ごとに、版（最新の安定版・指定した版・旧版）と保存形式（`remote-non-cacheable`・`remote-cacheable`・`embedded-file`・`embedded-data`）を変更できる。作品に取得元の記録がないコードは、公開元（npm パッケージか GitHub のリポジトリ）を指定し、解決したコードが作品の持つバイト列と一致する必要がある。各拡張は、拡張のセキュリティのダイアログと同じ部品（`@kubohiroya/turbowarp-extension-security-dialog` の `ExtensionRow`）で表示する。名前・画像・説明・製作者は、作品が持つコードの先頭の情報から読み、`createProjectTools` の `extensionCatalog` を渡すと、ID と SHA-256 が一致する拡張だけカタログの内容で補う。スタイルは同パッケージの CSS をホストが読み込む。
 
 規則は `@kubohiroya/sb3-toolchain` の `./project-extensions` で、CLI の `extensions update-sb3` と同じ関数を使う（turbowarp-plus-editor#901）。「変更内容を確認」は取得と検査だけを行い、作品を変更しない。「適用」は、その時点の作品に対して解決済みの版で計画し直し、表示した内容と同じ場合だけ変更する。結果は Loader の authoring controller が通常の作品の読み込みで反映する。新しいコードは改めて実行の許可を求め、作品は未保存になり、読み込みに失敗すれば元の作品に戻す。途中で別の作品を開くと、計画は適用しない。
 
