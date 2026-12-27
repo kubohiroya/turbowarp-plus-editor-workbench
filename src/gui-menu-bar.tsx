@@ -11,6 +11,8 @@ type Render<Props = any> = (props: Props) => React.ReactNode;
 
 /** The parts of the host that the menu bar shows, read again for each drawing: a distribution can replace any. */
 export interface MenuBarHost {
+    /** The `connect` of the react-redux that the GUI uses. */
+    connect(read: (state: any) => object): (component: React.FunctionComponent<any>) => React.ElementType;
     ProjectInfoMenu?: React.ComponentType<any> & {
         reorganizeMenuBar?: boolean; titleFieldClassName?: string; titleGroupClassName?: string;
     };
@@ -27,18 +29,14 @@ export interface MenuBarHost {
     renderAccountControls?: Render;
 }
 
-/** The GUI's own components, class names and pictures. */
+/** The GUI's own components and class names. */
 export interface MenuBarPorts {
     host: MenuBarHost;
     ChangeUsername: React.ElementType;
-    InlineMessages: React.ElementType;
     MenuBarMenu: React.ElementType;
     MenuItem: React.ElementType;
-    MenuLabel: React.ElementType;
     MenuSection: React.ElementType;
     SB3Downloader: React.ElementType;
-    dropdownCaret: string;
-    extensionIcon: string;
     styles: Record<string, string>;
 }
 
@@ -53,9 +51,24 @@ interface MenuBarParts {
 const defaultTitle = {id: 'tw.gui.defaultProjectTitle', defaultMessage: 'Project'};
 
 export function extendMenuBar (MenuBar: new (props: any) => React.Component<any, any> & MenuBarParts, ports: MenuBarPorts) {
-    const {host, ChangeUsername, InlineMessages, MenuBarMenu, MenuItem, MenuLabel, MenuSection, SB3Downloader,
-        dropdownCaret, extensionIcon, styles} = ports;
-    const FileMenuItem = host.createFileMenuItem?.(MenuItem, extensionIcon) ?? MenuItem;
+    const {host, ChangeUsername, MenuBarMenu, MenuItem, MenuSection, SB3Downloader, styles} = ports;
+    // One component for as long as the picture stays, so that the items keep their state.
+    let fileMenuItem: {icon: string; Item: React.ElementType} | undefined;
+    const fileMenuItemWith = (icon: string) => {
+        if (fileMenuItem?.icon !== icon) fileMenuItem = {icon, Item: host.createFileMenuItem?.(MenuItem, icon) ?? MenuItem};
+        return fileMenuItem!.Item;
+    };
+    const WhenChanged = host.connect(({scratchGui}) => ({changed: scratchGui.projectChanged}))(
+        ({changed, children}) => changed ? children : null);
+    /** The GUI's own save status without its save shortcut, which it shows while the project is changed. */
+    let messages: {status: unknown; Messages: React.ElementType} | undefined;
+    const messagesOf = (status: any) => {
+        if (messages?.status !== status) {
+            messages = {status, Messages: host.connect(({scratchGui}) => ({alertsList: scratchGui.alerts.alertsList}))(
+                props => status.WrappedComponent({...props, projectChanged: false}))};
+        }
+        return messages!.Messages;
+    };
 
     const opens = (handler: unknown) => (element: Element) => Boolean(handler) && element.props.onOpen === handler;
     const clicks = (handler: unknown) => (element: Element) => Boolean(handler) && element.props.onClick === handler;
@@ -93,9 +106,9 @@ export function extendMenuBar (MenuBar: new (props: any) => React.Component<any,
         }
         renderFileMenu (render: Render) {
             const {vm, locale, intl, onRequestCloseFile, onClickNewWindow, onStartSelectingFileUpload, onClickPackager,
-                onAddExtension} = this.props;
+                onAddExtension, extensionIcon} = this.props;
             return this.withProjectStorage(storage => render({
-                vm, locale, storage, MenuItem: FileMenuItem, MenuSection,
+                vm, locale, storage, MenuItem: fileMenuItemWith(extensionIcon), MenuSection,
                 close: onRequestCloseFile,
                 create: this.handleClickNew,
                 newWindow: onClickNewWindow && this.handleClickNewWindow,
@@ -107,7 +120,7 @@ export function extendMenuBar (MenuBar: new (props: any) => React.Component<any,
             }));
         }
         renderTitle (group: Element, saveMenu: Render | undefined, reorganized: boolean) {
-            const {vm, locale, intl, projectChanged} = this.props;
+            const {vm, locale, intl} = this.props;
             const {titleGroupClassName, titleFieldClassName} = (reorganized && host.ProjectInfoMenu) || {};
             const [field] = childrenOf(group);
             return withChildren(group, [
@@ -116,7 +129,7 @@ export function extendMenuBar (MenuBar: new (props: any) => React.Component<any,
                 host.bindProjectOpenTabStorage && this.withProjectStorage(storage => host.bindProjectOpenTabStorage!({
                     vm, locale, storage, create: this.handleClickNew, defaultTitle: intl.formatMessage(defaultTitle)
                 })),
-                saveMenu && projectChanged && this.withProjectStorage(storage => saveMenu({vm, locale, storage}))
+                saveMenu && <WhenChanged>{this.withProjectStorage(storage => saveMenu({vm, locale, storage}))}</WhenChanged>
             ], titleGroupClassName ? {className: `${styles.menuBarItem} ${titleGroupClassName}`} : undefined);
         }
         render () {
@@ -172,9 +185,10 @@ export function extendMenuBar (MenuBar: new (props: any) => React.Component<any,
                 if (opens(props.onClickEdit)(part)) {
                     return [replace(part, isMenu, editMenu),
                         !isPlayerOnly && host.renderCodeMenu?.({
-                            vm, locale, MenuLabel, MenuBarMenu, MenuSection, MenuItem,
+                            vm, locale, MenuLabel: part.type, MenuBarMenu, MenuSection, MenuItem,
                             menuClassName: styles.menuBarMenu, labelClassName: styles.collapsibleLabel,
-                            caret: dropdownCaret, place: isRtl ? 'left' : 'right'
+                            caret: childrenOf(part).filter(isElement).filter(({type}) => type === 'img').pop()?.props.src,
+                            place: isRtl ? 'left' : 'right'
                         }),
                         reorganized && host.renderProjectSearch?.({vm, locale}),
                         reorganized && errors];
@@ -222,7 +236,8 @@ export function extendMenuBar (MenuBar: new (props: any) => React.Component<any,
                     })
                 ]),
                 // Beside the save menu, the GUI's own save shortcut would be a second one. Its messages stay.
-                saveMenu ? withChildren(account, [<InlineMessages key="messages" />]) : account,
+                saveMenu ? replace(account, ({type}) => Boolean((type as any).WrappedComponent),
+                    ({type}) => React.createElement(messagesOf(type))) : account,
                 !reorganized && infoMenu,
                 host.renderStageControls?.({vm, menuLocale: locale}),
                 !isPlayerOnly && host.renderAccountControls?.({vm, locale})

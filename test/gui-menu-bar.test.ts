@@ -11,8 +11,9 @@ const MenuBarMenu = part('x-menu');
 const MenuItem = part('x-item');
 const MenuLabel = part('x-label');
 const MenuSection = part('x-section');
-const InlineMessages = () => h('x-messages');
-const SaveStatus = () => h('x-save-status');
+const SaveStatus = Object.assign(() => h('x-save-status'), {
+    WrappedComponent: ({alertsList, projectChanged}: any) => h('x-messages', null, `${alertsList} ${projectChanged}`)
+});
 const ChangeUsername = ({children}: any) => children(() => {});
 const Turbo = ({children}: any) => children(() => {}, {on: false});
 const Settings = (props: any) => h(MenuLabel, {onOpen: props.onRequestOpen}, h('img'),
@@ -37,7 +38,7 @@ class MenuBar extends React.Component<any> {
                     props.errors && h('div', null, h(MenuLabel, {onOpen: props.onClickErrors}, 'Errors')),
                     h(Settings, {onRequestOpen: props.onClickSettings}),
                     h(MenuLabel, {onOpen: props.onClickFile}, 'File', h(MenuBarMenu, null, 'GUI file items')),
-                    h(MenuLabel, {onOpen: props.onClickEdit}, 'Edit', h(MenuBarMenu, null,
+                    h(MenuLabel, {onOpen: props.onClickEdit}, h('img', {src: 'edit.svg'}), 'Edit', h('img', {src: 'caret.svg'}), h(MenuBarMenu, null,
                         h(MenuItem, null, this.restoreOptionMessage('Sprite')),
                         h(MenuSection, null,
                             h(Turbo, null, (_toggle: any, {on}: any) => h(MenuItem, null, `Turbo ${on}`)),
@@ -55,11 +56,12 @@ class MenuBar extends React.Component<any> {
 }
 const actions = Object.fromEntries(['Errors', 'Settings', 'File', 'Edit', 'SettingsModal', 'AddonSettings']
     .map(name => [`onClick${name}`, () => {}]));
-const bar = (host: any, props = {}) => {
-    const Bar: any = extendMenuBar(MenuBar as any, {host, ChangeUsername, InlineMessages, MenuBarMenu, MenuItem, MenuLabel,
-        MenuSection, SB3Downloader, dropdownCaret: 'caret.svg', extensionIcon: 'extension.svg', styles});
+const bar = (host: any, {projectChanged = false, ...props}: any = {}) => {
+    const state = {scratchGui: {projectChanged, alerts: {alertsList: ['saving']}}};
+    host.connect = (read: any) => (Drawn: any) => (own: any) => h(Drawn, {...own, ...read(state)});
+    const Bar: any = extendMenuBar(MenuBar as any, {host, ChangeUsername, MenuBarMenu, MenuItem, MenuSection, SB3Downloader, styles});
     return () => renderToStaticMarkup(h(Bar, {vm: {}, locale: 'ja', canEditTitle: true, canManageFiles: true,
-        enableCommunity: true, intl: {locale: 'ja', formatMessage: (message: any) => message.defaultMessage}, ...actions, ...props}));
+        extensionIcon: 'extension.svg', enableCommunity: true, intl: {locale: 'ja', formatMessage: (message: any) => message.defaultMessage}, ...actions, ...props}));
 };
 const infoMenu = (values: object, seen: any[] = []) => Object.assign((props: any) => {
     seen.push(props);
@@ -80,10 +82,10 @@ test('the project information menu takes the settings, and the title goes first'
     const seen: any[] = [];
     const html = bar({
         ProjectInfoMenu: infoMenu({reorganizeMenuBar: true, titleGroupClassName: 'group', titleFieldClassName: 'title'}, seen),
-        renderCodeMenu: () => 'Code', renderProjectSearch: () => 'Search', renderEditMenu: () => 'Find'
+        renderCodeMenu: ({MenuLabel: Label, caret}: any) => `Code ${Label === MenuLabel} ${caret}`, renderProjectSearch: () => 'Search', renderEditMenu: () => 'Find'
     }, {errors: true})();
     order(html, '<x-info>', 'Language', 'Turbo false', '<div class="item group">', '<input class="title"', 'File', 'Edit',
-        'Restore Sprite', 'Find', 'Code', 'Search', 'Errors', '<hr/>');
+        'Restore Sprite', 'Find', 'Code true caret.svg', 'Search', 'Errors', '<hr/>');
     assert.match(html, /<x-runtime>Turbo false<\/x-runtime><x-runtime data-close="yes">Username</);
     for (const text of ['Addons', 'Advanced', 'Community', 'Feedback']) assert.doesNotMatch(html, new RegExp(text));
     const {leading, addons, advanced} = seen[0];
@@ -108,7 +110,7 @@ test('the file and save menus serve projects that are not saved on a server', ()
         renderProjectSaveMenu: ({storage}: any) => `Save to ${storage}`
     };
     const local = bar(host, {projectChanged: true})();
-    order(local, 'File', 'Host file items', 'Save to storage', 'x-messages');
+    order(local, 'File', 'Host file items', 'Save to storage', '<x-messages>saving false</x-messages>');
     assert.doesNotMatch(local, /GUI file items|x-save-status/);
     assert.deepEqual([files[0].MenuItem, files[0].storage, files[0].defaultTitle, files[0].newWindow],
         ['true-extension.svg', 'storage', 'Project', undefined]);

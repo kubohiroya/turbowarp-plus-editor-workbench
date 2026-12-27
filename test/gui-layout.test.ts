@@ -6,7 +6,7 @@ import {extendGUI} from '../dist/gui-containers.js';
 
 const h = React.createElement as any;
 const styles = {menuBarPosition: 'bar', bodyWrapper: 'page', flexWrapper: 'body', editorWrapper: 'editor',
-    blocksWrapper: 'blocks', extensionButtonContainer: 'add', stageAndTargetWrapper: 'column', targetWrapper: 'targets'};
+    blocksWrapper: 'blocks', extensionButtonContainer: 'add', extensionButtonIcon: 'icon', stageAndTargetWrapper: 'column', targetWrapper: 'targets'};
 const Box = ({className, children, style, componentRef: _ref}: any) => h('div', {className, style}, children);
 /** Shows the props that it was given, so that a test can read them. */
 const probe = (name: string) => ({children, vm: _vm, securityManager: _manager, onAddExtension, ...props}: any) =>
@@ -33,7 +33,7 @@ const GUIComponent: any = (props: any) => {
                             h(Tab, {className: 'tab'}, 'Sounds')),
                         h(TabPanel, {className: 'panel'},
                             h(Box, {className: styles.blocksWrapper}, h(Blocks, {isVisible: props.activeTabIndex === 0})),
-                            h(Box, {className: styles.extensionButtonContainer}, 'Add extension')),
+                            h(Box, {className: styles.extensionButtonContainer}, 'Add extension', h('img', {className: 'icon', src: 'extension.svg'}))),
                         h(TabPanel, {className: 'panel'}, props.activeTabIndex === 1 ? h(CostumeTab) : null),
                         h(TabPanel, {className: 'panel'}, props.activeTabIndex === 2 ? h(SoundTab) : null)),
                     props.backpackVisible ? h('x-backpack') : null),
@@ -94,7 +94,7 @@ test('the parts of the page go where the layout puts them', () => {
 
 test('extensions are added from the File menu only where there is one', () => {
     const inMenu = draw({extensionInFileMenu: true});
-    assert.equal(read(inMenu, 'x-menu').onAddExtension, true);
+    assert.deepEqual([read(inMenu, 'x-menu').onAddExtension, read(inMenu, 'x-menu').extensionIcon], [true, 'extension.svg']);
     assert.doesNotMatch(inMenu, /Add extension/);
     for (const html of [draw({}), draw({extensionInFileMenu: true}, {canManageFiles: false})]) {
         assert.equal(read(html, 'x-menu').onAddExtension, undefined);

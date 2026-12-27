@@ -14,6 +14,14 @@ export const withChildren = (element: Element, children: React.ReactNode[], prop
     React.cloneElement(element, props, ...children);
 export const contains = (node: unknown, matches: (element: Element) => boolean): boolean => isElement(node) &&
     (matches(node) || childrenOf(node).some(child => contains(child, matches)));
+export const find = (node: unknown, matches: (element: Element) => boolean): Element | undefined => {
+    if (!isElement(node) || matches(node)) return node as Element | undefined;
+    for (const child of childrenOf(node)) {
+        const found = isElement(child) && find(child, matches);
+        if (found) return found;
+    }
+    return undefined;
+};
 /** Give a new version of each matching element, at any depth that the drawn elements show. */
 export const replace = (node: any, matches: (element: Element) => boolean, change: (element: Element) => React.ReactNode): any => {
     if (!isElement(node)) return node;
