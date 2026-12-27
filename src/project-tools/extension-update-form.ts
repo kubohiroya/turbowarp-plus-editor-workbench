@@ -209,7 +209,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             const item = make('div');
             views.push({id: extension.id, controls: item,
                 metadata: extension.metadata ?? {id: extension.id, version: extension.version},
-                details: [formatLabels[extension.format], ...(extension.version ? [] : [label('版不明', 'Unknown version')]),
+                details: [formatLabels[extension.format], ...(extension.version || extension.metadata?.version ? [] : [label('版不明', 'Unknown version')]),
                     sourceText(extension.source), `SHA-256 ${extension.sha256.slice(0, 12)}…`].join(' · ')});
             const own = settings.filter(entry => entry.settingsFor === extension.id);
             if (own.length) item.append(extensionSettingsButtons(document, locale, close, own));
