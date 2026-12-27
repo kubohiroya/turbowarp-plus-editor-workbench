@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {JSDOM} from 'jsdom';
 import React from 'react';
-import {extendLibrary} from '../dist/gui-containers.js';
+import {extendExtensionLibrary, extendLibrary} from '../dist/gui-containers.js';
 
 const dom = new JSDOM('<!doctype html><div id="root"></div>');
 Object.assign(globalThis, {window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true});
@@ -118,4 +118,38 @@ test('a library without the host\'s tab only tells which tag is pressed', () => 
     const plain = open({tags: undefined, filterable: false});
     assert.equal(plain.html(), '<section><div class="page"><i>a</i><i>b</i></div></section>');
     plain.close();
+});
+
+test('the extension library gets the host\'s tab after its own, and the tab gets the library\'s context', () => {
+    const Drawn: any = extendLibrary(Library as any);
+    class ExtensionLibrary extends React.Component<any, any> {
+        state = {gallery: ['a']};
+        render () {
+            return h(Drawn, {data: this.state.gallery, tags: [tags[0]], onRequestClose: this.props.onRequestClose});
+        }
+    }
+    assert.equal(extendExtensionLibrary(ExtensionLibrary, null), ExtensionLibrary);
+    let closes = 0;
+    let setBusy: (busy: boolean) => void = () => {};
+    const Extended: any = extendExtensionLibrary(ExtensionLibrary, {
+        tagProps: tags[1]!, classes: hostTab.customClasses,
+        render: (query, {vm, onRequestClose}, onBusyChange) => {
+            setBusy = onBusyChange;
+            return h('b', {onClick: onRequestClose}, `${vm}:${query}`);
+        }
+    });
+    const root = createRoot(document.getElementById('root')!);
+    act(() => root.render(h(Extended, {vm: 'vm', onRequestClose: () => closes++})));
+    const buttons = () => [...document.querySelectorAll('button')];
+    assert.deepEqual(buttons().map(({textContent}) => textContent), ['All', 'Scratch', 'Plus']);
+    assert.match(document.getElementById('root')!.innerHTML, /^<section class="h-library">.*<i>a<\/i>/);
+    act(() => buttons()[2]!.click());
+    assert.match(document.getElementById('root')!.innerHTML, /<div class="page h-content"><b>vm:<\/b>/);
+    act(() => setBusy(true));
+    assert.ok(buttons().every(({disabled}) => disabled));
+    act(() => setBusy(false));
+    assert.ok(buttons().every(({disabled}) => !disabled));
+    act(() => document.querySelector('b')!.click());
+    assert.equal(closes, 1);
+    act(() => root.unmount());
 });
