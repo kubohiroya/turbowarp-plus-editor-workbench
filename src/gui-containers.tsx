@@ -372,3 +372,4 @@ export {
 } from './gui-stage-targets.js';
 export {extendExtensionLibrary, extendLibrary} from './gui-library.js';
 export {extendAssetPanel, extendAssetSelector} from './gui-asset-panel.js';
+export {extendSoundEditor} from './gui-sound-editor.js';
