@@ -31,12 +31,14 @@ export interface RecordButton {
     idleText: string;
 }
 
+// The add-on marks its button with this class while it has logs that nobody has seen.
+const unreadSelector = '.sa-debugger-unread';
+
 const services = new WeakMap<object, ReturnType<typeof createStageControlsService>>();
 
-export const createStageControlsService = () => {
+/** Named controls with a handle each. Registering an id again replaces the control and leaves the old handle inert. */
+const createControlRegistry = (notify: () => void) => {
     const entries = new Map<string, StageControl>();
-    const listeners = new Set<() => void>();
-    const notify = () => listeners.forEach(listener => listener());
     const api = Object.freeze({
         addButton ({id, label, text = '', icon = '↻', onClick}: StageControlOptions) {
             if (typeof id !== 'string' || !id || typeof label !== 'string' || !label ||
@@ -70,6 +72,14 @@ export const createStageControlsService = () => {
             });
         }
     });
+    return {entries, api, snapshot: () => Array.from(entries.values()).map(entry => ({...entry}))};
+};
+
+export const createStageControlsService = () => {
+    const listeners = new Set<() => void>();
+    const notify = () => listeners.forEach(listener => listener());
+    const {entries, api, snapshot} = createControlRegistry(notify);
+    const recordActions = createControlRegistry(notify);
     // What a control shows while it is expanded. The element belongs to whoever registered the
     // control; this only carries it to the host, which mounts it and nothing more.
     let panel: HTMLElement | null = null;
@@ -78,12 +88,40 @@ export const createStageControlsService = () => {
     let recordButton: RecordButton | null = null;
     return {
         api,
+        /**
+         * The debugger add-on's button. It is not shown: the debugger opens from the Panels menu, which
+         * reads from this element whether the add-on has logs nobody has seen (`onDebuggerUnread`).
+         */
         setDebuggerButton (element: HTMLElement | null) {
             if (debuggerButton === element) return;
             debuggerButton = element;
             notify();
         },
         debuggerButton: () => debuggerButton,
+        /** Report whether the debugger has unread logs, now and whenever that changes. */
+        onDebuggerUnread (listener: (unread: boolean) => void) {
+            let element: HTMLElement | null = null;
+            let observer: MutationObserver | undefined;
+            const read = () => listener(Boolean(element?.querySelector(unreadSelector)));
+            const follow = () => {
+                if (element === debuggerButton && observer) return;
+                observer?.disconnect();
+                observer = undefined;
+                element = debuggerButton;
+                const Observer = element?.ownerDocument.defaultView?.MutationObserver;
+                if (Observer) {
+                    observer = new Observer(read);
+                    observer.observe(element, {attributes: true, attributeFilter: ['class'], subtree: true});
+                }
+                read();
+            };
+            listeners.add(follow);
+            follow();
+            return () => {
+                listeners.delete(follow);
+                observer?.disconnect();
+            };
+        },
         /**
          * The stage recorder add-on's control. The add-on keeps the element and writes its state
          * into the element's text; the view shows it as an icon and forwards clicks to it.
@@ -96,13 +134,20 @@ export const createStageControlsService = () => {
             notify();
         },
         recordButton: () => recordButton,
+        /**
+         * Further ways to record, which the editor's own recorders register. They share the one
+         * record button with the add-on and stay out of the extension tray. They belong to the
+         * editor, so loading a project keeps them.
+         */
+        recordActions: recordActions.api,
+        recordActionsSnapshot: recordActions.snapshot,
         placePanel (element: HTMLElement | null) {
             if (panel === element) return;
             panel = element || null;
             notify();
         },
         panel: () => panel,
-        snapshot: () => Array.from(entries.values()).map(entry => ({...entry})),
+        snapshot,
         subscribe (listener: () => void) {
             listeners.add(listener);
             return () => listeners.delete(listener);

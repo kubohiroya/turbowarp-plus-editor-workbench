@@ -176,7 +176,7 @@ turbowarp-plus-editor の `packages/editor-ui` と `packages/editor-backpack` �
 | `./project-file-menu`・`./project-file-dialogs` | ファイルメニュー、新しいプロジェクトを作成…（メモリ上・フォルダ・GitHub の新しいリポジトリ）、プロジェクトのコピーを保存（現在の形式・埋め込み・フォルダ、GitHub の新しいリポジトリ）、保存用の名前、書き出しの表示、拡張の置き場所のフォーム |
 | `./project-search` | 作品全体の検索と置換のボックス（検索そのものは `@kubohiroya/turbowarp-plus-editor-project-model` にある）。ブロックの結果を選ぶと、同じスプライトの一致箇所に縦横の帯とスクロールバーの目印を付け、選択中を黄色、ほかの一致を薄い灰色で示す（`@kubohiroya/turbowarp-plus-editor-block-guides`）。検索語を変える、Esc を押す、別の結果を選ぶ、スプライトを切り替えると消える |
 | `./project-load-progress`・`./project-load-progress-view`・`./project-size-approval` | 読み込みの進み具合と、標準の上限を超える作品を開く前の確認 |
-| `./stage-controls`・`./stage-controls-view` | 拡張が登録するステージの操作と、デバッガーと録画のボタンを含むメニューバーの表示 |
+| `./stage-controls`・`./stage-controls-view` | 拡張が登録するステージの操作と、録画のボタンを含むメニューバーの表示。エディターの録画機能は `recordActions.addButton` で登録し、録画アドオンと合わせて2つ以上あるとき、録画のボタンはメニューになる |
 | `./restart-indicator` | `attachRestartIndicator(button, {runtime, locale})` は、実行中だけホストの緑の旗を循環矢印に変え、解除用の関数を返す |
 | `./stale-page` | 公開のたびに名前が変わるスクリプトを、ブラウザーに残った古いページが読めなくなったときの備え（`stalePageScript`）。サイトを作る側が、返された文字列をページの head の `<script>` に書く。読み込み中なら1分に1回まで開き直し、作品を開いたあとは保存と再読み込みを促す |
 | `./busy-cursor`・`./browser-tab-title` | 時間のかかる処理の待ちカーソルと、ブラウザーのタブの題名 |
@@ -190,7 +190,7 @@ turbowarp-plus-editor の `packages/editor-ui` と `packages/editor-backpack` �
 
 0.55.0 で CSS モジュール `./project-dialog.css` を削った。ホストはその import をやめる。`createProjectDialogService` は `styles` を読まず（`snackbarStyles` だけを使う）、`approveProjectPayloads` と `confirmLargeProject` の `className` は無視する。ホストのクラスで枠の見た目が変わらないようにするため。
 
-デバッガーのボタンは GUI のアドオンが作る。ホストは `setDebuggerButton` に渡すとき、アドオンのボタンに `data-tw-stage-button`、アイコンに `data-tw-stage-button-icon`、中身に `data-tw-stage-button-content` の印を付ける。スタイルシートとキーボードの扱いは、GUI のクラス名ではなくこの印を使う。
+デバッガーのボタンは GUI のアドオンが作るが、画面には出さない。デバッガーは「パネル」メニューから開く。アドオンは未読ログの印をこのボタンに付けるので、ホストは引き続き `setDebuggerButton` に渡す。同じサービスを `renderPanelMenu` の `stageControls` に渡すと、未読ログがある間「パネル」メニューに点が付く。
 
 これらは同じ作者が書いたもので、移すときに GPL-3.0 から MPL-2.0 にした。由来の監査は [turbowarp-plus-packages の移行計画](https://github.com/kubohiroya/turbowarp-plus-packages/blob/main/docs/editor-migration-plan.ja.md)の「由来の監査（7b）」にある。作品のメニューの Mark GitHub と Law のアイコンは GitHub Octicons（MIT）のもの。`NOTICE` を参照。
 

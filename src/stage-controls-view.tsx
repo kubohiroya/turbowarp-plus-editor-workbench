@@ -1,4 +1,5 @@
 import React from 'react';
+import {IconMenuButton} from '@kubohiroya/turbowarp-plus-editor-windows';
 import type {createStageControlsService} from './stage-controls.js';
 
 /** The distribution owns both the registered controls and the view of their service. */
@@ -12,65 +13,50 @@ interface StageControlsProps {
 interface StageControlsState {
     controls: ReturnType<Service['snapshot']>;
     panel: HTMLElement | null;
-    debuggerButton: HTMLElement | null;
     recordButton: ReturnType<Service['recordButton']>;
+    recordActions: ReturnType<Service['recordActionsSnapshot']>;
 }
 
 /**
- * The debugger add-on's button, kept on the menu bar on its own rather than in the extension tray:
- * it is always there once the add-on is on, whereas the tray holds what the project's extensions
- * registered. Its add-on icon is a shell prompt; like a browser's own "more tools" entry point it is
- * drawn as "…" instead (see the stylesheet), and given the name and keyboard handling of a button.
+ * Every way to record, behind one icon button on the menu bar, outside the extension tray: the stage recorder
+ * add-on and the recorders the editor registered. With one way the button starts it; with more it
+ * opens a menu of them.
+ *
+ * The add-on's own element stays out of the document: it keeps its click handler and writes its state
+ * into its text, which this button reads. Unless that is the idle text, the state ("Stop recording", a
+ * countdown, ...) is shown beside the icon and the button goes straight to the add-on, so it is clear
+ * that recording is in progress and stopping takes one press.
  */
-function DebuggerButton ({element, label}: {element: HTMLElement; label: string}) {
-    const mount = React.useRef<HTMLDivElement>(null);
-    React.useLayoutEffect(() => {
-        const root = mount.current;
-        root.appendChild(element);
-        return () => {
-            if (element.parentNode === root) element.remove();
-        };
-    }, [element]);
-    React.useLayoutEffect(() => {
-        const button = element.querySelector<HTMLElement>('[data-tw-stage-button]');
-        if (!button) return;
-        const activate = (event: KeyboardEvent) => {
-            if (event.key !== 'Enter' && event.key !== ' ') return;
-            event.preventDefault();
-            button.click();
-        };
-        button.setAttribute('role', 'button');
-        button.setAttribute('tabindex', '0');
-        button.setAttribute('aria-label', label);
-        button.title = label;
-        button.addEventListener('keydown', activate);
-        return () => button.removeEventListener('keydown', activate);
-    }, [element, label]);
-    return <div className="tw-stage-controls__debugger-button" ref={mount} />;
-}
-
-/**
- * The stage recorder add-on's control as an icon button, on the menu bar on its own beside the
- * debugger for the same reason: it is always there once the add-on is on. The add-on's own element stays out of the
- * document: it keeps its click handler and writes its state into its text, which this button reads.
- * While idle the button is the icon alone; otherwise the state ("Stop recording", a countdown, ...)
- * is shown beside it so it is clear that recording is in progress and how to stop it.
- */
-function RecordButton ({element, idleText}: {element: HTMLElement; idleText: string}) {
-    const read = () => ({text: (element.textContent || '').trim(), title: element.title});
+function RecordControl ({recordButton, actions, japanese}: {
+    recordButton: StageControlsState['recordButton'];
+    actions: StageControlsState['recordActions'];
+    japanese: boolean;
+}) {
+    const element = recordButton?.element;
+    const idleText = recordButton?.idleText || (japanese ? '録画' : 'Record');
+    const read = () => ({text: (element?.textContent || '').trim(), title: element?.title || ''});
     const [state, setState] = React.useState(read);
+    const root = React.useRef<HTMLDivElement>(null);
     React.useEffect(() => {
         setState(read());
+        if (!element) return;
         const Observer = element.ownerDocument.defaultView?.MutationObserver ?? MutationObserver;
         const observer = new Observer(() => setState(read()));
         observer.observe(element, {childList: true, characterData: true, subtree: true, attributes: true,
             attributeFilter: ['title']});
         return () => observer.disconnect();
     }, [element]);
-    const busy = state.text !== '' && state.text !== idleText;
-    const label = state.text || idleText;
-    return (
-        <button
+    // A recorder that closes its panel gives the focus back to the button it was started from.
+    React.useLayoutEffect(() => {
+        const button = root.current?.querySelector('button') ?? null;
+        actions.forEach(action => action.ref(button));
+        return () => actions.forEach(action => action.ref(null));
+    });
+    const busy = !!element && state.text !== '' && state.text !== idleText;
+    let content: React.ReactNode;
+    if (element && (busy || !actions.length)) {
+        const label = state.text || idleText;
+        content = <button
             aria-label={label}
             aria-pressed={busy}
             className="tw-stage-controls__record-button"
@@ -81,8 +67,34 @@ function RecordButton ({element, idleText}: {element: HTMLElement; idleText: str
         >
             <span aria-hidden="true" className="tw-stage-controls__icon">🎥</span>
             {busy && <span className="tw-stage-controls__label">{state.text}</span>}
-        </button>
-    );
+        </button>;
+    } else if (!element && actions.length === 1) {
+        const [action] = actions;
+        content = <button
+            aria-expanded={action.expanded}
+            aria-haspopup="dialog"
+            aria-label={action.label}
+            className="tw-stage-controls__record-button"
+            title={action.label}
+            type="button"
+            onClick={action.onClick}
+        >
+            <span aria-hidden="true" className="tw-stage-controls__icon">🎥</span>
+        </button>;
+    } else {
+        content = <IconMenuButton
+            className="tw-stage-controls__record-menu"
+            icon="🎥"
+            label={idleText}
+            items={[
+                ...(element ? [{id: 'stage', icon: '🎥', label: japanese ? 'ステージを録画' : 'Record the stage',
+                    onSelect: () => element.click()}] : []),
+                ...actions.map(({id, icon, label, expanded, onClick}) =>
+                    ({id: `action:${id}`, icon, label, current: expanded, onSelect: onClick}))
+            ]}
+        />;
+    }
+    return <div className="tw-stage-controls__record" ref={root}>{content}</div>;
 }
 
 class StageControlsView extends React.PureComponent<StageControlsProps, StageControlsState> {
@@ -98,8 +110,9 @@ class StageControlsView extends React.PureComponent<StageControlsProps, StageCon
     }
     readService () {
         const {service} = this.props;
-        return {controls: service.snapshot(), panel: service.panel?.() || null, debuggerButton: service.debuggerButton(),
-            recordButton: service.recordButton?.() || null};
+        return {controls: service.snapshot(), panel: service.panel?.() || null,
+            recordButton: service.recordButton?.() || null,
+            recordActions: (service.recordActionsSnapshot?.() || []).filter(action => action.visible)};
     }
     bindService () {
         this.unsubscribe?.();
@@ -131,7 +144,8 @@ class StageControlsView extends React.PureComponent<StageControlsProps, StageCon
     }
     render () {
         const {isSmall, menuLocale, children} = this.props;
-        const {panel, debuggerButton, recordButton} = this.state;
+        const {panel, recordButton, recordActions} = this.state;
+        const records = !!recordButton || recordActions.length > 0;
         // On the menu bar a control is its icon alone, to keep the tray narrow; its label is the
         // tooltip and the accessible name. Beside the stage, where there is room, the text shows too.
         const showText = !isSmall && menuLocale === undefined;
@@ -157,11 +171,10 @@ class StageControlsView extends React.PureComponent<StageControlsProps, StageCon
             {buttons}
             {panel && <div className="tw-stage-controls__panel" ref={this.mountPanel} />}
         </>;
-        if (!buttons.length && !debuggerButton && !recordButton && !panel && !children) return null;
+        if (!buttons.length && !records && !panel && !children) return null;
         const japanese = /^ja(?:-|$)/i.test(menuLocale);
         return <>
-            {debuggerButton && <DebuggerButton element={debuggerButton} label={japanese ? 'デバッガー' : 'Debugger'} />}
-            {recordButton && <RecordButton element={recordButton.element} idleText={recordButton.idleText} />}
+            {records && <RecordControl recordButton={recordButton} actions={recordActions} japanese={japanese} />}
             {children}
             {(buttons.length > 0 || panel) && <div className="tw-stage-controls__menu-dock">
                 {buttons.length > 0 && <div
