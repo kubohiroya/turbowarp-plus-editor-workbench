@@ -9,6 +9,8 @@
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {showProjectLoadFailure} from '../project-load-failure.js';
 import {showNotice} from '../project-notice.js';
+import {extensionSettingsButtons, unlistedExtensionSettings, type ExtensionSettings} from '../extension-settings.js';
+import {removeExtensionRows, renderExtensionRows, type ExtensionRowView} from './extension-rows.js';
 import {changesCode, stepRuntime} from './extension-updates.js';
 import type {ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanStep, ProjectExtensionRequest,
     createExtensionUpdates} from './extension-updates.js';
@@ -29,7 +31,7 @@ const acceptable = {
 type Allowance = typeof acceptable[keyof typeof acceptable];
 
 export function renderExtensionUpdateForm(document: Document, locale: string, close: () => void, updates: Updates,
-    {add}: {add?: () => void} = {}) {
+    {add, settings = []}: {add?: () => void; settings?: readonly ExtensionSettings[]} = {}) {
     const ja = locale.startsWith('ja');
     const label = (jp: string, en: string) => ja ? jp : en;
     const make = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, text?: string, attributes: Record<string, string> = {}) => {
@@ -82,7 +84,15 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             'Standard TurboWarp does not read the Plus manifest; the recorded source, version and execution mode are used by Plus only.')
     ]) notes.append(make('li', text));
     form.append(notes);
-    const list = make('ul', undefined, {'data-extension-list': ''});
+    // The look of the rows is the security dialog's, which styles them inside its own review element.
+    const review = make('div', undefined, {class: 'twextsec-review'});
+    const list = make('ul', undefined, {'data-extension-list': '', class: 'twextsec-rows'});
+    review.append(list);
+    let views: ExtensionRowView[] = [];
+    const draw = () => renderExtensionRows(list, locale, views);
+    /** Settings of extensions the project does not list, so that none becomes unreachable. */
+    const unlisted = (listed: readonly string[]) => unlistedExtensionSettings(settings, listed).map(([id, own]) =>
+        ({id, metadata: {id}, controls: extensionSettingsButtons(document, locale, close, own)}));
     const status = make('p', label('確認中…', 'Inspecting…'), {role: 'status'});
     const cancel = make('button', label('キャンセル', 'Cancel'), {type: 'button'});
     cancel.onclick = close;
@@ -100,7 +110,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         links.append(button);
         form.append(links);
     }
-    form.append(list, status, actions);
+    form.append(review, status, actions);
 
     interface Row {
         extension: ProjectExtension;
@@ -194,13 +204,15 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
 
     void updates.list().then(extensions => {
         if (controller.signal.aborted) return;
-        status.textContent = extensions.length ? '' : label('使用中の機能拡張はありません。', 'No extensions in use.');
+        status.textContent = extensions.length || settings.length ? '' : label('使用中の機能拡張はありません。', 'No extensions in use.');
         for (const extension of extensions) {
-            const item = make('li', undefined, {'data-extension-id': extension.id});
-            item.append(make('h3', extension.id));
-            item.append(make('p', [formatLabels[extension.format],
-                extension.version ? `${label('版', 'Version')} ${extension.version}` : label('版不明', 'Unknown version'),
-                sourceText(extension.source), `SHA-256 ${extension.sha256.slice(0, 12)}…`].join(' · ')));
+            const item = make('div');
+            views.push({id: extension.id, controls: item,
+                metadata: extension.metadata ?? {id: extension.id, version: extension.version},
+                details: [formatLabels[extension.format], ...(extension.version ? [] : [label('版不明', 'Unknown version')]),
+                    sourceText(extension.source), `SHA-256 ${extension.sha256.slice(0, 12)}…`].join(' · ')});
+            const own = settings.filter(entry => entry.settingsFor === extension.id);
+            if (own.length) item.append(extensionSettingsButtons(document, locale, close, own));
             if (extension.diagnostics.length) {
                 const notes = make('ul');
                 for (const note of extension.diagnostics) notes.append(make('li', `${severities[note.severity]}: ${note.message}`,
@@ -254,10 +266,25 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             }
             sync();
             rows.push(row);
-            list.append(item);
         }
+        views.push(...unlisted(extensions.map(extension => extension.id)));
+        draw();
         check.disabled = !rows.length;
-    }, error => { status.textContent = error.message; });
+        // The catalog may be slow or unavailable, so the rows never wait for it.
+        void updates.describe?.(extensions, controller.signal).then(found => {
+            if (controller.signal.aborted || !found.size) return;
+            views = views.map(view => {
+                const metadata = found.get(view.id);
+                return metadata ? {...view, listed: true, metadata: {...view.metadata, ...metadata}} : view;
+            });
+            draw();
+        });
+    }, error => {
+        if (controller.signal.aborted) return;
+        views = unlisted([]);
+        draw();
+        status.textContent = error.message;
+    });
 
     check.onclick = async () => {
         if (busy) return;
@@ -315,7 +342,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         }
     };
 
-    return {element: form, dispose() { controller.abort(); }};
+    return {element: form, dispose() { controller.abort(); removeExtensionRows(list); }};
 }
 
 /**

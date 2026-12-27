@@ -1,3 +1,4 @@
+import {extensionSettingsButtons, remainingExtensionSettings, type ExtensionSettings} from './extension-settings.js';
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
 import type {CreationInteraction, GitHubCreationAccount, GitHubRepositoryDraft, RepositoryCreationControls,
     RepositoryCreationProgress, RepositoryReceipt} from '@kubohiroya/turbowarp-plus-editor-git/project-repository-creation';
@@ -761,10 +762,11 @@ export function renderExportView(document: Document, locale: string, close: Acti
 export type ExtensionStorage = 'remote-non-cacheable' | 'remote-cacheable' | 'embedded-file' | 'embedded-data';
 
 export function renderExtensionsForm(document: Document, locale: string, close: Action, add: Action | undefined, {
-    list, change
+    list, change, settings = []
 }: {
     list(): Promise<{id: string; format?: ExtensionStorage; editable?: boolean}[]>;
     change(changes: Map<string, ExtensionStorage>): Promise<void>;
+    settings?: readonly ExtensionSettings[];
 }) {
     const ja = locale.startsWith('ja');
     const form = document.createElement('form');
@@ -802,7 +804,7 @@ export function renderExtensionsForm(document: Document, locale: string, close: 
     const changed = () => new Map([...choices].filter(([, choice]) => choice.input.value !== choice.original)
         .map(([id, choice]) => [id, choice.input.value as ExtensionStorage]));
     void list().then(items => {
-        status.textContent = items.length ? '' : (ja ? '使用中の機能拡張はありません。' : 'No extensions in use.');
+        status.textContent = items.length || settings.length ? '' : (ja ? '使用中の機能拡張はありません。' : 'No extensions in use.');
         for (const item of items) {
             const li = document.createElement('li');
             if (!item.editable) {
@@ -817,8 +819,11 @@ export function renderExtensionsForm(document: Document, locale: string, close: 
                 label.append(item.id, input);
                 li.append(label);
             }
+            const own = settings.filter(entry => entry.settingsFor === item.id);
+            if (own.length) li.append(extensionSettingsButtons(document, locale, close, own));
             entries.append(li);
         }
+        entries.append(...remainingExtensionSettings(document, locale, close, settings, items.map(item => item.id)));
     }, error => {status.textContent = error.message;});
     form.onsubmit = async event => {
         event.preventDefault();

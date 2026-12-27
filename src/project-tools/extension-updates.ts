@@ -18,9 +18,14 @@ import type {ProjectArchive, ProjectExtension, ProjectExtensionPlan, ProjectExte
     from '@kubohiroya/sb3-toolchain/project-extensions';
 import {listPublishedExtensionVersions, resolvePublishedExtension} from '@kubohiroya/sb3-toolchain/web-distribution';
 import {discoverManifest} from '@kubohiroya/turbowarp-extension-loader';
+import type {ExtensionMetadata, PreviewCatalog} from '@kubohiroya/turbowarp-extension-security-dialog';
+import {carriedMetadata, catalogMetadata} from './extension-descriptions.js';
 
 export type {ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanStep, ProjectExtensionRequest,
     ProjectExtensionUpgrade, ProjectExtensionUpgradePlan};
+
+/** An extension of the project, with what its own code says about it. */
+export type ListedExtension = ProjectExtension & {readonly metadata?: ExtensionMetadata};
 
 type Resolve = NonNullable<ProjectExtensionPlanOptions['resolve']>;
 type ListVersions = NonNullable<ProjectExtensionPlanOptions['listVersions']>;
@@ -72,6 +77,8 @@ export interface ExtensionUpdateHost {
     /** Lists the stable versions a reference publishes, for `latest-compatible`. */
     listVersions?: ListVersions;
     fetch?: typeof fetch;
+    /** The host's extension catalog, for the names and pictures of the extensions it lists. */
+    catalog?: PreviewCatalog;
     /** IDs of the extensions this page has loaded. TurboWarp cannot unload one or load other code under its ID. */
     loadedExtensions?(): Iterable<string>;
     /**
@@ -188,10 +195,15 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
          */
         opensInNewPage,
         /** Every extension the project uses, as its own records describe it. */
-        async list(): Promise<readonly ProjectExtension[]> {
+        async list(): Promise<readonly ListedExtension[]> {
             assertSameProject();
             const {archive, project} = await readSb3(host.zip, await host.snapshot());
-            return listProjectExtensions(archive, project);
+            return (await listProjectExtensions(archive, project)).map(extension =>
+                ({...extension, metadata: carriedMetadata(archive, project, extension)}));
+        },
+        /** What the host's catalog says about the extensions it lists with exactly this code. */
+        async describe(extensions: readonly ProjectExtension[], signal: AbortSignal) {
+            return host.catalog ? catalogMetadata(host.catalog, extensions, signal) : new Map<string, ExtensionMetadata>();
         },
         /** Resolve and check a change without touching the project. */
         async plan(requests: Record<string, ProjectExtensionRequest>, signal?: AbortSignal) {

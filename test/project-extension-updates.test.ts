@@ -16,6 +16,13 @@ const encode = (value: string) => new TextEncoder().encode(value);
 const bundleOf = (version: string) => `// Name: Sample\n// ID: sample\n// License: MIT\n\n// extension ${version}\n`;
 const fileDataUrl = (source: string) => `data:application/javascript;base64,${Buffer.from(source).toString('base64')}`;
 
+/** A page of its own; React reads the global window while it draws the extension rows. */
+function openPage(url = 'https://workbench.test') {
+    const dom = new JSDOM('<!doctype html><body></body>', {url});
+    Object.defineProperty(globalThis, 'window', {value: dom.window, configurable: true, writable: true});
+    return dom;
+}
+
 /** A verified npm publication, as the toolchain's resolver returns it. */
 function published(version: string) {
     const bytes = encode(bundleOf(version));
@@ -158,7 +165,7 @@ test('a blocked plan cannot be applied', async () => {
 });
 
 test('the screen applies only the plan its last check showed', async t => {
-    const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
+    const dom = openPage();
     t.after(() => dom.window.close());
     const {document} = dom.window;
     const context = host(await legacySb3());
@@ -197,9 +204,65 @@ test('the screen applies only the plan its last check showed', async t => {
     view.dispose();
 });
 
+test('the screen opens the settings an extension registered, also of one it does not list', async t => {
+    const dom = openPage();
+    t.after(() => dom.window.close());
+    const {document} = dom.window;
+    const calls: string[] = [];
+    const setting = (settingsFor: string, label: string) => ({settingsFor, label, icon: '🧠', onClick: () => calls.push(label)});
+    const settings = [setting(id, 'Backend (Auto)'), setting('unlisted', 'Other')];
+    const show = async (updates: any, count: number) => {
+        const view = renderExtensionUpdateForm(document as any, 'en', () => calls.push('close'), updates, {settings});
+        document.body.replaceChildren(view.element);
+        for (let n = 0; n < 200 && document.querySelectorAll('[data-extension-settings]').length < count; n++) {
+            await new Promise(resolve => setTimeout(resolve, 5));
+        }
+        return [...document.querySelectorAll<HTMLButtonElement>('[data-extension-settings]')];
+    };
+    const buttons = await show(host(await legacySb3()).updates(), 2);
+    assert.deepEqual(buttons.map(button => [button.textContent, button.closest('li')!.dataset.extensionId]),
+        [['🧠 Settings: Backend (Auto)', id], ['🧠 Settings: Other', 'unlisted']]);
+    buttons[0].click();
+    assert.deepEqual(calls, ['close', 'Backend (Auto)'], 'the dialog makes way for the settings');
+    // A project that cannot be inspected still offers them.
+    assert.equal((await show({list: () => Promise.reject(new Error('broken'))}, 2)).length, 2);
+});
+
+test('the screen shows each extension as the security dialog does, from its header and then the catalog', async t => {
+    const dom = openPage();
+    t.after(() => dom.window.close());
+    const {document} = dom.window;
+    const code = '// Name: Sample tool\n// ID: sample\n// Description: Says hello.\n// By: Someone\n';
+    const entry = (sha256: string) => ({id, name: 'Catalog name', description: 'From the catalog.', version: '1.0.0',
+        execution: 'sandboxed', dependencies: [], sha256, url: 'https://example.com/sample.js'});
+    const show = async (sha256: string) => {
+        let answer: (value: unknown) => void;
+        const read = new Promise<any>(resolve => { answer = resolve; });
+        const updates = createExtensionUpdates({authoring: fakeAuthoring(() => {}), zip: JSZip as any,
+            snapshot: () => legacySb3(code), projectKey: () => 1, catalog: {read: () => read}} as any);
+        const view = renderExtensionUpdateForm(document as any, 'en', () => {}, updates);
+        document.body.replaceChildren(view.element);
+        const row = () => document.querySelector<HTMLElement>(`[data-extension-id="${id}"]`);
+        for (let n = 0; n < 200 && !row(); n++) await new Promise(resolve => setTimeout(resolve, 5));
+        const before = row()!.textContent!;
+        const version = document.getElementById(`extension-version-${id}`);
+        answer!({catalog: {formatVersion: 1, extensions: [entry(sha256)]}});
+        await new Promise(resolve => setTimeout(resolve, 20));
+        assert.equal(document.getElementById(`extension-version-${id}`), version, 'the controls stay when the catalog answers');
+        return {before, after: row()!.textContent!, view};
+    };
+    const listed = await show(hex(encode(code)));
+    assert.match(listed.before, /Sample tool.*Says hello\..*Someone/s);
+    assert.match(listed.after, /Catalog name.*From the catalog\./s);
+    listed.view.dispose();
+    const other = await show('0'.repeat(64));
+    assert.equal(other.after, other.before, 'the catalog does not describe other code under the same ID');
+    other.view.dispose();
+});
+
 test('the screen says new code for a loaded extension opens in a new tab, not a reload here', async t => {
     for (const pageLoaded of [undefined, [id]]) {
-        const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
+        const dom = openPage();
         t.after(() => dom.window.close());
         const {document} = dom.window;
         const context = host(await legacySb3(), pageLoaded);
@@ -233,7 +296,7 @@ test('the screen says new code for a loaded extension opens in a new tab, not a 
 });
 
 test('the screen shows execution conditions for an update with unchanged code', async t => {
-    const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
+    const dom = openPage();
     t.after(() => dom.window.close());
     const {document} = dom.window;
     const base = host(await legacySb3()).updates();
@@ -301,7 +364,7 @@ test('the screen shows execution conditions for an update with unchanged code', 
 });
 
 test('the reload that applying starts closes the screen without cancelling the change', async t => {
-    const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
+    const dom = openPage();
     t.after(() => dom.window.close());
     const {document} = dom.window;
     const updates = createExtensionUpdates({zip: JSZip as any, snapshot: async () => current, projectKey: () => 1,
@@ -340,7 +403,7 @@ test('the reload that applying starts closes the screen without cancelling the c
 for (const recoveryCurrent of [true, false]) {
     test(recoveryCurrent ? 'failed restoration offers the pre-update SB3 after the extension form closes' :
         'failed restoration does not cover the replacement project', async t => {
-        const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test/editor.html?twPlusOpenTab=1'});
+        const dom = openPage('https://workbench.test/editor.html?twPlusOpenTab=1');
         t.after(() => dom.window.close());
         const {document} = dom.window;
         dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
@@ -396,7 +459,7 @@ for (const recoveryCurrent of [true, false]) {
 }
 
 test('Project Properties opens the extensions screen when the host offers it', async t => {
-    const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
+    const dom = openPage();
     t.after(() => dom.window.close());
     const {document} = dom.window;
     (dom.window.HTMLDialogElement.prototype as any).showModal = function () { this.open = true; };

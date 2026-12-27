@@ -17,6 +17,11 @@ interface StageControlOptions {
     label: string;
     text?: string;
     icon?: string;
+    /**
+     * The id of the extension whose settings this control opens. Such a control is not a button on the menu bar:
+     * File → Project Settings → Extensions… offers it with that extension, so it never piles up on the bar.
+     */
+    settingsFor?: string;
     onClick(): void;
 }
 interface StageControl extends Required<StageControlOptions> {
@@ -40,12 +45,12 @@ const services = new WeakMap<object, ReturnType<typeof createStageControlsServic
 const createControlRegistry = (notify: () => void) => {
     const entries = new Map<string, StageControl>();
     const api = Object.freeze({
-        addButton ({id, label, text = '', icon = '↻', onClick}: StageControlOptions) {
+        addButton ({id, label, text = '', icon = '↻', settingsFor = '', onClick}: StageControlOptions) {
             if (typeof id !== 'string' || !id || typeof label !== 'string' || !label ||
                 typeof onClick !== 'function' || typeof text !== 'string' ||
-                typeof icon !== 'string') throw new TypeError('Invalid stage control');
+                typeof icon !== 'string' || typeof settingsFor !== 'string') throw new TypeError('Invalid stage control');
             const entry: StageControl = {
-                id, label, text, icon, onClick, visible: false, expanded: false, element: null,
+                id, label, text, icon, settingsFor, onClick, visible: false, expanded: false, element: null,
                 ref(element) {entry.element = element;}
             };
             entries.set(id, entry);
@@ -147,7 +152,10 @@ export const createStageControlsService = () => {
             notify();
         },
         panel: () => panel,
-        snapshot,
+        /** The controls shown as buttons. Those that open an extension's settings are in `extensionSettings`. */
+        snapshot: () => snapshot().filter(control => !control.settingsFor),
+        /** The visible controls that open the settings of an extension, for the Extensions… screen. */
+        extensionSettings: () => snapshot().filter(control => control.settingsFor && control.visible),
         subscribe (listener: () => void) {
             listeners.add(listener);
             return () => listeners.delete(listener);
