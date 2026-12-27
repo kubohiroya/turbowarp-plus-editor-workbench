@@ -1365,6 +1365,29 @@ details.layout-menu button {
     border-end-start-radius: 1rem;
 }
 
+/* A white disc keeps the green flag clear of any accent color. */
+.stageLauncherAction > img {
+    box-sizing: border-box;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin-inline: -0.5rem 0.375rem;
+    padding: 0.1875rem;
+    border-radius: 50%;
+    background: #fff;
+    vertical-align: middle;
+}
+
+/* Unread logs turn the button into the debugger's: gray, so that it is not taken for the run view's. */
+.stageLauncherAction[data-opens="debugger"] {
+    background: #5b6472;
+    border-color: #464e5a;
+}
+
+.stageLauncherAction[data-opens="debugger"] > img {
+    padding: 0;
+    background: none;
+}
+
 .stageLauncherAction:disabled,
 .stageLauncherMenu > button:disabled {
     opacity: 0.5;

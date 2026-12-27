@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, {after, before} from 'node:test';
 import {JSDOM} from 'jsdom';
-import {attachDebuggerPanel, debuggerReference, dockedClass, offerDebugger} from '../dist/debugger-panel.js';
+import {attachDebuggerPanel, debuggerReference, dockedClass, offerDebugger, openDebuggerLogs} from '../dist/debugger-panel.js';
 import {panelEntries} from '../dist/panel-registry.js';
 import {getDocumentWorkspace} from '../dist/document-workspace.js';
 
@@ -205,4 +205,31 @@ test('the docked debugger toolbar takes the selected tab color', async () => {
     assert.ok(selected);
     assert.equal(toolbar, selected);
     assert.notEqual(toolbar, unselected);
+});
+
+test('opening the logs selects their tab and shows the debugger where it belongs', async () => {
+    const {window} = new JSDOM('<!doctype html><html lang=""><body></body></html>');
+    const {document} = window;
+    const vm = {};
+    openDebuggerLogs(vm);
+    const workspace = connectWorkspace(vm, document);
+    const debug = createDebugger(document);
+    debug.header.className = 'sa-debugger-tabs';
+    const threads = document.createElement('li');
+    debug.header.append(threads);
+    const selected: string[] = [];
+    debug.tab.addEventListener('click', () => selected.push('logs'));
+    threads.addEventListener('click', () => selected.push('threads'));
+    const panel = attachDebuggerPanel(debug, {document, vm, getLocale: () => 'ja'});
+    openDebuggerLogs(vm);
+    assert.deepEqual(selected, ['logs']);
+    assert.deepEqual(debug.visibility, [true]);
+    assert.ok(workspace.panel()!.slot.contains(debug.element));
+    // Open behind another tab: it comes forward.
+    const before = workspace.activations();
+    openDebuggerLogs(vm);
+    assert.ok(workspace.activations() > before);
+    panel.dispose();
+    openDebuggerLogs(vm);
+    assert.equal(selected.length, 2, 'a detached debugger is left alone');
 });
