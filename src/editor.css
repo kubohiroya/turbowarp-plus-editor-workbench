@@ -356,6 +356,11 @@
     grid-template-rows: minmax(0, 1fr);
 }
 
+/* A long list scrolls inside its own panel. Without this the GUI's page grows with it and scrolls the menu bar away. */
+:global([class*="gui_body-wrapper_"]):has(.standard-body) {
+    min-height: 0;
+}
+
 [dir="rtl"] .standard-body {
     grid-template-areas: "editor divider targets";
     grid-template-columns: minmax(0, 1fr) var(--plus-target-divider-width) var(--plus-target-width);
