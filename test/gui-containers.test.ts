@@ -226,7 +226,7 @@ test('a project file opens in a new tab, or replaces the project only once it ha
     const fileTypes = [{description: 'Project'}];
     const Host: any = extendFileUploader(Uploader as any, {fileTypes, loadedTitle: () => title,
         openInNewTab: (_vm, request) => {log.push(['tab', request.file.name, request.handle]); return newTab;},
-        fileOpened: (_vm, file) => log.push(['opened', file?.name])});
+        fileOpened: (_vm, file) => log.push(['opened', file?.name]), recoverLoad: error => (error as Error).message === 'refused'});
     const report = name => (...args) => {log.push([name, ...args]);};
     const props = {vm, closeFileMenu: report('close'), onLoadingStarted: report('start'), onLoadingFinished: report('finish'),
         onSetFileHandle: report('handle'), onSetProjectTitle: report('title'),
@@ -248,6 +248,8 @@ test('a project file opens in a new tab, or replaces the project only once it ha
     assert.deepEqual(seen(() => uploader.load(new Error('broken'))), [['start'], ['failed', 'broken'], ['finish', 'LOADING', false]]);
     choose('unsafe.sb3', handle);
     assert.deepEqual(seen(() => uploader.load(new Error('cancelled'))), [['start'], ['failed', 'cancelled']]);
+    choose('refused.sb3', handle);
+    assert.deepEqual(seen(() => uploader.load(new Error('refused'))), [['start'], ['close']], 'the host ended the load');
     choose('next.sb3');
     assert.deepEqual(seen(() => uploader.load()).at(-1), ['finish', 'LOADING', true], 'a later load finishes again');
 

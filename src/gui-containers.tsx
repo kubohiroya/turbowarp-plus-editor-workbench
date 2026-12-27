@@ -177,12 +177,14 @@ interface FileUploaderParts {
  * project keeps its file, its title and its place until the new one has loaded.
  */
 export function extendFileUploader (Uploader: ContainerClass<FileUploaderParts> & {defaultProps?: any}, {
-    fileTypes, openInNewTab, loadedTitle, fileOpened
+    fileTypes, openInNewTab, loadedTitle, fileOpened, recoverLoad
 }: {
     fileTypes: readonly object[];
     openInNewTab(vm: any, request: ProjectFile & {kind: 'file'}): boolean;
     loadedTitle(vm: any): string | undefined;
     fileOpened(vm: any, file: File | null): void;
+    /** True when the host has ended the failed load itself, the GUI's loading screen included. */
+    recoverLoad?(error: unknown): boolean;
 }) {
     class ChosenFileUploader extends Uploader {
         chosen: ProjectFile | undefined;
@@ -231,7 +233,10 @@ export function extendFileUploader (Uploader: ContainerClass<FileUploaderParts> 
             fileOpened(vm, file);
         };
         onLoadingFailed = (error: unknown) => {
-            this.recovered = this.props.onLoadingFailed(error) === true;
+            this.recovered = recoverLoad?.(error) === true;
+            if (this.recovered) this.props.closeFileMenu();
+            // A GUI that still recovers by itself says so.
+            else this.recovered = this.props.onLoadingFailed(error) === true;
         };
         onLoadingFinished = (...args: unknown[]) => {
             this.loading = undefined;
