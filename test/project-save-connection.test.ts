@@ -4,10 +4,15 @@ import {EventEmitter} from 'node:events';
 import {connectProjectSave} from '../dist/project-save-connection.js';
 
 /** The GUI's save component, with its stream to the file reduced to one chunk. */
-function setup(ports: object = {}, options: {fail?: boolean; onWrite?: () => void} = {}) {
+function setup(ports: object = {}, options: {fail?: boolean; onWrite?: () => void; vmSaves?: boolean} = {}) {
     const steps: string[] = [];
     let stage = {};
-    const vm = Object.assign(new EventEmitter(), {runtime: {getTargetForStage: () => stage}});
+    const saves = {
+        saveProjectSb3: async () => { steps.push('blob'); return new Blob(); },
+        saveProjectSb3Stream: () => { steps.push('stream'); return {}; }
+    };
+    // Older GUIs hand the two saves over as props; newer ones call them on the VM.
+    const vm = Object.assign(new EventEmitter(), {runtime: {getTargetForStage: () => stage}}, options.vmSaves && saves);
     const file = {async createWritable() {
         steps.push('open');
         return {
@@ -18,8 +23,7 @@ function setup(ports: object = {}, options: {fail?: boolean; onWrite?: () => voi
     const component: any = {
         props: {
             vm, canSaveProject: true, projectFilename: 'game.sb3', fileHandle: file,
-            saveProjectSb3: async () => { steps.push('blob'); return new Blob(); },
-            saveProjectSb3Stream: () => { steps.push('stream'); return {}; },
+            ...(!options.vmSaves && saves),
             onSetFileHandle: (handle: unknown) => steps.push(handle ? 'handle' : 'no handle'),
             onSetProjectTitle: (title: string) => steps.push(`title ${title}`),
             onShowSaveSuccessAlert: () => steps.push('alert')
@@ -27,16 +31,18 @@ function setup(ports: object = {}, options: {fail?: boolean; onWrite?: () => voi
         startedSaving: () => steps.push('started'),
         finishedSaving: () => steps.push('saved'),
         handleSaveError: (error: Error) => steps.push(`error ${error.name}: ${error.message}`),
-        async saveToHandle(handle: any, save: any) {
+        async saveToHandle(handle: any): Promise<void> {
+            if (this.hostSave) return this.hostSave.saveToHandle(handle);
             const writable = await handle.createWritable();
-            component.startedSaving();
-            save.openStream();
+            this.startedSaving();
+            if (options.vmSaves) this.props.vm.saveProjectSb3Stream();
+            else this.props.saveProjectSb3Stream();
             await writable.write('x');
             await writable.close();
-            save.finish();
+            this.finishedSaving();
         }
     };
-    const save = connectProjectSave(component, () => { steps.push('download'); }, {document: undefined, ...ports});
+    const save = component.hostSave = connectProjectSave(component, () => { steps.push('download'); }, {document: undefined, ...ports});
     return {steps, component, save, vm, file: file as any, replaceProject: () => { stage = {}; }};
 }
 
@@ -57,6 +63,17 @@ test('a save is prepared before its file is opened, and committed once the file 
     assert.deepEqual(own, ['open', 'started', 'stream', 'write', 'close', 'saved']);
     await context.save.menuProps().projectFileStorage.download('copy.sb3', run => run(), () => true);
     assert.deepEqual(targets, [{kind: 'handle', handle: context.file}, {kind: 'download', filename: 'copy.sb3'}]);
+});
+
+test('a GUI that saves through its VM is prepared and committed like one that is handed the saves', async () => {
+    const steps: string[] = [];
+    const context = setup({prepare: prepared(steps)}, {vmSaves: true});
+    await context.component.saveToHandle(context.file);
+    assert.deepEqual(steps, ['prepare', 'check', 'prepared', 'check', 'commit']);
+    assert.deepEqual(context.steps, ['open', 'started', 'stream', 'write', 'close', 'saved']);
+    context.steps.length = 0;
+    await context.save.downloadProject();
+    assert.deepEqual(context.steps, ['started', 'blob', 'download', 'saved']);
 });
 
 test('a preparation that refuses opens no file', async () => {

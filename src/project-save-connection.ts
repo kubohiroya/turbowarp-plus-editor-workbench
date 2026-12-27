@@ -18,12 +18,8 @@ interface ProjectSaveVM {
     runtime: {getTargetForStage(): unknown};
     on(event: string, listener: () => void): unknown;
     removeListener(event: string, listener: () => void): unknown;
-}
-
-/** One write to a file: where the project comes from, and what follows a written file. */
-export interface ProjectSaveWrite {
-    openStream(): any;
-    finish(): void;
+    saveProjectSb3?(): Promise<Blob>;
+    saveProjectSb3Stream?(): any;
 }
 
 /** The part of the GUI's save component the connection works with. */
@@ -33,8 +29,9 @@ export interface ProjectSaveComponent {
         canSaveProject: boolean;
         projectFilename: string;
         fileHandle?: FileSystemFileHandle | null;
-        saveProjectSb3(): Promise<Blob>;
-        saveProjectSb3Stream(): any;
+        /** GUIs before TurboWarp's change hand these over beside the VM; later ones call the VM's own. */
+        saveProjectSb3?(): Promise<Blob>;
+        saveProjectSb3Stream?(): any;
         showSaveFilePicker?(options: object): Promise<FileSystemFileHandle>;
         onSetFileHandle(handle: FileSystemFileHandle | null): void;
         onSetProjectTitle(title: string): void;
@@ -43,8 +40,8 @@ export interface ProjectSaveComponent {
     startedSaving(): void;
     finishedSaving(): void;
     handleSaveError(error: unknown): void;
-    /** The GUI's own stream to a file. It opens the handle, and asks `save` for the project. */
-    saveToHandle(handle: {createWritable(): Promise<unknown>}, save: ProjectSaveWrite): Promise<void>;
+    /** The GUI's own stream to a file. It opens the handle, streams the project and calls `finishedSaving`. */
+    saveToHandle(handle: {createWritable(): Promise<unknown>}): Promise<void>;
 }
 
 export interface ProjectSavePorts {
@@ -60,6 +57,24 @@ const direct: SerializeRun = run => run();
 const assertCurrent = (current: () => boolean) => {
     if (!current()) throw new DOMException('The project changed', 'AbortError');
 };
+
+const saveBlob = ({saveProjectSb3, vm}: ProjectSaveComponent['props']) =>
+    saveProjectSb3 ? saveProjectSb3() : vm.saveProjectSb3();
+const openProjectStream = ({saveProjectSb3Stream, vm}: ProjectSaveComponent['props']) =>
+    saveProjectSb3Stream ? saveProjectSb3Stream() : vm.saveProjectSb3Stream();
+
+/**
+ * The component as the GUI's own `saveToHandle` sees it for one write: the project comes from `openStream`, and
+ * `finish` follows a written file. The GUI's method needs no change for this. It reads the stream from its props
+ * or from its VM, and its `hostSave` is hidden so that it writes the file instead of asking the host again.
+ */
+const componentForWrite = (component: ProjectSaveComponent, openStream: () => any, finish: () => void): ProjectSaveComponent =>
+    Object.create(component, {
+        props: {value: {...component.props, saveProjectSb3Stream: openStream,
+            vm: Object.create(component.props.vm ?? null, {saveProjectSb3Stream: {value: openStream}})}},
+        hostSave: {value: undefined},
+        finishedSaving: {value: finish}
+    });
 
 /**
  * Connect the GUI's project save component to the host. The GUI keeps its file picker and its stream to the file;
@@ -95,7 +110,7 @@ export function connectProjectSave(component: ProjectSaveComponent, downloadBlob
                 await prepare?.(component.props.vm, serialize, current, {kind: 'download', filename}) : undefined;
             assertCurrent(current);
             component.startedSaving();
-            const content = await (prepared?.serialize ?? serialize)(() => component.props.saveProjectSb3());
+            const content = await (prepared?.serialize ?? serialize)(() => saveBlob(component.props));
             prepared?.assertCurrent();
             assertCurrent(current);
             downloadBlob(filename, content);
@@ -121,13 +136,13 @@ export function connectProjectSave(component: ProjectSaveComponent, downloadBlob
             }
         };
         try {
-            await withWaitCursor([document], () => component.saveToHandle({createWritable: async () => guarded}, {
-                openStream: () => (prepared?.serialize ?? serialize)(() => component.props.saveProjectSb3Stream()),
-                finish() {
+            const target = componentForWrite(component,
+                () => (prepared?.serialize ?? serialize)(() => openProjectStream(component.props)),
+                () => {
                     prepared?.commit();
                     finish();
-                }
-            }));
+                });
+            await withWaitCursor([document], () => target.saveToHandle({createWritable: async () => guarded}));
         } catch (error) {
             await writable.abort().catch(() => {});
             throw error;
