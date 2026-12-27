@@ -142,11 +142,19 @@ export function extendSpriteList (SpriteList: Component, host: StageTargetsHost 
     return drawnBy(SpriteList, ({hostList = {}, ...props}: any) => {
         const {compact, onRenameSprite, renameSpriteLabel, stageTile}: HostList = hostList;
         const codeWindows = useSpriteCodeWindows();
-        // The same function until something it shows changes, so that the sprites do not all render again.
-        const renderEditorMenu = React.useCallback(({MenuItem}: any, rename: (() => void) | undefined, id: string) => ({
-            open: codeWindows && <MenuItem onClick={() => codeWindows.open(id)}>{codeWindows.openLabel}</MenuItem>,
-            rename: rename && renameSpriteLabel ? <MenuItem onClick={rename}>{renameSpriteLabel}</MenuItem> : null
-        }), [codeWindows, renameSpriteLabel]);
+        // The same function for a sprite until something it shows changes, so that the sprites do not all render again.
+        const editorMenu = React.useMemo(() => {
+            const menus = new Map<string, RenderEditorMenu>();
+            return (id: string) => {
+                if (!menus.has(id)) {
+                    menus.set(id, ({MenuItem}, rename) => ({
+                        open: codeWindows && <MenuItem onClick={() => codeWindows.open(id)}>{codeWindows.openLabel}</MenuItem>,
+                        rename: rename && renameSpriteLabel ? <MenuItem onClick={rename}>{renameSpriteLabel}</MenuItem> : null
+                    }));
+                }
+                return menus.get(id);
+            };
+        }, [codeWindows, renameSpriteLabel]);
         const drawn = SpriteList(props) as Element;
         const [grid] = childrenOf(drawn);
         const sprites = childrenOf(grid).map((sortable: Element) => {
@@ -154,7 +162,7 @@ export function extendSpriteList (SpriteList: Component, host: StageTargetsHost 
             return withChildren(sortable, [React.cloneElement(sprite, {
                 ...(codeWindows && {selected: sprite.props.id === codeWindows.selectedId}),
                 onClick: codeWindows?.select || sprite.props.onClick,
-                renderEditorMenu: codeWindows || renameSpriteLabel ? renderEditorMenu : null,
+                renderEditorMenu: codeWindows || renameSpriteLabel ? editorMenu(sprite.props.id) : null,
                 onRenameButtonClick: onRenameSprite
             })]);
         });
@@ -162,6 +170,27 @@ export function extendSpriteList (SpriteList: Component, host: StageTargetsHost 
             <SpriteGrid className={grid.props.className} compact={compact} stageTile={stageTile}>{sprites}</SpriteGrid> :
             React.cloneElement(grid, undefined, sprites)
         ], {className: joined(drawn.props.className, spriteListClasses?.scroll, compact && spriteListClasses?.compact)});
+    });
+}
+
+/** What the host adds to the menu of a sprite. Its `rename` replaces the GUI's own. */
+type RenderEditorMenu = (primitives: any, rename?: (event: any) => void) => {
+    open?: React.ReactNode; rename?: React.ReactNode; onShow?(event: any): void;
+};
+
+/** Add the host's commands to a sprite's menu. The tiles of costumes, sounds and the backpack are the same component. */
+export function extendSpriteSelectorItem (SpriteSelectorItem: Component, contextMenuPrimitives: object) {
+    let menus = 0;
+    return drawnBy(SpriteSelectorItem, ({renderEditorMenu, ...props}: {renderEditorMenu?: RenderEditorMenu; [name: string]: any}) => {
+        // The GUI counts a new id at each render. One that stays lets a menu that is open keep its tile.
+        const [id] = React.useState(() => `${props.name}-${menus++}`);
+        const drawn = SpriteSelectorItem(props) as Element;
+        const parts = childrenOf(drawn);
+        const menu: Element | null = parts[parts.length - 1];
+        const added = renderEditorMenu?.(contextMenuPrimitives, props.onRenameButtonClick);
+        const [duplicate, exportItem, rename, remove] = menu ? childrenOf(menu) : [];
+        return withChildren(drawn, [...parts.slice(0, -1), menu && withChildren(menu,
+            [added?.open, duplicate, exportItem, added?.rename ?? rename, remove], {id, onShow: added?.onShow})], {id});
     });
 }
 

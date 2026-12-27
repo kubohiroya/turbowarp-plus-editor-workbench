@@ -3,7 +3,8 @@ import {test} from 'node:test';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {
-    extendSpriteList, extendSpriteSelector, extendStageHeader, extendStageSelector, extendStageWrapper, extendTargetPaneComponent
+    extendSpriteList, extendSpriteSelector, extendSpriteSelectorItem, extendStageHeader, extendStageSelector, extendStageWrapper,
+    extendTargetPaneComponent
 } from '../dist/gui-containers.js';
 
 const h = React.createElement as any;
@@ -127,16 +128,42 @@ test('the sprite list uses the host\'s grid, and follows the code views\' window
     assert.match(html, /^<div class="scroll host small"><x-grid class="items" data-compact="true"><x-tile><\/x-tile><div><x-sprite>/);
     const {selected, onClick, onRenameButtonClick, renderEditorMenu} = Sprite.last;
     assert.deepEqual([selected, onClick, onRenameButtonClick], [true, windows.select, rename]);
-    const menu = renderEditorMenu({MenuItem: 'x-item'}, rename, 'b');
+    const menu = renderEditorMenu({MenuItem: 'x-item'}, rename);
     menu.open.props.onClick();
     assert.deepEqual([opened, menu.open.props.children, menu.rename.props.children], [['b'], 'Open', 'Rename']);
-    assert.equal(renderEditorMenu({MenuItem: 'x-item'}, undefined, 'b').rename, null);
+    assert.equal(renderEditorMenu({MenuItem: 'x-item'}, undefined).rename, null);
 });
 
 test('a host without a sprite list keeps the sprites as the GUI draws them', () => {
     assert.equal(draw(SpriteList), draw(extendSpriteList(SpriteList as any, plainHost)));
     assert.deepEqual([Sprite.last.selected, Sprite.last.onClick, Sprite.last.renderEditorMenu], [false, select, null]);
     assert.equal(draw(extendSpriteList(SpriteList as any, plainHost), {items: []}), draw(SpriteList, {items: []}));
+});
+
+const [Trigger, Menu] = ['x-trigger', 'x-menu'].map(probe);
+let count = 0;
+const SpriteItem = ({name, onDelete, onRenameButtonClick, ...unknown}: any) => h(Trigger, {id: `${name}-${count}`},
+    h('b', null, name), h('i', null, Object.keys(unknown).join()), onDelete ? h(Menu, {id: `${name}-${count++}`},
+        h('x-item', null, 'duplicate'), null, onRenameButtonClick ? h('x-item', null, 'rename') : null, h('x-item', null, 'delete')) : null);
+
+test('a sprite\'s menu takes the host\'s commands, and its own rename only where the host has none', () => {
+    const primitives = {MenuItem: 'x-item'};
+    const Item = extendSpriteSelectorItem(SpriteItem as any, primitives);
+    const rename = () => {};
+    const show = () => {};
+    const given: unknown[] = [];
+    const props = {name: 'cat', onDelete: () => {}, onRenameButtonClick: rename};
+    const labels = (html: string) => [...html.matchAll(/<x-item>(.*?)<\/x-item>/g)].map(([, label]) => label);
+    assert.deepEqual(labels(draw(Item, {...props, renderEditorMenu: (...args: unknown[]) => {
+        given.push(...args);
+        return {open: h('x-item', null, 'open'), rename: h('x-item', null, 'host rename'), onShow: show};
+    }})), ['open', 'duplicate', 'host rename', 'delete']);
+    assert.deepEqual(given, [primitives, rename]);
+    assert.deepEqual([Menu.last.onShow, Menu.last.id], [show, Trigger.last.id]);
+    assert.deepEqual(labels(draw(Item, {...props, renderEditorMenu: () => ({open: null, rename: null})})), ['duplicate', 'rename', 'delete']);
+    // Costumes, sounds and the backpack give no host commands, and some of them have no menu.
+    assert.equal(draw(Item, props), draw(SpriteItem, props));
+    assert.equal(draw(Item, {name: 'cat', details: '1 x 1'}), draw(SpriteItem, {name: 'cat', details: '1 x 1'}));
 });
 
 const AddButton = probe('x-add');
