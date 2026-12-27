@@ -352,7 +352,7 @@ export function createEditorTabLayout({welcomeBrand, desktopCodeEnabled, openDes
             available: dockviewSpriteTabsEnabled, enabled: workspaceEnabled && dockviewSpriteTabsEnabled,
             vm, locale, className: styles.spriteTabs, activeSection: activeEditorTab,
             activateSection: onActivateEditorTab,
-            ...{runTargetSwitch: targetSwitch?.select},
+            runTargetSwitch: targetSwitch?.select,
             resize: () => requestAnimationFrame(resizeCode),
             ...(multiView && {
                 multiView, workspaceLayout, stagePane: stage?.pane, viewAdapter: codePaneAdapter, popouts,
