@@ -13,6 +13,7 @@ import type {NativeAssetPanelRenderer, NativeAssetSelector, SpriteAssetKind, Spr
     SpriteVariable, SpriteVariablePaneProps} from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-asset-pane';
 import type {SpritePropertiesPanelProps} from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-properties';
 import {SpriteEditorToolbar, spriteEditorSections} from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-editor-toolbar';
+import {mountDockviewUnsaved} from '@kubohiroya/turbowarp-plus-editor-code-views/dockview-unsaved';
 import type {SpriteSearchResult} from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-editor-toolbar';
 import type {DockviewStagePane} from './dockview-stage.ts';
 import {documentPanelTitle, getDocumentWorkspace} from './document-workspace.ts';
@@ -88,6 +89,8 @@ export interface SpriteTabAdapter<Snapshot = unknown> {
     renderInactive(container: HTMLElement, view: SpriteTabView, snapshot: Snapshot | undefined): void | (() => void);
     restore(view: SpriteTabView, snapshot: Snapshot | undefined): void;
     dispose?(view: SpriteTabView, snapshot: Snapshot): void;
+    /** Whether a click in an inactive tab belongs to a control that works without activating the tab first. */
+    ownsClick?(element: EventTarget | null): boolean;
     /**
      * Describe a snapshot of the code area as a small JSON object for the saved workspace, such as its scroll
      * position and zoom. Without a snapshot, describe the mounted surface as it is now, without changing it.
@@ -168,6 +171,25 @@ export type SpriteSplitDirection = 'right' | 'below';
 const stagePanelId = 'tw-plus-stage-display';
 const documentComponent = 'tw-plus-document';
 
+interface OpenDocument {
+    request: DocumentPanelRequest;
+    session?: ReturnType<DocumentPanelRequest['mount']>;
+    stopCloseWatch?(): void;
+    stopUnsaved?(): void;
+}
+
+function releaseDocument(item?: OpenDocument) {
+    item?.stopCloseWatch?.();
+    item?.stopUnsaved?.();
+    item?.session?.dispose();
+}
+
+type UnsavedProject = Parameters<typeof mountDockviewUnsaved>[0];
+type UnsavedTarget = UnsavedProject['runtime']['targets'][number];
+
+/** Runs `activate` for the target, now or after the current view has given way. */
+type RunTargetSwitch = (targetId: string, activate: () => void, document: Document) => void;
+
 interface TabOptions<Snapshot = unknown> {
     vm: Project;
     getSection(): number;
@@ -200,6 +222,7 @@ interface TabOptions<Snapshot = unknown> {
     popouts?: {url: string; className?: string; openPalette?(view: SpriteTabView): void};
     park?(): void;
     renameLabels?: RenameLabels;
+    runTargetSwitch?: RunTargetSwitch;
     onToolbarSlots?(slots: readonly ToolbarSlot[]): void;
     onAssetPreviewSlots?(slots: readonly AssetPreviewSlot[]): void;
 }
@@ -325,7 +348,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         {collapse: 'Collapse group', expand: 'Expand group', close: 'Close the tabs of this group', closeAll: 'Close all document tabs of this split'};
     const slots = new Map<string, TabSlot>();
     const views = new Map<string, View<Snapshot>>();
-    const documents = new Map<string, {request: DocumentPanelRequest; session?: ReturnType<DocumentPanelRequest['mount']>; stopCloseWatch?: () => void}>();
+    const documents = new Map<string, OpenDocument>();
     const costumeIcons = new WeakMap<CostumeAsset, string>();
     const remembered = new WeakMap<Target, number>();
     const lastUsed = new WeakMap<Target, View<Snapshot>>();
@@ -368,6 +391,9 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
     // Each open panel window, connected to this document while it is open.
     const openerConnections = new Map<Window, () => void>();
     const originalTargets = () => vm.runtime.targets.filter(target => target.isOriginal);
+    // Marks the tabs whose sprite or document has unsaved changes. Without the GUI's store there is nothing to mark.
+    const unsaved = multiView ? mountDockviewUnsaved(vm as unknown as UnsavedProject, root,
+        options.locale ?? 'en') : undefined;
     // Whether tabs stand in a column at the left of each split. It is the user's preference for every project.
     let verticalTabs = false;
     let tabsChosen = false;
@@ -384,7 +410,14 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         defaultHeaderPosition: verticalTabs ? 'left' : 'top',
         ...(multiView && {createRightHeaderActionComponent: createLayoutMenu}),
         defaultTabComponent: 'sprite',
-        createTabComponent: () => new SpriteTab(document, multiView ? id => panelDisplay.toggleFullscreen(id) : undefined),
+        createTabComponent: ({id}) => {
+            const tab = new SpriteTab(document, multiView ? panelId => panelDisplay.toggleFullscreen(panelId) : undefined);
+            const stop = unsaved?.tab(tab.element, () => ({
+                target: views.get(id)?.target as unknown as UnsavedTarget, document: documents.get(id)?.request.reference
+            }));
+            if (stop) tab.addDisposables({dispose: stop});
+            return tab;
+        },
         // A chip stands for several tabs, such as the changed scripts of one sprite, so it closes them together.
         getTabGroupChipContextMenuItems: ({tabGroup, group}) => [
             {label: tabGroup.collapsed ? chipText.expand : chipText.collapse, action: () => tabGroup.toggle()},
@@ -437,6 +470,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
                     const item = documents.get(componentId);
                     element.dataset.providerId = item.request.reference.providerId;
                     element.dataset.documentId = item.request.reference.documentId;
+                    item.stopUnsaved = unsaved?.document(element, item.request.reference);
                     item.session = item.request.mount(element, () => {if (canCloseDocument(componentId)) api.close();},
                         documentWorkspace?.notifySave, {tabStrip: Boolean(multiView)});
                     documentWorkspace?.notifySave();
@@ -478,7 +512,8 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
                 }
                 element.append(body);
                 body.addEventListener('click', event => {
-                    if (active?.id === id) return;
+                    // A control of the code view works at once, without activating its tab first.
+                    if (active?.id === id || viewAdapter?.ownsClick?.(event.target)) return;
                     event.preventDefault();
                     event.stopPropagation();
                     activateView(id);
@@ -744,6 +779,9 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
 
     function refreshSurfaces() {
         if (!multiView) return;
+        // Layout changes can arrive before the editing target has switched.
+        const selected = views.get(dockview.activePanel?.id);
+        if (options.runTargetSwitch && selected && selected !== active) return;
         const toolbars: ToolbarSlot[] = [];
         const assetPreviews: AssetPreviewSlot[] = [];
         for (const [id, slot] of slots) {
@@ -988,7 +1026,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         const fixed = request.pinWithProjectFolder && documentWorkspace?.saveScope === 'tab';
         const group = fixed && leftmostGroup();
         const position = group ? {referenceGroup: group, index: 0} : documentPosition(request);
-        const item: {request: DocumentPanelRequest; session?: ReturnType<DocumentPanelRequest['mount']>; stopCloseWatch?: () => void} = {request};
+        const item: OpenDocument = {request};
         documents.set(id, item);
         item.stopCloseWatch = request.subscribeCloseState?.(() => syncFixedProjectTab());
         try {
@@ -996,8 +1034,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
                 inactive: request.inactive, params: {fixedProjectTab: Boolean(fixed), closeProtected: !canCloseDocument(id), ...(request.icon && {icon: request.icon})},
                 ...(position && {position})});
         } catch (error) {
-            documents.get(id)?.stopCloseWatch?.();
-            documents.get(id)?.session?.dispose();
+            releaseDocument(documents.get(id));
             documents.delete(id);
             throw error;
         }
@@ -1425,7 +1462,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         } catch {
             dockview.clear();
             for (const view of views.values()) disposeView(view);
-            for (const item of documents.values()) {item.stopCloseWatch?.(); item.session?.dispose();}
+            for (const item of documents.values()) releaseDocument(item);
             documents.clear();
             closed = new WeakSet();
             active = undefined;
@@ -1509,13 +1546,20 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
     const selection = dockview.onDidActivePanelChange(({panel}) => {
         documentWorkspace?.notifySave();
         if (syncing) return;
-        syncing = true;
-        try {
-            show(panel);
-        } finally {
-            syncing = false;
-        }
-        scheduleSave();
+        const activate = () => {
+            // The switch may run later, after another tab was chosen or the workspace was closed.
+            if (disposed || !root.isConnected || dockview.activePanel !== panel) return;
+            syncing = true;
+            try {
+                show(panel);
+            } finally {
+                syncing = false;
+            }
+            scheduleSave();
+        };
+        const target = views.get(panel?.id)?.target;
+        if (target && options.runTargetSwitch) options.runTargetSwitch(target.id, activate, document);
+        else activate();
     });
     // Scratch Blocks keeps a press from moving the focus, so a press in the code beside an active panel, such as the
     // variable list, would leave that panel active and the code without its own palette.
@@ -1529,8 +1573,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         const item = documents.get(panel.id);
         if (item) {
             documents.delete(panel.id);
-            item.stopCloseWatch?.();
-            item.session?.dispose();
+            releaseDocument(item);
             syncFixedProjectTab();
             documentWorkspace?.notifySave();
             return;
@@ -1606,6 +1649,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         views: () => [...views.values()].map(view => describe(view)),
         dispose() {
             flushLayout();
+            unsaved?.dispose();
             disposed = true;
             for (const resolve of settledWaiters.splice(0)) resolve();
             window.cancelAnimationFrame(restoreFrame);
@@ -1619,7 +1663,7 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             if (disconnectDocuments) disconnectDocuments();
             root.removeEventListener('click', guardDocumentClose, true);
             root.removeEventListener('keydown', guardDocumentClose, true);
-            for (const item of documents.values()) {item.stopCloseWatch?.(); item.session?.dispose();}
+            for (const item of documents.values()) releaseDocument(item);
             documents.clear();
             stagePane?.attach(null);
             renameDialog?.remove();
@@ -1845,6 +1889,7 @@ function SpriteTabs<Snapshot>(props: SpriteTabsProps<Snapshot>) {
             locale: props.locale,
             viewAdapter: props.viewAdapter,
             popouts: props.popouts && {...props.popouts, className: props.className},
+            runTargetSwitch: props.runTargetSwitch,
             onToolbarSlots: hasToolbar ? setToolbarSlots : undefined,
             onAssetPreviewSlots: hasAssetPreview ? setAssetPreviewSlots : undefined
         });

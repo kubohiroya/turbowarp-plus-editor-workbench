@@ -862,3 +862,115 @@ test('the layout menu hides the costume thumbnail of every sprite tab and rememb
         controller.dispose();
     }
 });
+
+function mountTwoSprites(t: TestContext, options: Record<string, unknown> = {}) {
+    const document = setupDom(t);
+    const store = Object.assign(new EventEmitter(), {
+        projectChanged: false,
+        getState: () => ({scratchGui: {projectChanged: store.projectChanged}}),
+        subscribe(listener: () => void) {
+            store.on('change', listener);
+            return () => { store.off('change', listener); };
+        }
+    });
+    Object.assign(document.defaultView, {ReduxStore: store});
+    const sprite = (id: string) => ({
+        id, x: 0, isOriginal: true, isStage: false, getName: () => id,
+        toJSON() { return {x: this.x, costume: 0, costumes: [] as object[], sounds: [] as object[]}; }
+    });
+    const [first, second] = [sprite('first'), sprite('second')];
+    const vm = Object.assign(new EventEmitter(), {
+        runtime: Object.assign(new EventEmitter(), {targets: [first, second]}), editingTarget: first,
+        setEditingTarget(id: string) {
+            this.editingTarget = this.runtime.targets.find(target => target.id === id);
+            this.emit('targetsUpdate');
+        }
+    });
+    const root = document.querySelector('main');
+    const selected: string[] = [];
+    const content = document.createElement('div');
+    const controller = mountSpriteTabs(root, content, {
+        vm, multiView: true, locale: 'ja', getSection: () => 0, activateSection() {}, resize() {},
+        selectTarget(id: string) { selected.push(id); vm.setEditingTarget(id); }, ...options
+    } as Parameters<typeof mountSpriteTabs>[2]);
+    const frame = () => new Promise(resolve => document.defaultView.requestAnimationFrame(resolve));
+    const markers = () => [...root.querySelectorAll<HTMLElement>('[data-tw-plus-unsaved-tab]')].map(marker => !marker.hidden);
+    return {store, vm, first, document, root, content, selected, controller, frame, markers};
+}
+
+test('a tab shows the unsaved marker for a changed sprite and for a document with edits', async t => {
+    const {store, vm, first, document, controller, frame, markers} = mountTwoSprites(t);
+    assert.deepEqual(markers(), [false, false]);
+    first.x = 10;
+    store.projectChanged = true;
+    store.emit('change');
+    await frame();
+    assert.deepEqual(markers(), [true, false]);
+    store.projectChanged = false;
+    store.emit('change');
+    assert.deepEqual(markers(), [false, false], 'saving clears the marker');
+
+    let panel: HTMLElement;
+    let disposed = 0;
+    getDocumentWorkspace(vm).open({reference: {providerId: 'notes', documentId: 'one'}, filename: 'a.yml',
+        mount(element) { panel = element; return {requestClose() {}, dispose() { disposed++; }}; }});
+    // The name turbowarp-plus-editor-document-editor dispatches.
+    const report = (draft: boolean, applied: boolean) => panel.dispatchEvent(new (document.defaultView as any).CustomEvent(
+        'tw-plus-document-edit-state', {detail: {draft, applied}}));
+    report(true, false);
+    assert.equal(markers().filter(Boolean).length, 1);
+    report(false, false);
+    assert.equal(markers().filter(Boolean).length, 0);
+    controller.dispose();
+    assert.equal(disposed, 1);
+    assert.equal(store.listenerCount('change'), 0);
+    assert.equal(vm.runtime.listenerCount('PROJECT_LOADED'), 0);
+});
+
+test('a tab change goes through the target switch, and one overtaken by another tab is dropped', t => {
+    const pending: {id: string; activate(): void}[] = [];
+    const {selected, controller} = mountTwoSprites(t, {
+        runTargetSwitch: (id: string, activate: () => void) => { pending.push({id, activate}); }
+    });
+    selected.length = 0;
+    controller.select('second');
+    assert.deepEqual(pending.map(({id}) => id), ['second']);
+    assert.deepEqual(selected, [], 'the editing target waits for the switch');
+    const [overtaken] = pending.splice(0);
+    controller.select('first');
+    overtaken.activate();
+    assert.deepEqual(selected, [], 'the overtaken switch does not select its sprite');
+    controller.select('second');
+    pending.at(-1).activate();
+    assert.deepEqual(selected, ['second']);
+    const late = pending.at(-1);
+    controller.dispose();
+    selected.length = 0;
+    late.activate();
+    assert.deepEqual(selected, [], 'a switch that runs after the workspace closed does nothing');
+});
+
+test('a click in an inactive tab activates it, except on a control the code view owns', t => {
+    const {document, content, selected, controller} = mountTwoSprites(t, {
+        viewAdapter: {capture: () => ({}), renderInactive() {}, restore() {},
+            ownsClick: (element: Element) => element.matches('[data-control]')}
+    });
+    // Take the area of the second tab while it is shown, then leave it for the first tab.
+    controller.select('second');
+    const inactive = content.parentElement;
+    controller.select('first');
+    assert.notEqual(content.parentElement, inactive);
+    const control = document.createElement('button');
+    control.setAttribute('data-control', '');
+    let clicks = 0;
+    control.addEventListener('click', () => { clicks++; });
+    const plain = document.createElement('span');
+    inactive.append(control, plain);
+    selected.length = 0;
+    control.click();
+    assert.equal(clicks, 1);
+    assert.deepEqual(selected, []);
+    plain.click();
+    assert.deepEqual(selected, ['second']);
+    controller.dispose();
+});
