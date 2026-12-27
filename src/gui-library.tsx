@@ -61,3 +61,30 @@ export function extendLibrary (LibraryComponent: new (props: any) => React.Compo
         }
     };
 }
+
+/** The tab the host adds to the extension library. `context` is what the GUI gave that library, its VM included. */
+export interface ExtensionLibraryTab {
+    tagProps: {tag: string; [name: string]: unknown};
+    classes?: HostTab['customClasses'];
+    render(filterQuery: string, context: any, onBusyChange: (busy: boolean) => void): React.ReactNode;
+}
+
+/** Add the host's tab to the GUI's extension library. It draws a library that `extendLibrary` has extended. */
+export function extendExtensionLibrary (ExtensionLibrary: new (props: any) => React.Component<any, any>,
+    tab?: ExtensionLibraryTab | null) {
+    if (!tab) return ExtensionLibrary;
+    return class extends ExtensionLibrary {
+        setBusy = (busy: boolean) => this.setState({busy});
+        renderTab = (filterQuery: string) => tab.render(filterQuery, this.props, this.setBusy);
+        render () {
+            const library = super.render() as Element;
+            return React.cloneElement(library, {
+                busy: this.state.busy ?? false,
+                customClasses: tab.classes,
+                customTag: tab.tagProps.tag,
+                renderCustomContent: this.renderTab,
+                tags: [...library.props.tags, tab.tagProps]
+            });
+        }
+    };
+}

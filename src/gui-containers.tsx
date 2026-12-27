@@ -370,5 +370,5 @@ export {
     extendSpriteList, extendSpriteSelector, extendStageHeader, extendStageSelector, extendStageWrapper,
     extendTargetPaneComponent, type StageTargetsHost
 } from './gui-stage-targets.js';
-export {extendLibrary} from './gui-library.js';
+export {extendExtensionLibrary, extendLibrary} from './gui-library.js';
 export {extendAssetPanel, extendAssetSelector} from './gui-asset-panel.js';
