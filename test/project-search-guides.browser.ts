@@ -220,6 +220,31 @@ test('choosing a block result marks the matches in the code area until the query
     assert.deepEqual(errors, []);
 });
 
+test('Ctrl/Cmd + F is left to an element that searches itself', async t => {
+    const browser = await chromium.launch({headless: true});
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.setContent(html);
+    await page.addStyleTag({content: css});
+    await page.addScriptTag({content: script});
+    await page.evaluate(() => {
+        document.body.insertAdjacentHTML('beforeend',
+            '<div data-tw-plus-find><textarea id="file"></textarea></div><textarea id="other"></textarea>');
+        document.addEventListener('keydown', event => {
+            if (event.key === 'f') {event.preventDefault(); document.body.dataset.received = 'yes';}
+        });
+    });
+    const file = page.locator('#file');
+    await file.press('ControlOrMeta+f');
+    await expect(file).toBeFocused();
+    await expect(page.locator('body')).toHaveAttribute('data-received', 'yes');
+    await page.locator('#other').press('ControlOrMeta+f');
+    await expect(page.locator('main input').first()).toBeFocused();
+    // Replacing across the project has no counterpart in the file.
+    await file.press('ControlOrMeta+Shift+F');
+    await expect(file).not.toBeFocused();
+});
+
 test('a replacement workspace restores only the current search guides without navigating again', async t => {
     const browser = await chromium.launch({headless: true});
     t.after(() => browser.close());

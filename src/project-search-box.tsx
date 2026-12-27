@@ -172,6 +172,8 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
             const find = (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey &&
                 event.key.toLowerCase() === 'f';
             if (!field.offsetWidth || (!find && !replace)) return;
+            // A text file being edited searches itself; replacing across the project keeps its own shortcut.
+            if (find && (event.target as Partial<Element> | null)?.closest?.('[data-tw-plus-find]')) return;
             event.preventDefault();
             event.stopPropagation();
             if (find) focusSearch();
