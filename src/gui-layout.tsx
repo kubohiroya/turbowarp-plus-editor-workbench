@@ -4,7 +4,7 @@
  * parts by the class names and props they carry, and puts them in the panels of the host's layout.
  */
 import React from 'react';
-import {childrenOf, contains, isElement, replace, withChildren, type Element} from './gui-elements.js';
+import {childrenOf, contains, find, isElement, replace, withChildren, type Element} from './gui-elements.js';
 
 /** What the layout gives for one drawing. The GUI's own page is drawn with none of it. */
 export interface EditorPageLayout {
@@ -130,7 +130,10 @@ export function extendGUI (GUIComponent: React.FunctionComponent<any>, ports: GU
         if (props.isPlayerOnly) return attached;
         const buttonInMenu = host.extensionInFileMenu === true && Boolean(props.canManageFiles);
         const withMenu = buttonInMenu ? replace(attached, isStyled('menuBarPosition'),
-            menuBar => React.cloneElement(menuBar, {onAddExtension: props.onExtensionButtonClick})) : attached;
+            menuBar => React.cloneElement(menuBar, {
+                onAddExtension: props.onExtensionButtonClick,
+                extensionIcon: find(page, isStyled('extensionButtonIcon'))?.props.src
+            })) : attached;
         return replace(withMenu, isStyled('flexWrapper'), body => {
             const {customStageSize} = props;
             const {stageSize} = childrenOf(childrenOf(body)[1])[0].props;
