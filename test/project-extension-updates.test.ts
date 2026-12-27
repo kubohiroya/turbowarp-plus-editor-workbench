@@ -232,7 +232,7 @@ test('the screen shows each extension as the security dialog does, from its head
     const dom = openPage();
     t.after(() => dom.window.close());
     const {document} = dom.window;
-    const code = '// Name: Sample tool\n// ID: sample\n// Description: Says hello.\n// By: Someone\n// Version: 1.0.0\n';
+    const code = '// Name: Sample tool\n// ID: sample\n// Description: Says hello.\n// By: Someone\n';
     const entry = (sha256: string) => ({id, name: 'Catalog name', description: 'From the catalog.', version: '1.0.0',
         execution: 'sandboxed', dependencies: [], sha256, url: 'https://example.com/sample.js'});
     const show = async (sha256: string) => {
@@ -254,7 +254,9 @@ test('the screen shows each extension as the security dialog does, from its head
     const listed = await show(hex(encode(code)));
     assert.match(listed.before, /Sample tool.*Says hello\..*Someone/s);
     assert.match(listed.after, /Catalog name.*From the catalog\./s);
-    assert.doesNotMatch(listed.before, /Unknown version/, 'the header states the version');
+    assert.match(listed.before, /Unknown version/);
+    assert.match(listed.after, /Version 1\.0\.0/i);
+    assert.doesNotMatch(listed.after, /Unknown version/, 'the catalog states the version');
     listed.view.dispose();
     const other = await show('0'.repeat(64));
     assert.equal(other.after, other.before, 'the catalog does not describe other code under the same ID');
