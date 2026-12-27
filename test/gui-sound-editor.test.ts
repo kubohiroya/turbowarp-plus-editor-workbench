@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
-import {createAssetEditSession, moveSoundHistory} from '@kubohiroya/turbowarp-plus-editor-code-views/asset-edit-session';
+import {createAssetEditSession} from '@kubohiroya/turbowarp-plus-editor-code-views/asset-edit-session';
 import {extendSoundEditor} from '../dist/gui-containers.js';
+
+/** As the host does it: the history moves when the sound is accepted. */
+const moveHistory = async (editor: any, direction: 'undo' | 'redo') => {
+    const [from, to] = direction === 'undo' ? [editor.undoStack, editor.redoStack] : [editor.redoStack, editor.undoStack];
+    const {samples, sampleRate, trimStart, trimEnd} = from.at(-1);
+    const accepted = () => {
+        to.push(editor.getUndoItem());
+        from.pop();
+    };
+    if (await editor.submitNewSamples(samples, sampleRate, accepted)) editor.setState({trimStart, trimEnd}, () => editor.handlePlay());
+};
 
 /** Encodes, stores and undoes as the GUI's editor does. Each encoding and each effect waits to be let through. */
 const setup = () => {
@@ -52,7 +63,7 @@ const setup = () => {
         handleRedo () { assert.fail('the host moves the history'); }
     }
     const Extended = extendSoundEditor(SoundEditor as any,
-        {createSession: () => createAssetEditSession('sound'), moveHistory: moveSoundHistory});
+        {createSession: () => createAssetEditSession('sound'), moveHistory});
     const sounds = [{}, {}];
     const target = {id: 'cat', getSounds: () => sounds, getCostumes: () => []};
     const vm = {editingTarget: target, runtime: {getTargetById: () => target}};
