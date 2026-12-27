@@ -4,7 +4,7 @@
  * these take the drawn elements, find the parts by their order, and add or replace what the host has.
  */
 import React from 'react';
-import {childrenOf, withChildren, type Element} from './gui-elements.js';
+import {childrenOf, drawnBy, withChildren, type Element} from './gui-elements.js';
 
 type Component = React.FunctionComponent<any>;
 
@@ -47,11 +47,6 @@ export interface StageTargetsHost {
 
 const joined = (...names: unknown[]) => names.filter(Boolean).join(' ');
 const noHost: StageTargetsHost = {};
-
-/** The GUI's components here have no state of their own, so their elements can be taken as they draw them. */
-const drawnBy = (Drawn: Component, draw: (props: any) => React.ReactNode): Component =>
-    Object.assign((props: any) => draw(props) as React.ReactElement,
-        {propTypes: Drawn.propTypes, defaultProps: Drawn.defaultProps});
 
 /** Show the stage in the host's panel, at the width that the layout gives it. */
 export function extendStageWrapper (StageWrapper: Component, {StagePanel}: StageTargetsHost = noHost) {

@@ -366,3 +366,4 @@ export {
     extendTargetPaneComponent, type StageTargetsHost
 } from './gui-stage-targets.js';
 export {extendLibrary} from './gui-library.js';
+export {extendAssetPanel, extendAssetSelector} from './gui-asset-panel.js';
