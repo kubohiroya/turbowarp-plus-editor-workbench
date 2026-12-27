@@ -360,3 +360,4 @@ export function extendBlocks (Blocks: ContainerClass<BlocksParts> & {defaultOpti
 }
 
 export {extendMenuBar, type MenuBarHost, type MenuBarPorts} from './gui-menu-bar.js';
+export {extendGUI, type EditorPageLayout, type GUILayoutHost, type GUILayoutPorts} from './gui-layout.js';
