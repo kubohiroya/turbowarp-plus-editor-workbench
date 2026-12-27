@@ -21,3 +21,9 @@ export const replace = (node: any, matches: (element: Element) => boolean, chang
     return contains(node, matches) ?
         withChildren(node, childrenOf(node).map(child => replace(child, matches, change))) : node;
 };
+
+type Component = React.FunctionComponent<any>;
+/** Draw a component of the GUI that has no state of its own, so that its elements can be taken as it draws them. */
+export const drawnBy = (Drawn: Component, draw: (props: any) => React.ReactNode): Component =>
+    Object.assign((props: any) => draw(props) as React.ReactElement,
+        {propTypes: Drawn.propTypes, defaultProps: Drawn.defaultProps});
