@@ -54,7 +54,7 @@ test('standalone extension control renders its visibility, focus, label and comp
     assert.equal(button(), null);
 });
 
-test('menu places host controls after debugger and recorder, before the extension tray', t => {
+test('menu places host controls after the recorder and before the extension tray, and leaves the debugger to the Panels menu', t => {
     const {document, host, service, render} = mountView(t);
     const debuggerElement = document.createElement('div');
     debuggerElement.innerHTML = '<button data-tw-stage-button>Debug</button>';
@@ -64,7 +64,7 @@ test('menu places host controls after debugger and recorder, before the extensio
     service.api.addButton({id: 'details', label: 'Details', text: 'Details', icon: '+', onClick() {}}).update({visible: true});
     const pair = React.createElement('button', {'data-pair-control': true}, 'Pair');
     render({menuLocale: 'ja', children: pair});
-    assert.deepEqual([...host.querySelectorAll('button')].map(element => element.textContent), ['Debug', '🎥', 'Pair', '+']);
+    assert.deepEqual([...host.querySelectorAll('button')].map(element => element.textContent), ['🎥', 'Pair', '+']);
     render({children: pair});
     assert.equal(host.querySelector('[data-pair-control]'), null);
     React.act(() => {service.setDebuggerButton(null); service.setRecordButton(null);});
@@ -94,4 +94,63 @@ test('standalone recorder mirrors a detached add-on element and forwards activat
     assert.equal(button()?.getAttribute('aria-pressed'), 'true');
     React.act(() => service.setRecordButton(null));
     assert.equal(button(), null);
+});
+
+const recordButtonOf = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('.tw-stage-controls__record button');
+const menuItems = (host: HTMLElement) => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+
+test('the recorders share one button, which offers them in a menu and leaves the extension tray alone', async t => {
+    const {document, host, service, render} = mountView(t);
+    const calls: string[] = [];
+    const element = document.createElement('span');
+    element.textContent = '録画';
+    element.addEventListener('click', () => calls.push('stage'));
+    service.setRecordButton(element, '録画');
+    const part = service.recordActions.addButton({
+        id: 'plus-recorder', label: '画面の一部を録画', icon: '🎬', onClick: () => calls.push('part')
+    });
+    render({menuLocale: 'ja'});
+    React.act(() => recordButtonOf(host)!.click());
+    assert.deepEqual(calls, ['stage'], 'an action that is not visible leaves the single recorder as it was');
+
+    React.act(() => part.update({visible: true}));
+    assert.equal(host.querySelectorAll('button').length, 1);
+    assert.equal(host.querySelector('[role="group"]'), null, 'not in the extension tray');
+    assert.equal(recordButtonOf(host)!.getAttribute('aria-label'), '録画');
+    assert.equal(recordButtonOf(host)!.getAttribute('aria-haspopup'), 'menu');
+    React.act(() => recordButtonOf(host)!.click());
+    assert.deepEqual(calls, ['stage'], 'opening the menu records nothing');
+    assert.deepEqual(menuItems(host).map(item => item.textContent), ['🎥ステージを録画', '🎬画面の一部を録画']);
+    React.act(() => menuItems(host)[1]!.click());
+    assert.equal(menuItems(host).length, 0);
+    React.act(() => recordButtonOf(host)!.click());
+    React.act(() => menuItems(host)[0]!.click());
+    assert.deepEqual(calls, ['stage', 'part', 'stage']);
+
+    // While the add-on records, stopping it takes one press.
+    await React.act(async () => {element.textContent = '録画を停止';});
+    assert.equal(recordButtonOf(host)!.textContent, '🎥録画を停止');
+    React.act(() => recordButtonOf(host)!.click());
+    assert.deepEqual(calls, ['stage', 'part', 'stage', 'stage']);
+    await React.act(async () => {element.textContent = '録画';});
+    assert.equal(recordButtonOf(host)!.getAttribute('aria-haspopup'), 'menu');
+
+    recordButtonOf(host)!.blur();
+    part.focus();
+    assert.equal(document.activeElement, recordButtonOf(host), 'a closed recorder gives the focus back');
+});
+
+test('without the add-on a single recorder starts from the button, and a project load keeps it', t => {
+    const {host, service, render} = mountView(t);
+    let opened = 0;
+    const part = service.recordActions.addButton({id: 'plus-recorder', label: 'Record part of the screen', onClick: () => opened++});
+    part.update({visible: true});
+    render({menuLocale: 'en'});
+    assert.equal(recordButtonOf(host)!.getAttribute('aria-label'), 'Record part of the screen');
+    React.act(() => recordButtonOf(host)!.click());
+    assert.equal(opened, 1);
+    React.act(() => service.clear());
+    assert.ok(recordButtonOf(host));
+    React.act(() => part.dispose());
+    assert.equal(recordButtonOf(host), null);
 });

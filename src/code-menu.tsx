@@ -6,7 +6,6 @@
  * only the labels and their order. It keeps its own open state: clicking elsewhere, another menu
  * included, closes it through the GUI's `MenuLabel`.
  */
-import {modes, presentationLabels, type Presentation} from './panel-host.ts';
 import React from 'react';
 import type {SearchProject} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search';
 import {duplicateCodeOpener} from './duplicate-code.js';
@@ -37,7 +36,6 @@ export interface CodeCommands {
 export type CodeMenuIcon = 'cleanup' | 'calls' | 'collapse' | 'expand' | 'delete' | 'findAndReplace';
 
 export interface CodeMenuProps {
-    inspectData?(mode: Presentation): void;
     locale: string;
     /** The project's VM. "Find Duplicate Code…" opens what the editor tabs connected for `vm.runtime`. */
     vm?: {runtime?: SearchProject};
@@ -94,8 +92,7 @@ export function CodeMenu(props: CodeMenuProps) {
     const t = /^ja(?:-|$)/i.test(locale) ? text.ja : text.en;
     const code = open ? getCode() : undefined;
     const usable = Boolean(code?.canArrange());
-    const [expanded, expand] = React.useState(false);
-    const close = () => {expand(false); setOpen(false);};
+    const close = () => setOpen(false);
     const run = (action: (commands: CodeCommands) => void) => () => {
         const current = getCode();
         close();
@@ -151,16 +148,6 @@ export function CodeMenu(props: CodeMenuProps) {
                     current?.();
                 }, 'findAndReplace')}
             </MenuSection>
-            {props.inspectData && <MenuSection>
-                <MenuItem><button type="button" className="tw-edit-menu__command" aria-expanded={expanded}
-                    onClick={() => expand(!expanded)}>
-                    {t === text.ja ? 'データ構造の観察' : 'Data Structure Inspector'} {expanded ? '▾' : '▸'}
-                </button></MenuItem>
-                {expanded && modes.map(mode => item(mode, presentationLabels(t === text.ja)[mode], true, () => {
-                    close();
-                    props.inspectData(mode);
-                }))}
-            </MenuSection>}
         </MenuBarMenu>
     </MenuLabel>;
 }

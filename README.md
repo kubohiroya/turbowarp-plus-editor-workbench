@@ -172,7 +172,7 @@ These moved here from `packages/editor-ui` and `packages/editor-backpack` in tur
 | `./project-file-menu`, `./project-file-dialogs` | The File menu, Create New Project… (in memory, a folder, or a new GitHub repository), Save a Copy of the Project (current, embedded or folder, and a new GitHub repository), save names, the export view and the extension storage form |
 | `./project-search` | The project-wide search and replace box (the search itself is in `@kubohiroya/turbowarp-plus-editor-project-model`). Choosing a block result marks the matches in the same sprite in the code area with bands and scrollbar ticks. The focused row and its guides are yellow. Other matches are light gray (`@kubohiroya/turbowarp-plus-editor-block-guides`). The marks go when the query changes, on Esc, when another result is chosen, or when switching sprites |
 | `./project-load-progress`, `./project-load-progress-view`, `./project-size-approval` | Loading progress, and asking before opening a project over the standard size limit |
-| `./stage-controls`, `./stage-controls-view` | The stage controls that extensions register, and their view on the menu bar with the debugger and recorder buttons |
+| `./stage-controls`, `./stage-controls-view` | The stage controls that extensions register, and their view on the menu bar with the record button. The editor's own recorders register through `recordActions.addButton`; with two or more ways to record, counting the add-on, the record button opens a menu |
 | `./restart-indicator` | `attachRestartIndicator(button, {runtime, locale})` turns the host's green flag into a restart arrow while the project runs, and returns a dispose function |
 | `./stale-page` | Recovers a page that the browser kept from an older build and whose scripts are gone (`stalePageScript`). The site builder writes the returned code into a `<script>` in the head. While loading, the page reloads at most once a minute; once a project is open, it asks the user to save and reload |
 | `./busy-cursor`, `./browser-tab-title` | The wait cursor around blocking work, and the browser tab title |
@@ -186,7 +186,7 @@ Load those stylesheets as global stylesheets, together with the `styles.css` of 
 
 From 0.55.0 the CSS module `./project-dialog.css` is gone. A host stops importing it: `createProjectDialogService` no longer reads `styles` (only `snackbarStyles`), and the `className` option of `approveProjectPayloads` and `confirmLargeProject` is ignored, so a host's class cannot restyle the frame.
 
-The debugger button comes from a GUI add-on. When handing it to `setDebuggerButton`, the host marks the add-on's button with `data-tw-stage-button`, its icon with `data-tw-stage-button-icon` and its content with `data-tw-stage-button-content`; the stylesheet and the keyboard handling use those marks instead of the GUI's class names.
+The debugger button comes from a GUI add-on and is not shown: the debugger opens from the Panels menu. The host still hands the button to `setDebuggerButton`, because the add-on marks unread logs on it. Pass the same service to `renderPanelMenu` as `stageControls`, and the Panels menu shows a dot while there are unread logs.
 
 These came from the same author and changed from GPL-3.0 to MPL-2.0 in the move. The provenance audit is in the provenance audit (7b) section of the [migration plan in turbowarp-plus-packages](https://github.com/kubohiroya/turbowarp-plus-packages/blob/main/docs/editor-migration-plan.ja.md). The Mark GitHub and Law icons in the project menu are from GitHub Octicons (MIT); see `NOTICE`.
 

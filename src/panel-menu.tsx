@@ -9,10 +9,15 @@ import {panelEntries, type PanelEntry} from './panel-registry.js';
 import {paintIcon, panelViews} from './panel-icons.js';
 import {MenuSubmenu, type SubmenuOpening} from './menu-submenu.js';
 import type {CodeMenuProps} from './code-menu.js';
+import type {createStageControlsService} from './stage-controls.js';
 
-export interface PanelMenuProps extends Pick<CodeMenuProps, 'locale' | 'inspectData' | 'MenuLabel' | 'MenuBarMenu' |
+export interface PanelMenuProps extends Pick<CodeMenuProps, 'locale' | 'MenuLabel' | 'MenuBarMenu' |
     'MenuSection' | 'MenuItem' | 'menuClassName' | 'labelClassName' | 'caret' | 'place'> {
     vm: object;
+    /** Opens the data inspector. Without it the menu does not list the inspector. */
+    inspectData?(mode: Presentation): void;
+    /** Tells whether the debugger has unread logs, which the menu marks with a dot. */
+    stageControls?: Pick<ReturnType<typeof createStageControlsService>, 'onDebuggerUnread'> | null;
 }
 
 const choices: Presentation[] = ['drawer', 'tab', 'window'];
@@ -31,10 +36,16 @@ function EntryIcon({icon}: {icon: string}) {
     return <img ref={image} className="tw-panel-menu__icon" width={18} height={18} alt="" draggable={false} />;
 }
 
-export function PanelMenu({vm, locale, inspectData, MenuLabel, MenuBarMenu, MenuSection, MenuItem,
+function UnreadDot({ja}: {ja: boolean}) {
+    return <span className="tw-panel-menu__unread" role="img" aria-label={ja ? '未読のログがあります' : 'Unread logs'} />;
+}
+
+export function PanelMenu({vm, locale, inspectData, stageControls, MenuLabel, MenuBarMenu, MenuSection, MenuItem,
     menuClassName, labelClassName, caret, place = 'right'}: PanelMenuProps) {
     const [open, setOpen] = React.useState(false);
     const [submenu, setSubmenu] = React.useState<{id: string; opening: SubmenuOpening} | null>(null);
+    const [unread, setUnread] = React.useState(false);
+    React.useEffect(() => stageControls?.onDebuggerUnread(setUnread), [stageControls]);
     const ja = /^ja(?:-|$)/i.test(locale);
     const close = () => {setSubmenu(null); setOpen(false);};
     const start = React.useRef<HTMLSpanElement>(null);
@@ -74,6 +85,7 @@ export function PanelMenu({vm, locale, inspectData, MenuLabel, MenuBarMenu, Menu
     return <MenuLabel open={open} onOpen={() => setOpen(true)} onClose={close}>
         {panelIcon}
         <span className={labelClassName}>{ja ? 'パネル' : 'Panels'}</span>
+        {unread && <UnreadDot ja={ja} />}
         {caret && <img src={caret} draggable={false} width={8} height={5} alt="" />}
         <MenuBarMenu className={menuClassName} open={open} place={place}>
             <span ref={start} hidden />
@@ -84,6 +96,7 @@ export function PanelMenu({vm, locale, inspectData, MenuLabel, MenuBarMenu, Menu
                     const opening = submenu?.id === entry.id ? submenu.opening : undefined;
                     return <MenuSubmenu key={entry.id} command={entry.id} label={entry.label(ja)}
                         icon={entry.icon && <EntryIcon icon={entry.icon} />} MenuItem={MenuItem}
+                        badge={unread && entry.id === 'debugger' && <UnreadDot ja={ja} />}
                         opening={opening} onOpen={next => setSubmenu(value =>
                             value?.id === entry.id && value.opening === 'press' ? value : {id: entry.id, opening: next})}
                         onClose={from => setSubmenu(value =>

@@ -16,6 +16,8 @@ test('the Panels menu lists the views in order and chooses one place for each', 
     const {registerPanel} = await import('../dist/panel-registry.js');
     const h = React.createElement;
     const vm = {};
+    const {createStageControlsService} = await import('../dist/stage-controls.js');
+    const stageControls = createStageControlsService();
     const calls: string[] = [];
     let mode: string | null = 'tab';
     registerPanel(vm, {id: 'variables', order: 20, label: ja => ja ? '変数一覧' : 'Variable list', mode: () => null,
@@ -30,7 +32,7 @@ test('the Panels menu lists the views in order and chooses one place for each', 
         dom.window.close();
         for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key);
     });
-    act(() => root.render(h(PanelMenu as any, {vm, locale: 'ja', inspectData: (value: string) => calls.push('inspect ' + value), MenuLabel,
+    act(() => root.render(h(PanelMenu as any, {vm, locale: 'ja', stageControls, inspectData: (value: string) => calls.push('inspect ' + value), MenuLabel,
         MenuBarMenu: ({open, children}: any) => open ? h('ul', null, children) : null,
         MenuSection: ({children}: any) => h(React.Fragment, null, children), MenuItem: ({children}: any) => h('li', null, children)})));
     const document = dom.window.document;
@@ -60,4 +62,24 @@ test('the Panels menu lists the views in order and chooses one place for each', 
     act(() => triggers()[2].click());
     act(() => items()[1].click());
     assert.deepEqual(calls, ['stage drawer', 'stage hide', 'variables window', 'inspect tab']);
+
+    // The debugger has no button of its own, so unread logs are marked here.
+    registerPanel(vm, {id: 'debugger', order: 30, label: ja => ja ? 'デバッグ' : 'Debugger', mode: () => null, show() {}, hide() {}});
+    const dots = () => [...document.querySelectorAll('.tw-panel-menu__unread')];
+    const addon = document.createElement('div');
+    addon.innerHTML = '<div><div></div></div>';
+    act(() => stageControls.setDebuggerButton(addon));
+    assert.equal(dots().length, 0);
+    await act(async () => {addon.firstElementChild!.firstElementChild!.classList.add('sa-debugger-unread');});
+    assert.equal(dots().length, 1);
+    assert.equal(dots()[0].getAttribute('aria-label'), '未読のログがあります');
+    openMenu();
+    assert.deepEqual(triggers().map(button => button.querySelectorAll('.tw-panel-menu__unread').length), [0, 0, 1, 0]);
+    await act(async () => {addon.firstElementChild!.firstElementChild!.classList.remove('sa-debugger-unread');});
+    assert.equal(dots().length, 0);
+    // Turning the add-on off takes its button, and with it the mark, away.
+    await act(async () => {addon.firstElementChild!.firstElementChild!.classList.add('sa-debugger-unread');});
+    assert.equal(dots().length, 2, 'the open menu marks its label and the debugger');
+    act(() => stageControls.setDebuggerButton(null));
+    assert.equal(dots().length, 0);
 });
