@@ -5,8 +5,8 @@
  * stays as the GUI drew it.
  */
 import React from 'react';
+import {childrenOf, contains, isElement, replace, withChildren, type Element} from './gui-elements.js';
 
-type Element = React.ReactElement<any>;
 type Render<Props = any> = (props: Props) => React.ReactNode;
 
 /** The parts of the host that the menu bar shows, read again for each drawing: a distribution can replace any. */
@@ -49,24 +49,6 @@ interface MenuBarParts {
     handleClickRestorePoints(): void;
     restoreOptionMessage(deletedItem: string): React.ReactNode;
 }
-
-const isElement = (node: unknown): node is Element => React.isValidElement(node);
-/** The children as they were given, so that each part keeps its place and its state. */
-const childrenOf = (element: Element): any[] => {
-    const {children} = element.props;
-    return Array.isArray(children) ? children : [children];
-};
-const withChildren = (element: Element, children: React.ReactNode[], props?: object) =>
-    React.cloneElement(element, props, ...children);
-const contains = (node: unknown, matches: (element: Element) => boolean): boolean => isElement(node) &&
-    (matches(node) || childrenOf(node).some(child => contains(child, matches)));
-/** Give a new version of each matching element, at any depth that the drawn elements show. */
-const replace = (node: any, matches: (element: Element) => boolean, change: (element: Element) => React.ReactNode): any => {
-    if (!isElement(node)) return node;
-    if (matches(node)) return change(node);
-    return contains(node, matches) ?
-        withChildren(node, childrenOf(node).map(child => replace(child, matches, change))) : node;
-};
 
 const defaultTitle = {id: 'tw.gui.defaultProjectTitle', defaultMessage: 'Project'};
 
