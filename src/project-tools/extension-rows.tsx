@@ -13,8 +13,8 @@ export interface ExtensionRowView {
     metadata: ExtensionMetadata;
     /** Whether the host's catalog lists exactly this code. */
     listed?: boolean;
-    /** Where the code comes from and how it is stored. */
-    details?: string;
+    /** Where the code comes from and how it is stored, for the metadata the row shows: the catalog may add a version. */
+    details?(metadata: ExtensionMetadata): string;
     /** The controls of this extension, built by the form. */
     controls: HTMLElement;
 }
@@ -25,8 +25,9 @@ const Controls = React.memo(({element}: {element: HTMLElement}) =>
 
 /** Draw the rows into `list`; drawing again changes what a row says and keeps its controls. */
 export function renderExtensionRows(list: HTMLElement, locale: string, rows: readonly ExtensionRowView[]) {
-    render(<>{rows.map(({id, metadata, listed = false, details, controls}) =>
-        <ExtensionRow
+    render(<>{rows.map(({id, metadata, listed = false, details, controls}) => {
+        const text = details?.(metadata);
+        return <ExtensionRow
             key={id}
             metadata={metadata}
             ids={[id]}
@@ -34,8 +35,9 @@ export function renderExtensionRows(list: HTMLElement, locale: string, rows: rea
             trusted={listed}
             plusFamily={listed}
             itemProps={{'data-extension-id': id}}
-            details={details ? <p className="twextsec-source" title={details}>{details}</p> : undefined}
-        ><Controls element={controls} /></ExtensionRow>)}</>, list);
+            details={text ? <p className="twextsec-source" title={text}>{text}</p> : undefined}
+        ><Controls element={controls} /></ExtensionRow>;
+    })}</>, list);
 }
 
 export const removeExtensionRows = (list: HTMLElement) => { unmountComponentAtNode(list); };
