@@ -246,3 +246,115 @@ export function extendFileUploader (Uploader: ContainerClass<FileUploaderParts> 
         }
     };
 }
+
+interface BlocksParts {
+    workspace: any;
+    ScratchBlocks: any;
+    attachVM(): void;
+    detachVM(): void;
+    onWorkspaceUpdate(data: {xml: string}): void;
+}
+
+interface Disposable {dispose(): void}
+
+/** What the code area needs from the code views while the GUI loads another sprite into it. */
+export interface CodeWorkspace extends Disposable {
+    blockListener(event: any): void;
+    beforeReload(): void;
+    load(action: () => void): void;
+    afterReload(): void;
+}
+
+/**
+ * Attach the code views and the script tools to the code area, and report when its workspace is ready and about to
+ * be disposed. `layoutWidth`, `onWorkspaceReady` and `onWorkspaceWillDispose` stay here: the GUI hands every prop it
+ * does not know to the element it draws.
+ */
+export function extendBlocks (Blocks: ContainerClass<BlocksParts> & {defaultOptions?: any}, {
+    attachCodeWorkspace, attachScriptTools, startupReady, onError
+}: {
+    attachCodeWorkspace?(context: any): CodeWorkspace;
+    attachScriptTools?(context: any): Disposable | null;
+    startupReady(): Promise<unknown>;
+    onError(error: unknown): void;
+}) {
+    const Owner = React.createContext<{
+        ready(workspace: any, blocks: any): void; willDispose(): void;
+    }>({ready () {}, willDispose () {}});
+
+    class AttachedBlocks extends Blocks {
+        static contextType = Owner;
+        declare context: React.ContextType<typeof Owner>;
+        code: CodeWorkspace | undefined;
+        tools: Disposable | null | undefined;
+        // The GUI calls this once its workspace exists, and detachVM just before it disposes of the workspace.
+        attachVM () {
+            const {props: {vm, options, isRtl, theme, locale}, workspace, ScratchBlocks} = this;
+            const colours = theme.getBlockColors();
+            const defaults = Blocks.defaultOptions;
+            this.code = attachCodeWorkspace?.({vm, ScratchBlocks, workspace, onError, options: {
+                ...defaults, ...options, rtl: isRtl, colours,
+                zoom: {...defaults?.zoom, ...options?.zoom},
+                grid: {...defaults?.grid, colour: colours.gridColor, ...options?.grid}
+            }});
+            super.attachVM();
+            this.listenThroughCode();
+            this.tools = attachScriptTools?.({vm, ScratchBlocks, workspace, document, locale, onError,
+                canUse: () => this.props.isVisible && !this.props.anyModalVisible});
+            this.context.ready(workspace, ScratchBlocks);
+        }
+        detachVM () {
+            super.detachVM();
+            this.code?.dispose();
+            this.tools?.dispose();
+            this.context.willDispose();
+        }
+        // The GUI adds the VM's own listener. The code views pass on only the edits of the sprite shown.
+        listenThroughCode () {
+            if (!this.code) return;
+            this.workspace.removeChangeListener(this.props.vm.blockListener);
+            this.workspace.addChangeListener(this.code.blockListener);
+        }
+        onWorkspaceUpdate (data: {xml: string}) {
+            const {code} = this;
+            if (!code) {
+                super.onWorkspaceUpdate(data);
+                return;
+            }
+            code.beforeReload();
+            this.workspace.removeChangeListener(code.blockListener);
+            try {
+                code.load(() => super.onWorkspaceUpdate(data));
+            } finally {
+                this.listenThroughCode();
+            }
+            code.afterReload();
+        }
+    }
+
+    return class extends React.Component<any> {
+        attached: {workspace: any; blocks: any} | undefined;
+        owner = {
+            ready: (workspace: any, blocks: any) => {
+                this.attached = {workspace, blocks};
+                this.props.onWorkspaceReady?.(workspace, blocks, startupReady());
+            },
+            willDispose: () => {
+                this.attached = undefined;
+                this.props.onWorkspaceWillDispose?.();
+            }
+        };
+        componentDidUpdate (previous: any) {
+            const {isVisible, layoutWidth, stageSize, customStageSize} = this.props;
+            // The GUI measures again by itself when the code area appears or the stage changes its size.
+            if (this.attached && isVisible && previous.isVisible && layoutWidth !== previous.layoutWidth &&
+                stageSize === previous.stageSize && customStageSize === previous.customStageSize) {
+                this.attached.blocks.svgResize(this.attached.workspace);
+            }
+        }
+        render () {
+            const {layoutWidth, onWorkspaceReady, onWorkspaceWillDispose, ...props} = this.props;
+            return <Owner.Provider value={this.owner}><AttachedBlocks {...props} /></Owner.Provider>;
+        }
+    };
+}

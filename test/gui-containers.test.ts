@@ -257,3 +257,100 @@ test('a project file opens in a new tab, or replaces the project only once it ha
     render(React.createElement(Host, {...props, showOpenFilePicker: null}));
     assert.equal(uploader.props.showOpenFilePicker, null, 'without the picker the GUI uses its own input');
 });
+
+test('the code area works through the code views, and lets go of everything before its workspace goes', async t => {
+    const {React, render, extendBlocks} = await mount(t);
+    const log: any[] = [];
+    const listeners: any[] = [];
+    const workspace = {addChangeListener: f => listeners.push(f), dispose: () => log.push('disposed'),
+        removeChangeListener: f => {if (listeners.includes(f)) listeners.splice(listeners.indexOf(f), 1);}};
+    const vm = {blockListener() {}};
+    const blocks = {svgResize: of => log.push(['resize', of === workspace])};
+    let area: any;
+    // The GUI's own code area, as far as its workspace, its listener and its props go.
+    class Blocks extends React.Component<any> {
+        static defaultOptions = {zoom: {controls: true, startScale: 0.675}, grid: {spacing: 40}};
+        workspace: any;
+        ScratchBlocks = blocks;
+        constructor(props) {
+            super(props);
+            this.attachVM = this.attachVM.bind(this);
+            this.onWorkspaceUpdate = this.onWorkspaceUpdate.bind(this);
+            area = this;
+        }
+        componentDidMount() {this.workspace = workspace; this.attachVM(); log.push('mounted');}
+        componentWillUnmount() {this.detachVM(); this.workspace.dispose();}
+        attachVM() {workspace.addChangeListener(vm.blockListener); log.push('attach');}
+        detachVM() {log.push('detach');}
+        onWorkspaceUpdate({xml}) {
+            workspace.removeChangeListener(vm.blockListener);
+            log.push(['load', xml, listeners.length]);
+            if (xml === 'broken') throw new Error(xml);
+            workspace.addChangeListener(vm.blockListener);
+        }
+        render() {
+            const {vm: _vm, isVisible, anyModalVisible, options, theme, isRtl, locale, stageSize, ...props} = this.props;
+            return React.createElement('i', props);
+        }
+    }
+    const code = {blockListener() {}, beforeReload: () => log.push('before'), afterReload: () => log.push('after'),
+        load: action => {log.push('quiet'); action(); log.push('loud');}, dispose: () => log.push('code gone')};
+    let context: any;
+    let tools: any;
+    const ready = Promise.resolve();
+    const Area: any = extendBlocks(Blocks as any, {startupReady: () => ready, onError: assert.fail,
+        attachCodeWorkspace: value => {context = value; log.push('code'); return code;},
+        attachScriptTools: value => {tools = value; log.push('tools'); return {dispose: () => log.push('tools gone')};}});
+    const props = {vm, isVisible: true, anyModalVisible: false, isRtl: false, locale: 'ja', stageSize: 'full', layoutWidth: 500,
+        options: {media: 'static/'}, theme: {getBlockColors: () => ({gridColor: '#ddd'})},
+        onWorkspaceReady: (...args) => log.push(['ready', args[0] === workspace, args[1] === blocks, args[2] === ready]),
+        onWorkspaceWillDispose: () => log.push('will dispose')};
+    const show = update => {render(React.createElement(Area, Object.assign(props, update))); return log.splice(0);};
+
+    assert.deepEqual(show({}), ['code', 'attach', 'tools', ['ready', true, true, true], 'mounted']);
+    assert.deepEqual(context.options, {media: 'static/', rtl: false, colours: {gridColor: '#ddd'},
+        zoom: {controls: true, startScale: 0.675}, grid: {spacing: 40, colour: '#ddd'}});
+    assert.deepEqual([context.vm === vm, context.workspace === workspace, tools.locale], [true, true, 'ja']);
+    assert.equal(document.querySelector('i')!.attributes.length, 0);
+    const throughCode = () => listeners.length === 1 && listeners[0] === code.blockListener;
+    assert.ok(throughCode());
+
+    area.onWorkspaceUpdate({xml: 'cat'});
+    assert.deepEqual(log.splice(0), ['before', 'quiet', ['load', 'cat', 0], 'loud', 'after']);
+    assert.ok(throughCode());
+    assert.throws(() => area.onWorkspaceUpdate({xml: 'broken'}), /broken/);
+    assert.ok(throughCode(), 'edits still reach the project after a failed load');
+    log.length = 0;
+
+    assert.deepEqual(show({layoutWidth: 600}), [['resize', true]]);
+    assert.deepEqual(show({}), []);
+    assert.deepEqual(show({layoutWidth: 700, stageSize: 'small'}), [], 'the GUI resizes with the stage');
+    assert.equal(tools.canUse(), true);
+    show({anyModalVisible: true});
+    assert.equal(tools.canUse(), false);
+    assert.deepEqual(show({isVisible: false, layoutWidth: 800}), []);
+    render(null);
+    assert.deepEqual(log, ['detach', 'code gone', 'tools gone', 'will dispose', 'disposed']);
+});
+
+test('without the code views, the code area keeps the listener of the GUI', async t => {
+    const {React, render, extendBlocks} = await mount(t);
+    const listeners: any[] = [];
+    const vm = {blockListener() {}};
+    let area: any;
+    class Blocks extends React.Component<any> {
+        workspace = {addChangeListener: f => listeners.push(f), removeChangeListener: () => assert.fail()};
+        loaded: any;
+        componentDidMount() {area = this; this.attachVM();}
+        attachVM() {this.workspace.addChangeListener(vm.blockListener);}
+        detachVM() {}
+        onWorkspaceUpdate(data) {this.loaded = data;}
+        render() {return null;}
+    }
+    const Area: any = extendBlocks(Blocks as any, {startupReady: () => Promise.resolve(), onError: assert.fail});
+    render(React.createElement(Area, {vm, theme: {getBlockColors: () => ({})}}));
+    assert.deepEqual(listeners, [vm.blockListener]);
+    const data = {xml: ''};
+    area.onWorkspaceUpdate(data);
+    assert.equal(area.loaded, data);
+});
