@@ -1,10 +1,12 @@
 import React, {createElement as element, type ComponentType} from 'react';
 import {stageMenuItems} from './stage-settings.ts';
 import {drawerPinIcon} from './drawer-views.ts';
+import {panelViews} from './panel-icons.ts';
 
 const labels = {
     ja: {
         open: '実行画面を開く',
+        openDebugger: 'デバッガーを開く',
         menu: '実行画面の開き方',
         window: '別ウィンドウで表示',
         tab: 'タブで表示',
@@ -14,6 +16,7 @@ const labels = {
     },
     en: {
         open: 'Open run view',
+        openDebugger: 'Open debugger',
         menu: 'Run view opening options',
         window: 'Show in a separate window',
         tab: 'Show in a tab',
@@ -92,6 +95,14 @@ export interface StageLauncherOptions {
      * when the placements themselves are disabled; in full screen it stays disabled.
      */
     menuItems?(locale: string): MenuItem[];
+    /**
+     * The debugger's logs. While the run view is shown the button has nothing to open, so it opens the logs instead
+     * when there are unread ones. It never replaces opening the run view.
+     */
+    debuggerLogs?: {
+        onUnread(listener: (unread: boolean) => void): () => void;
+        open(): void;
+    };
     vm?: object;
 }
 
@@ -113,9 +124,13 @@ export function StageLauncher({locale, options, dockAction, tab, drawerOpen, sav
     const drawerSelected = savedDrawerSelected ?? localDrawerSelected;
     const {styles, MenuButton} = options;
     const text = textFor(locale);
+    const [unread, setUnread] = React.useState(false);
+    const {debuggerLogs} = options;
+    React.useEffect(() => debuggerLogs?.onUnread(setUnread), [debuggerLogs]);
     const separate = dockAction?.kind === 'opening' || dockAction?.kind === 'external';
     const mode = separate ? 'window' : (tab?.docked ? 'tab' : (drawerOpen ? 'drawer' : null));
     const disabled = Boolean(editorFullscreen || mode);
+    const offerLogs = Boolean(unread && debuggerLogs && mode && !editorFullscreen);
     const available = {
         window: Boolean(dockAction?.external),
         tab: Boolean(tab?.commands),
@@ -148,9 +163,11 @@ export function StageLauncher({locale, options, dockAction, tab, drawerOpen, sav
             element('button', {
                 type: 'button',
                 className: styles.stageLauncherAction,
-                disabled,
-                onClick: () => activate(defaultTarget)
-            }, text.open),
+                'data-opens': offerLogs ? 'debugger' : 'stage',
+                disabled: disabled && !offerLogs,
+                onClick: () => offerLogs ? debuggerLogs.open() : activate(defaultTarget)
+            }, element('img', {src: panelViews[offerLogs ? 'debugger' : 'stage'].icon, alt: '', draggable: false}),
+            offerLogs ? text.openDebugger : text.open),
             element(MenuButton, {label: text.menu, icon: '▾',
                 disabled: Boolean(editorFullscreen) || (disabled && added.length === 0),
                 className: `${styles.stageLauncherMenu} ${styles.stagePresentationMenu}`, items}));

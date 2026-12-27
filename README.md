@@ -342,7 +342,7 @@ In Free layout, right-click the background and use **Show arrows** in Code Views
 
 `createStageDisplayMenu` from `./stage-display-menu` builds the ▼ menu of the run view button on the menu bar: the placement, the size presets, full screen and the separate window. Another package can add its own items, such as one that opens its own view, by passing `menuItems(locale)`. The items follow the menu's own after a separator, in the menu's language, and only in the editor: the menu of a separate window and the full screen menu keep their own items. The workbench does not know what the items do.
 
-The run view launcher on the menu bar (`StageLauncher`, with the button that opens the run view and its ▼ menu of placements) takes the same `menuItems(locale)` in its options. While the run view is shown its placements are disabled; with added items the ▼ menu stays open to those items instead of being disabled as a whole. In full screen it stays disabled.
+The run view launcher on the menu bar (`StageLauncher`, with the button that opens the run view and its ▼ menu of placements) takes the same `menuItems(locale)` in its options. While the run view is shown its placements are disabled; with added items the ▼ menu stays open to those items instead of being disabled as a whole. In full screen it stays disabled. With `debuggerLogs` (`onUnread(listener)` and `open()`) in the options, the button, which has nothing to open while the run view is shown, becomes a gray "🐞 Open debugger" as long as there are unread logs. It does not change while the run view is closed. Use `openDebuggerLogs(vm)` from `./debugger-panel` for `open`, and `onDebuggerUnread` of the `./stage-controls` service for `onUnread`.
 
 ## Debugger tab
 

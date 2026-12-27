@@ -53,6 +53,10 @@ const debuggerEntry = {
     label: (ja: boolean) => panelViews.debugger[ja ? 'ja' : 'en'],
     icon: panelViews.debugger.icon
 };
+const logOpeners = new WeakMap<object, () => void>();
+/** Bring the debugger of a project forward with its logs, where the user last put it. Does nothing while the add-on is off. */
+export const openDebuggerLogs = (vm: object) => logOpeners.get(vm)?.();
+
 /** Where the Panels menu asked a debugger that is still loading to open. */
 const requested = new WeakMap<object, Presentation>();
 
@@ -129,6 +133,14 @@ export function attachDebuggerPanel (debuggerInterface: DebuggerInterface, optio
         hide: panel.close
     });
 
+    const openLogs = () => {
+        // The logs are the add-on's first tab. Only showing them marks them as read.
+        element.querySelector<HTMLElement>('.sa-debugger-tabs li')?.click();
+        if (docked || workspace.available) dock();
+        else setVisible(true);
+    };
+    logOpeners.set(options.vm, openLogs);
+
     const observer = new document.defaultView.MutationObserver(() => {
         if (isVisible()) {
             if (!docked) dock();
@@ -189,6 +201,7 @@ export function attachDebuggerPanel (debuggerInterface: DebuggerInterface, optio
             document.removeEventListener('click', handleButton);
             element.removeEventListener('pointerdown', handlePointerDown, {capture: true});
             unregister();
+            if (logOpeners.get(options.vm) === openLogs) logOpeners.delete(options.vm);
             undock();
             panel.dispose();
         }
