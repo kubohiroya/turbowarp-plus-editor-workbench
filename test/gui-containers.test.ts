@@ -106,3 +106,154 @@ test('a sprite is renamed in the prompt of the GUI, unless it is gone by then', 
     assert.equal(renamed.length, 1);
     assert.equal(text(), 'pane');
 });
+
+// The GUI's own stage, as far as its pointer and its updates go.
+const plainStage = (React, log) => class extends React.Component {
+    declare props: any;
+    declare setState: any;
+    state: any = {mouseDown: true, isDragging: true};
+    canvas = document.createElement('canvas');
+    rect = {width: 480, height: 360};
+    constructor(props) {
+        super(props);
+        for (const name of ['onMouseMove', 'onMouseUp', 'onStopDrag']) this[name] = this[name].bind(this);
+        props.expose(this);
+    }
+    componentDidMount() {
+        document.addEventListener('mousemove', this.onMouseMove);
+        log.push('mount');
+    }
+    componentWillUnmount() {
+        document.removeEventListener('mousemove', this.onMouseMove);
+        log.push('unmount');
+    }
+    shouldComponentUpdate(next) {return next.size !== this.props.size;}
+    componentDidUpdate() {log.push('update');}
+    updateRect() {log.push('rect');}
+    onMouseMove() {log.push('move');}
+    onMouseUp() {log.push('up');}
+    handleDoubleClick() {log.push('double');}
+    onStartDrag(...at) {log.push(['drag', ...at]);}
+    onStopDrag(...at) {log.push(['drop', ...at]);}
+    cancelMouseDownTimeout() {}
+    render() {
+        const {expose, vm, size, stageDisplayWidth, ...props} = this.props;
+        return React.createElement('i', props, `${size} ${stageDisplayWidth}`);
+    }
+};
+
+test('a stage in another window takes its pointer from there, and goes back to its own', async t => {
+    const {React, act, render, text, extendStage} = await mount(t);
+    const log: any[] = [];
+    const io: any[] = [];
+    const allowed = {select: false, drag: false};
+    const Stage: any = extendStage(plainStage(React, log) as any,
+        {canSelectSprite: () => allowed.select, canStartDrag: () => allowed.drag});
+    const vm = {postIOData: (...args) => io.push(args)};
+    let stage: any;
+    const show = props => {
+        render(React.createElement(Stage, {vm, size: 'full', expose: value => {stage = value;}, ...props}));
+        return log.splice(0);
+    };
+    const taken = action => {act(action); return log.splice(0);};
+    const move = target => taken(() => target.dispatchEvent(new target.defaultView.Event('mousemove', {bubbles: true})));
+
+    assert.deepEqual(show({}), ['mount']);
+    assert.deepEqual(move(document), ['move'], 'the GUI alone measures nothing more');
+    assert.deepEqual(show({}), []);
+    assert.deepEqual(show({stageDisplayWidth: 300}), ['update']);
+    assert.equal(text(), 'full 300');
+    assert.deepEqual(show({stageDisplayWidth: 300, stageInput: {refreshBounds: true}}), ['update']);
+    assert.deepEqual(show({stageDisplayWidth: 300, stageInput: {refreshBounds: true}}), [], 'the same values in a new object');
+    assert.equal(document.querySelector('i')!.attributes.length, 0);
+    assert.deepEqual(move(document), ['rect', 'move']);
+    stage.rect = {width: 0, height: 0};
+    assert.deepEqual(move(document), ['rect'], 'a hidden stage has no position');
+    stage.rect = {width: 480, height: 360};
+
+    const popup = new JSDOM('').window.document;
+    show({stageInput: {refreshBounds: true, document: popup}});
+    assert.deepEqual(move(document), []);
+    assert.deepEqual(move(popup), ['rect', 'move']);
+    assert.deepEqual(show({stageInput: {refreshBounds: true}}), [['drop', -1, -1], 'update'], 'a held sprite is let go');
+    assert.deepEqual(io, [['mouse', {isDown: false, button: 0, wasDragged: true}]]);
+    assert.equal(stage.state.mouseDown, false);
+    assert.deepEqual(move(popup), []);
+    assert.deepEqual(move(document), ['rect', 'move']);
+
+    assert.deepEqual(taken(() => {stage.handleDoubleClick({}); stage.onStartDrag(1, 2);}), []);
+    allowed.select = allowed.drag = true;
+    assert.deepEqual(taken(() => {stage.handleDoubleClick({}); stage.onStartDrag(1, 2);}), ['double', ['drag', 1, 2]]);
+
+    show({stageInput: {refreshBounds: true, document: popup}});
+    render(null);
+    assert.deepEqual(log.splice(0), ['unmount']);
+    assert.deepEqual(move(popup), []);
+});
+
+test('a project file opens in a new tab, or replaces the project only once it has loaded', async t => {
+    const {React, render, extendFileUploader} = await mount(t);
+    const log: any[] = [];
+    let uploader: any;
+    // The GUI's own uploader: it stores a handle at once, and reports each step of a load through its props.
+    class Uploader extends React.Component<any> {
+        static defaultProps = {showOpenFilePicker: async options => options};
+        expectingFileUploadFinish = true;
+        fileToUpload: any;
+        constructor(props) {
+            super(props);
+            this.handleChange = this.handleChange.bind(this);
+            uploader = this;
+        }
+        handleChange({target: {files, handle}}) {
+            this.fileToUpload = files[0];
+            if (handle) this.props.onSetFileHandle(handle);
+            log.push('request');
+        }
+        removeFileObjects() {this.fileToUpload = undefined;}
+        load(error?: Error) {
+            this.props.onLoadingStarted();
+            if (error) this.props.onLoadingFailed(error);
+            else this.props.onSetProjectTitle(this.fileToUpload.name.replace(/\.sb3$/, ''));
+            this.props.onLoadingFinished('LOADING', !error);
+            this.removeFileObjects();
+        }
+        render() {return null;}
+    }
+    let newTab = false;
+    let title: string | undefined;
+    const vm = {};
+    const fileTypes = [{description: 'Project'}];
+    const Host: any = extendFileUploader(Uploader as any, {fileTypes, loadedTitle: () => title,
+        openInNewTab: (_vm, request) => {log.push(['tab', request.file.name, request.handle]); return newTab;},
+        fileOpened: (_vm, file) => log.push(['opened', file?.name])});
+    const report = name => (...args) => {log.push([name, ...args]);};
+    const props = {vm, closeFileMenu: report('close'), onLoadingStarted: report('start'), onLoadingFinished: report('finish'),
+        onSetFileHandle: report('handle'), onSetProjectTitle: report('title'),
+        onLoadingFailed: error => {log.push(['failed', error.message]); return error.message === 'cancelled' || undefined;}};
+    const seen = action => {action(); return log.splice(0);};
+    render(React.createElement(Host, props));
+    assert.deepEqual(await uploader.props.showOpenFilePicker({multiple: false, types: []}), {multiple: false, types: fileTypes});
+
+    const handle = {kind: 'file'};
+    const choose = (name, own?) => seen(() => uploader.handleChange({target: {files: [{name}], handle: own}}));
+    assert.deepEqual(choose('Cat.SB3', handle), [['tab', 'Cat.SB3', handle], 'request'], 'the previous handle stays');
+    assert.deepEqual(seen(() => uploader.load()), [['start'], ['handle', handle], ['title', 'Cat.SB3'], ['opened', 'Cat.SB3'],
+        ['finish', 'LOADING', true]]);
+    title = 'Named inside';
+    choose('old.sb2', handle);
+    assert.deepEqual(seen(() => uploader.load()).slice(1, 3), [['handle', null], ['title', 'Named inside']]);
+
+    choose('broken.sb3', handle);
+    assert.deepEqual(seen(() => uploader.load(new Error('broken'))), [['start'], ['failed', 'broken'], ['finish', 'LOADING', false]]);
+    choose('unsafe.sb3', handle);
+    assert.deepEqual(seen(() => uploader.load(new Error('cancelled'))), [['start'], ['failed', 'cancelled']]);
+    choose('next.sb3');
+    assert.deepEqual(seen(() => uploader.load()).at(-1), ['finish', 'LOADING', true], 'a later load finishes again');
+
+    newTab = true;
+    assert.deepEqual(choose('other.sb3', handle), [['tab', 'other.sb3', handle], ['close']]);
+    assert.deepEqual([uploader.expectingFileUploadFinish, uploader.fileToUpload], [false, undefined]);
+    render(React.createElement(Host, {...props, showOpenFilePicker: null}));
+    assert.equal(uploader.props.showOpenFilePicker, null, 'without the picker the GUI uses its own input');
+});

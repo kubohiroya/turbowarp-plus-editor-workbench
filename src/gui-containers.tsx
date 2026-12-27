@@ -2,6 +2,7 @@
 /** What this package adds to the GUI's own containers. The GUI hands each container over and uses the result. */
 import React from 'react';
 import type {SpriteAssetSelection} from './sprite-tabs.js';
+import {attachStageInput} from './stage-input.js';
 
 const assetTabs = {
     costume: {index: 'selectedCostumeIndex', assets: 'getCostumes', select: 'handleSelectCostume',
@@ -71,5 +72,177 @@ export function extendTargetPane (TargetPane: React.ComponentType<any>, {Prompt}
                 showCloudOption={false} showListMessage={false} showVariableOptions={false} title={renameSpriteLabel}
                 onCancel={close} onOk={rename} />}
         </>;
+    };
+}
+
+type ContainerClass<Parts> = new (props: any) => React.Component<any, any> & Parts;
+
+interface StageParts {
+    canvas: HTMLCanvasElement;
+    rect: {width: number; height: number};
+    updateRect(): void;
+    onMouseMove(event: Event): void;
+    onMouseUp(event: Event): void;
+    handleDoubleClick(event: Event): void;
+    onStartDrag(x: number, y: number): void;
+    onStopDrag(x: number, y: number): void;
+    cancelMouseDownTimeout(): void;
+}
+
+/**
+ * Let the stage work in a panel or another window: its `stageInput` prop names the document that window has, and says
+ * whether the canvas can move without the window resizing. The project decides which sprites can be chosen or dragged.
+ */
+export function extendStage (Stage: ContainerClass<StageParts>, {canSelectSprite, canStartDrag}: {
+    canSelectSprite(vm: any): boolean; canStartDrag(vm: any): boolean;
+}) {
+    return class extends Stage {
+        detachInput: (() => void) | undefined;
+        componentDidMount () {
+            super.componentDidMount?.();
+            this.attachInput();
+        }
+        shouldComponentUpdate (next: any, nextState: any) {
+            const {stageDisplayWidth, stageInput} = this.props;
+            return stageDisplayWidth !== next.stageDisplayWidth ||
+                stageInput?.document !== next.stageInput?.document ||
+                stageInput?.refreshBounds !== next.stageInput?.refreshBounds ||
+                (super.shouldComponentUpdate?.(next, nextState, undefined) ?? true);
+        }
+        componentDidUpdate (...args: [any, any, any]) {
+            if (args[0].stageInput?.document !== this.props.stageInput?.document) {
+                this.detachInput?.();
+                this.attachInput();
+            }
+            super.componentDidUpdate?.(...args);
+        }
+        componentWillUnmount () {
+            this.detachInput?.();
+            super.componentWillUnmount?.();
+        }
+        attachInput () {
+            const external = this.props.stageInput?.document;
+            this.detachInput = external && attachStageInput({
+                document: external,
+                canvas: this.canvas,
+                onMove: this.onMouseMove,
+                onUp: this.onMouseUp,
+                postIO: (device, data) => this.props.vm.postIOData(device, data),
+                releasePointer: () => {
+                    if (!this.state.mouseDown) return false;
+                    this.cancelMouseDownTimeout();
+                    if (this.state.isDragging) this.onStopDrag(-1, -1);
+                    this.setState({mouseDown: false, mouseDownPosition: null});
+                    return true;
+                }
+            });
+        }
+        acceptsPointer (event: Event) {
+            // While the stage is in another window, that window's events move the pointer instead.
+            if (this.detachInput && event.currentTarget === document) return false;
+            if (!this.props.stageInput?.refreshBounds) return true;
+            this.updateRect();
+            return this.rect.width > 0 && this.rect.height > 0;
+        }
+        onMouseMove (event: Event) {
+            if (this.acceptsPointer(event)) super.onMouseMove(event);
+        }
+        onMouseUp (event: Event) {
+            if (this.acceptsPointer(event)) super.onMouseUp(event);
+        }
+        handleDoubleClick (event: Event) {
+            if (canSelectSprite(this.props.vm)) super.handleDoubleClick(event);
+        }
+        onStartDrag (x: number, y: number) {
+            if (canStartDrag(this.props.vm)) super.onStartDrag(x, y);
+        }
+        render () {
+            // The GUI hands every prop it does not know to the element it draws.
+            const {type, key, props: {stageInput, ...props}} = super.render() as React.ReactElement<any>;
+            return React.createElement(type, {...props, key});
+        }
+    };
+}
+
+interface ProjectFile {file: File; handle?: FileSystemFileHandle | null}
+
+interface FileUploaderParts {
+    expectingFileUploadFinish: boolean;
+    handleChange(event: any): void;
+    removeFileObjects(): void;
+}
+
+/**
+ * Open the chosen file in a new tab where the project asks for that. Otherwise the GUI loads it here, and the previous
+ * project keeps its file, its title and its place until the new one has loaded.
+ */
+export function extendFileUploader (Uploader: ContainerClass<FileUploaderParts> & {defaultProps?: any}, {
+    fileTypes, openInNewTab, loadedTitle, fileOpened
+}: {
+    fileTypes: readonly object[];
+    openInNewTab(vm: any, request: ProjectFile & {kind: 'file'}): boolean;
+    loadedTitle(vm: any): string | undefined;
+    fileOpened(vm: any, file: File | null): void;
+}) {
+    class ChosenFileUploader extends Uploader {
+        chosen: ProjectFile | undefined;
+        handleChange (event: any) {
+            const {files, handle} = event.target;
+            const file = files?.[0];
+            if (!file) {
+                super.handleChange(event);
+                return;
+            }
+            if (openInNewTab(this.props.vm, {kind: 'file', file, handle}) === true) {
+                this.expectingFileUploadFinish = false;
+                this.removeFileObjects();
+                this.props.closeFileMenu();
+                return;
+            }
+            this.chosen = {file, handle};
+            // Without the handle, the GUI leaves the previous project's in place.
+            super.handleChange({target: {files}});
+        }
+        removeFileObjects () {
+            super.removeFileObjects();
+            this.chosen = undefined;
+        }
+    }
+    return class extends React.Component<any> {
+        static defaultProps = Uploader.defaultProps;
+        uploader: ChosenFileUploader | null = null;
+        loading: ProjectFile | undefined;
+        recovered = false;
+        setUploader = (uploader: ChosenFileUploader | null) => {
+            this.uploader = uploader;
+        };
+        showOpenFilePicker = (options: object) => this.props.showOpenFilePicker({...options, types: fileTypes});
+        onLoadingStarted = () => {
+            this.loading = this.uploader?.chosen;
+            this.recovered = false;
+            this.props.onLoadingStarted();
+        };
+        // The GUI sets the title as soon as the project has loaded.
+        onSetProjectTitle = (title: string) => {
+            const {vm, onSetFileHandle, onSetProjectTitle} = this.props;
+            const {file = null, handle = null} = this.loading ?? {};
+            onSetFileHandle(file && /\.sb3$/i.test(file.name) ? handle : null);
+            onSetProjectTitle(loadedTitle(vm) ?? title);
+            fileOpened(vm, file);
+        };
+        onLoadingFailed = (error: unknown) => {
+            this.recovered = this.props.onLoadingFailed(error) === true;
+        };
+        onLoadingFinished = (...args: unknown[]) => {
+            this.loading = undefined;
+            // Whoever recovered from the failure has already left the loading state.
+            if (!this.recovered) this.props.onLoadingFinished(...args);
+        };
+        render () {
+            return <ChosenFileUploader {...this.props} ref={this.setUploader}
+                showOpenFilePicker={this.props.showOpenFilePicker && this.showOpenFilePicker}
+                onLoadingStarted={this.onLoadingStarted} onSetProjectTitle={this.onSetProjectTitle}
+                onLoadingFailed={this.onLoadingFailed} onLoadingFinished={this.onLoadingFinished} />;
+        }
     };
 }
