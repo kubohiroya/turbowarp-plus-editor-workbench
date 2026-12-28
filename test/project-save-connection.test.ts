@@ -108,6 +108,17 @@ test('an edit made while saving keeps the project marked as changed', async () =
     assert.deepEqual(plain.steps, ['started', 'blob', 'download', 'saved']);
 });
 
+test('an edit reported before the project is read for the file does not keep it marked as changed', async () => {
+    // Blockly reports text typed into a block a moment after the save shortcut.
+    const late = setup({prepare: async () => { late.vm.emit('PROJECT_CHANGED'); }});
+    await late.save.menuProps().projectFileStorage.overwrite!();
+    assert.deepEqual(late.steps.slice(-2), ['close', 'saved']);
+    late.steps.length = 0;
+    await late.save.downloadProject();
+    assert.deepEqual(late.steps, ['started', 'blob', 'download', 'saved']);
+    assert.equal(late.vm.listenerCount('PROJECT_CHANGED'), 0);
+});
+
 test('the save shortcut goes to the host only when the host takes it', () => {
     assert.equal('smartSave' in setup().save.menuProps(), false);
     const calls: unknown[] = [];
