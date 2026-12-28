@@ -1,4 +1,5 @@
 import type {IconMenuItem} from '@kubohiroya/turbowarp-plus-editor-windows';
+import {unsavedWork} from '@kubohiroya/turbowarp-plus-editor-windows/surfaces';
 
 interface DocumentPanelSession {
     requestClose(): void;
@@ -68,6 +69,10 @@ function createDocumentWorkspace() {
     const saveListeners = new Set<() => void>();
     const notifySave = () => saveListeners.forEach(listener => listener());
     const notify = () => listeners.forEach(listener => listener());
+    const fileEdits = () => Array.from(sessions?.() ?? []).flatMap(session => {
+        const file = session?.fileEdit;
+        return file?.isDirty() ? [file] : [];
+    });
     return {
         open(request: DocumentPanelRequest) {
             if (!open) return false;
@@ -87,8 +92,11 @@ function createDocumentWorkspace() {
             activeSession = getActiveSession;
             sessions = getSessions;
             layoutSettled = isSettled;
+            // A file warns only the window that shows it. Closing the editor closes the other windows without asking there.
+            const forgetFiles = unsavedWork.register(() => fileEdits().length > 0);
             notifySave();
             return () => {
+                forgetFiles();
                 if (open !== handler) return;
                 open = undefined;
                 activeSession = undefined;
@@ -105,12 +113,7 @@ function createDocumentWorkspace() {
         get saveScope() {return saveScope;},
         get canSaveActive() {return Boolean(activeSession?.()?.save);},
         saveActive() {return activeSession?.()?.save?.();},
-        fileEdits() {
-            return Array.from(sessions?.() ?? []).flatMap(session => {
-                const file = session?.fileEdit;
-                return file?.isDirty() ? [file] : [];
-            });
-        },
+        fileEdits,
         notifySave,
         subscribeSave(listener: () => void) {
             saveListeners.add(listener);
