@@ -14,13 +14,13 @@ const date = new Date(1591657163000);
 
 const saveFixture = (json = project, {bytes = false} = {}) => {
     const options = {mimeType: 'application/x.scratch.sb3'};
-    // As the VM saves: the socket sees the ZIP once every entry is in it.
+    // As the VM saves.
     const vm: any = {
         saveProjectSb3 (type) {
-            return this.finishProjectZip(this._saveProjectZip()).generateAsync({type, ...options});
+            return this._saveProjectZip().generateAsync({type, ...options});
         },
         saveProjectSb3Stream (type) {
-            return this.finishProjectZip(this._saveProjectZip())
+            return this._saveProjectZip()
                 .generateInternalStream({type, compression: 'DEFLATE', ...options});
         }
     };
@@ -131,4 +131,45 @@ test('unsupported and failed native compression use the same ZIP writer as small
     await checkArchive(await saveFixture(small).saveProjectSb3('arraybuffer'), small);
     assert.equal(smallCalls, 0);
     await checkArchive(legacyZip, project);
+});
+
+test('a save compresses the ZIP a later wrapper hands it, and leaves the VM as it was', async t => {
+    let calls = 0;
+    t.mock.method(global, 'CompressionStream', class extends NativeCompressionStream {
+        constructor (format) {
+            super(format);
+            calls++;
+        }
+    });
+    class VM {
+        fail = false;
+        _saveProjectZip () {
+            if (this.fail) throw new Error('No project');
+            return new JSZip().file('project.json', '{"targets":[]}', {date, compression: 'DEFLATE'})
+                .file('asset.png', asset, {date, compression: 'STORE'});
+        }
+        saveProjectSb3 (type) {
+            return this._saveProjectZip().generateAsync({type});
+        }
+        saveProjectSb3Stream () {}
+    }
+    const vm: any = new VM();
+    useNativeProjectCompression(vm);
+    const save = vm.saveProjectSb3;
+    // As the project tools change the entries while the VM saves.
+    vm.saveProjectSb3 = function (type) {
+        const makeZip = this._saveProjectZip;
+        this._saveProjectZip = () => makeZip.call(this).file('project.json', project, {date, compression: 'DEFLATE'});
+        try {
+            return save.call(this, type);
+        } finally {
+            delete this._saveProjectZip;
+        }
+    };
+    await checkArchive(await vm.saveProjectSb3('arraybuffer'), project);
+    assert.equal(calls, 1);
+    assert.equal(Object.hasOwn(vm, '_saveProjectZip'), false);
+    vm.fail = true;
+    assert.throws(() => vm.saveProjectSb3('arraybuffer'), /No project/);
+    assert.equal(Object.hasOwn(vm, '_saveProjectZip'), false);
 });
