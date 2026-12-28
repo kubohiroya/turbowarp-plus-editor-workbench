@@ -102,6 +102,64 @@ test('relationship controls update their own split view and survive a section ch
     assert.equal(filter(second, 'Messages').getAttribute('aria-pressed'), 'true');
 });
 
+test('a view set to code keeps it when the views switch before the host has rendered the change', async t => {
+    const dom = new JSDOM('<main></main>', {pretendToBeVisual: true});
+    const resize = class {observe() {} unobserve() {} disconnect() {}};
+    const globals = {window: dom.window, document: dom.window.document, Node: dom.window.Node,
+        HTMLElement: dom.window.HTMLElement, Element: dom.window.Element,
+        requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window),
+        cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window), ResizeObserver: resize};
+    Object.assign(globalThis, globals);
+    Object.assign(dom.window, {ResizeObserver: resize});
+    const mount = dom.window.document.querySelector('main');
+    t.after(() => {
+        act(() => {ReactDOM.unmountComponentAtNode(mount);});
+        dom.window.close();
+        for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key);
+    });
+    const target = {id: 'hero', isOriginal: true, isStage: false, getName: () => 'Hero'};
+    const vm = Object.assign(new EventEmitter(), {
+        editingTarget: target, runtime: {targets: [target]}, setEditingTarget() {}
+    });
+    const getFunctions = () => ({targetId: target.id, isStage: false, functions: []});
+    const viewAdapter = {capture() {}, restore() {}, renderInactive() {}};
+    const renderToolbar = view => React.createElement('div', {'data-fixture-toolbar': view.id});
+    let tabs: ReturnType<typeof useSpriteTabs>;
+    let requested: number;
+    let render: (section: number) => void;
+    function Host() {
+        const [activeSection, setActiveSection] = React.useState(1);
+        render = setActiveSection;
+        tabs = useSpriteTabs({available: true, enabled: true, multiView: true, vm, locale: 'en', activeSection,
+            // The host's store takes the change, and its next render brings it back here.
+            activateSection: section => {requested = section;},
+            className: 'fixture-tabs', resize() {}, getFunctions, renderToolbar, viewAdapter});
+        return tabs.renderEditorTabRow(React.createElement('div', null, 'Native editor'));
+    }
+    await act(async () => {ReactDOM.render(React.createElement(Host), mount);});
+    const controller = tabs.controller.current;
+    const section = (id: string) => controller.views().find(view => view.id === id).section;
+    const list = controller.currentView().id;
+    const code = spriteEditorSections.indexOf('code');
+    await act(async () => {controller.setViewSection(list, spriteEditorSections.indexOf('functions'));});
+    let opened: string;
+    await act(async () => {
+        opened = controller.split('right', list) as string;
+        controller.setViewSection(opened, code);
+        controller.activateView(list);
+        controller.activateView(opened);
+    });
+    assert.equal(section(opened), code);
+    assert.equal(requested, code);
+    await act(async () => {render(requested);});
+    assert.equal(section(opened), code);
+    // A tab picked in the host itself is still followed.
+    await act(async () => {render(2);});
+    assert.equal(section(opened), 2);
+    await act(async () => {controller.activateView(list);});
+    assert.equal(section(opened), 2);
+});
+
 test('standard layout labels each portaled section with its native tab', async t => {
     const dom = new JSDOM('<main></main>', {pretendToBeVisual: true});
     const resize = class {observe() {} unobserve() {} disconnect() {}};

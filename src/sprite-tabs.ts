@@ -1796,6 +1796,9 @@ function SpriteTabs<Snapshot>(props: SpriteTabsProps<Snapshot>) {
     const parking = React.useRef<HTMLDivElement>(null);
     const latest = React.useRef(props);
     latest.current = props;
+    // A section the host was asked to show, until its next render brings it back as `activeSection`. Views can
+    // switch in between, and would otherwise remember the section shown before.
+    const requestedSection = React.useRef<number>();
     const [content] = React.useState(() => {
         const node = document.createElement('div');
         node.className = 'tw-plus-sprite-tab-editor';
@@ -1865,10 +1868,11 @@ function SpriteTabs<Snapshot>(props: SpriteTabsProps<Snapshot>) {
         park();
         const instance = mountSpriteTabs(root.current, content, {
             vm: props.vm,
-            getSection: () => latest.current.activeSection,
+            getSection: () => requestedSection.current ?? latest.current.activeSection,
             activateSection(section) {
                 frame.cancelAnimationFrame(restoreFrame);
                 if (latest.current.activateSection) {
+                    requestedSection.current = section === latest.current.activeSection ? undefined : section;
                     latest.current.activateSection(section);
                     return;
                 }
@@ -1913,6 +1917,7 @@ function SpriteTabs<Snapshot>(props: SpriteTabsProps<Snapshot>) {
         props.viewAdapter, props.stagePane, props.workspaceLayout, props.renameLabels, props.popouts, props.className,
         hasVariables, hasMessages, hasFunctions, hasToolbar, hasAssetPreview]);
     React.useLayoutEffect(() => {
+        requestedSection.current = undefined;
         controller.current?.syncActiveSection(props.activeSection);
     }, [props.activeSection]);
     const workspace = controller.current;
