@@ -9,7 +9,7 @@ type Message = MessageEvent<any>;
 interface HostPackager {
     open(popup: Window, fallbackURL: string): unknown;
     claim(source: Window, project: ArrayBuffer, cancelImport: () => void): Promise<boolean>;
-    handleMessage(event: Message): boolean;
+    handleMessage(event: any): boolean;
 }
 interface PackagerParts {
     handleClickPackager(): void;
