@@ -32,11 +32,9 @@ export interface GUILayoutHost {
     createWorkspaceAttachment?(parts: {LazyScratchBlocks: unknown; log: unknown}): React.ComponentType;
 }
 
-/** The GUI's own components, class names and functions. */
+/** The GUI's own class names and functions. */
 export interface GUILayoutPorts {
     host: GUILayoutHost;
-    CostumeTab: React.ElementType;
-    SoundTab: React.ElementType;
     LazyScratchBlocks: unknown;
     log: unknown;
     getStageDimensions(stageSize: string, customStageSize: Size, isFullScreen: boolean): Size;
@@ -56,7 +54,7 @@ const PlainLayout = ({render}: {render(layout: EditorPageLayout): React.ReactEle
 const joined = (...names: (string | undefined)[]) => names.filter(Boolean).join(' ');
 
 export function extendGUI (GUIComponent: React.FunctionComponent<any>, ports: GUILayoutPorts) {
-    const {host, CostumeTab, SoundTab, LazyScratchBlocks, log, getStageDimensions, getMinWidth, styles} = ports;
+    const {host, LazyScratchBlocks, log, getStageDimensions, getMinWidth, styles} = ports;
     const EditorLayout: React.ElementType = host.EditorLayout ?? PlainLayout;
     const WorkspaceAttachment = host.createWorkspaceAttachment?.({LazyScratchBlocks, log});
     const isStyled = (name: string) => (element: Element) =>
@@ -80,17 +78,17 @@ export function extendGUI (GUIComponent: React.FunctionComponent<any>, ports: GU
         const {propertiesTab, renderEditorTabRow, renderEditorPanel, isEditorPanelOpen} = layout;
         const panel = (element: Element, index: number, content: React.ReactNode) =>
             withChildren(element, [renderEditorPanel ? renderEditorPanel(index, content) : content]);
-        // The GUI draws the costumes and the sounds only in the selected tab. A panel of its own shows them as well.
-        const asset = (element: Element, index: number, Tab: React.ElementType) => panel(element, index,
-            childrenOf(element)[0] ?? (isEditorPanelOpen?.(index) ? <Tab vm={props.vm} /> : null));
+        // The GUI shows the costumes and the sounds only in the selected tab. A panel of its own shows them as well.
+        const asset = (element: Element, index: number, isVisible: boolean) => panel(element, index,
+            isVisible || isEditorPanelOpen?.(index) ? childrenOf(element)[0] : null);
         const tabRow = withChildren(row, [...childrenOf(row), propertiesTab &&
             <firstTab.type className={firstTab.props.className}>{propertiesTab.title}</firstTab.type>]);
         return withChildren(tabs, [
             renderEditorTabRow ? renderEditorTabRow(tabRow) : tabRow,
             panel(code, 0, React.createElement(React.Fragment, null,
                 ...childrenOf(code).map(part => layBlocks(part, layout, buttonInMenu)))),
-            asset(costumes, 1, CostumeTab),
-            asset(sounds, 2, SoundTab),
+            asset(costumes, 1, props.costumesTabVisible),
+            asset(sounds, 2, props.soundsTabVisible),
             propertiesTab && <code.type className={code.props.className}>{propertiesTab.content}</code.type>
         ], tabs.props.selectedIndex === propertiesTabIndex && !propertiesTab ? {selectedIndex: 0} : undefined);
     };
@@ -157,8 +155,9 @@ export function extendGUI (GUIComponent: React.FunctionComponent<any>, ports: GU
     };
 
     const GUI = (props: any) => {
-        // The GUI's component has no state of its own, so its page can be taken as it draws it.
-        const drawn = GUIComponent(props) as Element;
+        // The GUI's component has no state of its own, so its page can be taken as it draws it. It draws both asset
+        // tabs, and the layout leaves out the one that is not shown.
+        const drawn = GUIComponent({...props, costumesTabVisible: true, soundsTabVisible: true}) as Element;
         const drawPage = drawn.props.children;
         return typeof drawPage === 'function' ?
             React.cloneElement(drawn, undefined, ((...args: unknown[]) => layPage(drawPage(...args), props)) as any) : drawn;

@@ -43,6 +43,8 @@ export interface StageTargetsHost {
     spriteListClasses?: {scroll?: string; compact?: string; selector?: string};
     useSpriteCodeWindows?(): CodeWindows | null;
     wrapSpriteInfo?: unknown;
+    /** The commands for the stage's menu and its add button, or nothing. */
+    hostStageTransferMenu?(context: {vm: unknown; locale: string}): StageMenu | null | undefined;
 }
 
 const joined = (...names: unknown[]) => names.filter(Boolean).join(' ');
@@ -209,8 +211,8 @@ export function extendStageSelector (StageSelector: Component, {host, ...compone
     contextMenuPrimitives: object;
 }) {
     const {BackdropTile} = host;
-    return drawnBy(StageSelector, ({compact, stageMenu, ...props}: any) => {
-        const menu: StageMenu | undefined = stageMenu;
+    return drawnBy(StageSelector, ({compact, ...props}: any) => {
+        const menu = host.hostStageTransferMenu?.({vm: props.vm, locale: props.intl.locale});
         const drawn = StageSelector(props) as Element;
         const parts = childrenOf(drawn);
         if (compact && BackdropTile) {

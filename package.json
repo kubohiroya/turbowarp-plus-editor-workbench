@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-plus-editor-workbench",
-  "version": "0.90.13",
+  "version": "0.90.14",
   "description": "The TurboWarp Plus Editor workbench: layout, dockable sprite tabs, stage, debugger tab and file menu",
   "type": "module",
   "license": "MPL-2.0",
@@ -139,6 +139,34 @@
     "./gui-addons": {
       "types": "./dist/gui-addons.d.ts",
       "default": "./dist/gui-addons.js"
+    },
+    "./gui-asset-panel": {
+      "types": "./dist/gui-asset-panel.d.ts",
+      "default": "./dist/gui-asset-panel.js"
+    },
+    "./gui-modal": {
+      "types": "./dist/gui-modal.d.ts",
+      "default": "./dist/gui-modal.js"
+    },
+    "./gui-stage": {
+      "types": "./dist/gui-stage.d.ts",
+      "default": "./dist/gui-stage.js"
+    },
+    "./gui-loader": {
+      "types": "./dist/gui-loader.d.ts",
+      "default": "./dist/gui-loader.js"
+    },
+    "./gui-asset-edits": {
+      "types": "./dist/gui-asset-edits.d.ts",
+      "default": "./dist/gui-asset-edits.js"
+    },
+    "./gui-packager": {
+      "types": "./dist/gui-packager.d.ts",
+      "default": "./dist/gui-packager.js"
+    },
+    "./gui-project-save": {
+      "types": "./dist/gui-project-save.d.ts",
+      "default": "./dist/gui-project-save.js"
     },
     "./gui-project-load": {
       "types": "./dist/gui-project-load.d.ts",

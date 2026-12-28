@@ -180,13 +180,23 @@ test('the backdrops take the host\'s commands, and become a tile in the compact 
         return h(name, null, content);
     };
     const stageMenu = {backdropButtons: (img: string) => [{title: 'project', img}], wrap: wrap('x-wrap'), wrapBackdropTile: wrap('x-wrap-tile')};
-    const Selector = extendStageSelector(StageSelector as any, {...components, host: {BackdropTile}});
-    assert.match(draw(Selector, {stageMenu, compact: false}), /^<x-wrap><div class="stage">/);
+    const contexts: any[] = [];
+    const hostStageTransferMenu = (context: any) => {
+        contexts.push(context);
+        return stageMenu;
+    };
+    const vm = {};
+    const Selector = extendStageSelector(StageSelector as any, {...components, host: {BackdropTile, hostStageTransferMenu}});
+    assert.match(draw(Selector, {vm, intl, compact: false}), /^<x-wrap><div class="stage">/);
     assert.deepEqual(AddButton.last.moreButtons, [{title: 'project', img: 'file.svg'}, {title: 'file', img: 'file.svg'}]);
-    assert.equal(AddButton.last.unknown, '', 'the GUI would put an unknown prop on its element');
-    assert.equal(draw(Selector, {stageMenu, compact: true, url: 'u', selected: true, dragOver: true}), '<x-wrap-tile><x-tile></x-tile></x-wrap-tile>');
+    assert.equal(AddButton.last.unknown, 'vm,intl', 'the GUI would put an unknown prop on its element');
+    assert.equal(draw(Selector, {vm, intl, compact: true, url: 'u', selected: true, dragOver: true}), '<x-wrap-tile><x-tile></x-tile></x-wrap-tile>');
     const {label, selected, highlighted, url} = BackdropTile.last;
     assert.deepEqual([label.type, selected, Boolean(highlighted), url], ['x-label', true, true, 'u']);
     assert.deepEqual(given, [components, components]);
-    assert.equal(draw(extendStageSelector(StageSelector as any, {...components, host: {}}), {compact: true}), draw(StageSelector));
+    assert.deepEqual(contexts, [{vm, locale: 'ja'}, {vm, locale: 'ja'}]);
+    assert.equal(contexts[0].vm, vm);
+    for (const host of [{}, {hostStageTransferMenu: () => null}]) {
+        assert.equal(draw(extendStageSelector(StageSelector as any, {...components, host}), {vm, intl, compact: true}), draw(StageSelector));
+    }
 });

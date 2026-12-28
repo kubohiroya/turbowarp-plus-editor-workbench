@@ -2,10 +2,23 @@
 /** The host's parts in the costume and sound tabs' panel: each sprite tab's own selection, and the backdrops' actions. */
 import React from 'react';
 import type {NativeAssetPanelRenderer, NativeAssetSelector} from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-asset-pane';
-import {childrenOf, drawnBy, withChildren, type Element} from './gui-elements.js';
+import {childrenOf, drawnBy, isElement, withChildren, type Element} from './gui-elements.js';
 import type {SpriteAssetSelection} from './sprite-tabs.js';
 
 type Component = React.FunctionComponent<any>;
+
+/** Pass the tab's selection to its panel, and the host's actions where the panel lists the backdrops. */
+export function extendAssetTabPanel (AssetTab: new (props: any) => React.Component<any, any>, kind: 'costume' | 'sound',
+    BackdropListActions?: React.ElementType) {
+    return class extends AssetTab {
+        render () {
+            const panel = super.render();
+            const {assetSelection, vm} = this.props;
+            return isElement(panel) ? React.cloneElement(panel, {assetSelection,
+                listActions: kind === 'costume' && vm.editingTarget.isStage ? BackdropListActions : null}) : panel;
+        }
+    };
+}
 
 /**
  * The list by itself, without the GUI's dragging. A tab that is not in front draws its panel with it. The GUI makes the

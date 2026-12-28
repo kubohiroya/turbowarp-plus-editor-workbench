@@ -34,8 +34,8 @@ const GUIComponent: any = (props: any) => {
                         h(TabPanel, {className: 'panel'},
                             h(Box, {className: styles.blocksWrapper}, h(Blocks, {isVisible: props.activeTabIndex === 0})),
                             h(Box, {className: styles.extensionButtonContainer}, 'Add extension', h('img', {className: 'icon', src: 'extension.svg'}))),
-                        h(TabPanel, {className: 'panel'}, props.activeTabIndex === 1 ? h(CostumeTab) : null),
-                        h(TabPanel, {className: 'panel'}, props.activeTabIndex === 2 ? h(SoundTab) : null)),
+                        h(TabPanel, {className: 'panel'}, props.costumesTabVisible ? h(CostumeTab) : null),
+                        h(TabPanel, {className: 'panel'}, props.soundsTabVisible ? h(SoundTab) : null)),
                     props.backpackVisible ? h('x-backpack') : null),
                 h(Box, {className: `${styles.stageAndTargetWrapper} large`}, h(StageWrapper, {stageSize}),
                     h(Box, {className: styles.targetWrapper}, h(TargetPane, {stageSize}))))));
@@ -43,7 +43,7 @@ const GUIComponent: any = (props: any) => {
 };
 GUIComponent.defaultProps = {activeTabIndex: 0, backpackVisible: true, canManageFiles: true, vm: {}, intl: {locale: 'ja'},
     customStageSize: {width: 480, height: 360}, onExtensionButtonClick: () => {}};
-const ports = {CostumeTab, SoundTab, LazyScratchBlocks: 'blocks', log: 'log', styles, getMinWidth: () => 408,
+const ports = {LazyScratchBlocks: 'blocks', log: 'log', styles, getMinWidth: () => 408,
     getStageDimensions: (size: string) => size === 'large' ? {width: 480, height: 360} : {width: 240, height: 180}};
 const draw = (host: any, props = {}) => renderToStaticMarkup(h(extendGUI(GUIComponent, {...ports, host} as any), props));
 const read = (html: string, name: string) =>
@@ -55,7 +55,7 @@ const withLayout = (layout: object, seen: any[] = []) => ({EditorLayout: ({rende
 
 test('a host without a layout keeps the page as the GUI draws it', () => {
     const plain = (html: string) => html.replace(/ data-props="[^"]*"/g, '');
-    for (const props of [{}, {activeTabIndex: 1}, {activeTabIndex: 2, backpackVisible: false}, {isPlayerOnly: true}, {children: 'Own'}]) {
+    for (const props of [{}, {activeTabIndex: 1, costumesTabVisible: true}, {activeTabIndex: 2, soundsTabVisible: true, backpackVisible: false}, {isPlayerOnly: true}, {children: 'Own'}]) {
         assert.equal(plain(draw({}, props)), plain(renderToStaticMarkup(h(GUIComponent, props))));
     }
     assert.equal(read(draw({}, {activeTabIndex: 3}), 'x-tabs').selectedIndex, 0, 'without the properties tab, the code shows');
