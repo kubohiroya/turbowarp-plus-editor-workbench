@@ -1048,6 +1048,21 @@ details.layout-menu button {
     min-height: 0;
 }
 
+/* A panel in a separate window has no GUI body wrapper around it, which gives everything inside this sizing. */
+:where(body.sprite-tabs *) {
+    box-sizing: border-box;
+}
+
+/*
+ * The paint editor picks its toolbar by the width of the main window, but its styles follow this window. In a narrow
+ * panel window beside a wide main one, the costume label moves above its field, so leave it room.
+ */
+@media only screen and (max-width: 1256px) {
+    body.sprite-tabs :global([class*="paint-editor_editor-container_"]) {
+        padding-top: 1.25rem;
+    }
+}
+
 /* SpriteTabs styles the wrapper; its inner Dockview mount owns the display state. */
 .sprite-tabs[data-panel-maximized],
 .sprite-tabs > :global([data-panel-maximized]) {
