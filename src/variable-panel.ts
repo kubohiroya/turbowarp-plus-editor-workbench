@@ -313,6 +313,7 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
     const workspace = getDocumentWorkspace(vm);
     /** A tab opens only where the workspace has tabs. */
     const canEdit = () => Boolean(mountList) && workspace.available;
+    let host: ReturnType<ReturnType<typeof createPanelHost>> | undefined;
     const editList = (target: Target, variable: Variable) => {
         const title = target.isStage ? variable.name : `${variable.name} (${target.getName()})`;
         workspace.open({
@@ -324,6 +325,8 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
                 return {requestClose: close, dispose: () => list.dispose()};
             }
         });
+        // The drawer would cover the tab. The Panels menu brings it back.
+        host?.hideDrawer();
     };
 
     let drawn: string | undefined;
@@ -485,7 +488,6 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
         timer = on ? setInterval(() => {if (host?.mode() || embedded) refresh();}, 100) : undefined;
     };
     let embedded: {taken(): void} | undefined;
-    let host: ReturnType<ReturnType<typeof createPanelHost>> | undefined;
     const open = (mode?: Presentation) => {
         // The title and the menu of the panel follow the language it was first opened in.
         host ??= createPanelHost(vm, doc, popup)({id: 'variables', title: text(ja()).title, content, japanese: ja(),
