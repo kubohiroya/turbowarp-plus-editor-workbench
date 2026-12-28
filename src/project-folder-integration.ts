@@ -634,7 +634,8 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                     const accepted = await gitPanel?.selectRepository?.(repository, directory);
                     if (!disposed && boundDirectory === directory && accepted) ensureProjectTab();
                 } else gitPanel?.clearRepository?.();
-                if (repository) await pair?.restore();
+                // Also without a repository, so that the pair panel leaves the folder that was closed.
+                await pair?.restore();
             })();
         });
         let disposed = false;

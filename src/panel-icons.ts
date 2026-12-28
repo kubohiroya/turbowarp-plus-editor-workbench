@@ -36,16 +36,21 @@ export const paletteIcon = line('<path d="M8 1.8C4.4 1.8 1.6 4.5 1.6 8s2.8 6.2 6
     'h1.9c1.6 0 2.6-1 2.6-2.6C14.4 3.9 11.6 1.8 8 1.8Z"/><g fill="#000" stroke="none"><circle cx="4.4" cy="8.2" r="1"/>' +
     '<circle cx="5.6" cy="5" r="1"/><circle cx="8.6" cy="4.1" r="1"/><circle cx="11.5" cy="5.6" r="1"/></g>');
 
+/** Two people, for pair programming. */
+export const pairIcon = line('<circle cx="5.5" cy="5" r="2.4"/><path d="M1.2 13.5c0-2.6 1.8-4.3 4.3-4.3s4.3 1.7 4.3 4.3"/>' +
+    '<path d="M10.2 2.8a2.4 2.4 0 0 1 0 4.4M11.8 9.6c1.8.5 3 2 3 3.9"/>');
+
 /** The name and icon of each view that runs or checks a project: the same in the Panels menu, its tab and its heading. */
 export const panelViews = {
     stage: {ja: '実行画面', en: 'Run view', icon: stageIcon},
     variables: {ja: '変数一覧', en: 'Variable list', icon: variablesIcon},
     debugger: {ja: 'デバッガー', en: 'Debugger', icon: debuggerIcon},
     'data-inspector': {ja: 'データ構造の観察', en: 'Data Structure Inspector', icon: inspectorIcon},
-    'block-palette': {ja: 'ブロックパレットエディタ', en: 'Block palette editor', icon: paletteIcon}
+    'block-palette': {ja: 'ブロックパレットエディタ', en: 'Block palette editor', icon: paletteIcon},
+    'pair-programming': {ja: 'ペアプログラミング', en: 'Pair programming', icon: pairIcon}
 } as const;
 
-const accented = new Set([variablesIcon, inspectorIcon, paletteIcon, ...Object.values(drawerIcons)]);
+const accented = new Set([variablesIcon, inspectorIcon, paletteIcon, pairIcon, ...Object.values(drawerIcons)]);
 
 const empty = image('');
 
