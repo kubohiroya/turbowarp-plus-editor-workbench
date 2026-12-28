@@ -69,6 +69,8 @@ export async function readPropertiesProject(input) {
     } catch (error) { return null; }
 }
 
+/** Longer projects are serialized every time instead of being kept in memory. */
+const maxRememberedJson = 16_000_000;
 /**
  * Install after the extension persistence bridge and release before it. Serialization reads the
  * latest native title; only completed whole-project exports advance the modification date.
@@ -101,6 +103,7 @@ return function installProjectProperties(vm, {
     let loading = 0;
     let generation = 0;
     let transaction = null;
+    let serialized: {raw: string; properties: string; result: string} | null = null;
     let saveSerial = 0;
     let lastCommittedSave = 0;
     let disposed = false;
@@ -212,7 +215,12 @@ return function installProjectProperties(vm, {
             if (args[0]) return raw;
             const value = transaction ? transaction.info : info?.schemaVersion === 1 ? current() : info;
             if (!value) return raw;
-            return JSON.stringify({...JSON.parse(raw), [PROJECT_INFO_KEY]: value});
+            // Converting a document serializes an unchanged project many times in a row.
+            const properties = JSON.stringify(value);
+            if (serialized?.raw === raw && serialized.properties === properties) return serialized.result;
+            const result = JSON.stringify({...JSON.parse(raw), [PROJECT_INFO_KEY]: value});
+            serialized = raw.length <= maxRememberedJson ? {raw, properties, result} : null;
+            return result;
         },
         saveProjectSb3(...args) { return save(originals.saveProjectSb3, args); },
         saveProjectSb3Stream(...args) { return save(originals.saveProjectSb3Stream, args, true); },

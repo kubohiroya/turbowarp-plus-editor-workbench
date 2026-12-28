@@ -52,6 +52,21 @@ test('properties round trip through an SB3 and preserve the title across a renam
     assert.equal(next.service.snapshot().updatedAt, '2026-11-04T01:00:00Z');
     assert.equal(next.service.snapshot().createdAt, data().createdAt);
 });
+test('an unchanged project is not parsed again, and any change to it or its properties is', async t => {
+    const f = fixture();
+    await f.vm.loadProject({targets: [{name: 'Stage'}], [key]: data()});
+    const parse = t.mock.method(JSON, 'parse');
+    const first = f.vm.toJSON();
+    assert.equal(parse.mock.callCount(), 1);
+    assert.equal(f.vm.toJSON(), first);
+    assert.equal(parse.mock.callCount(), 1);
+    f.project().targets[0].name = 'Other';
+    assert.equal(JSON.parse(f.vm.toJSON()).targets[0].name, 'Other');
+    f.service.apply({author: 'New name'});
+    assert.equal(JSON.parse(f.vm.toJSON())[key].author, 'New name');
+    f.setTitle('New title');
+    assert.equal(JSON.parse(f.vm.toJSON())[key].title, 'New title');
+});
 test('the playback drag lock is opt-in, survives SB3 saves and clears on project change', async () => {
     const f = fixture();
     await f.vm.loadProject({targets: []});
