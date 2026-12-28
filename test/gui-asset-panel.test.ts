@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {extendAssetPanel, extendAssetSelector} from '../dist/gui-containers.js';
+import {extendAssetTabPanel} from '../dist/gui-asset-panel.js';
 
 const h = React.createElement as any;
 const draw = (component: any, props = {}) => renderToStaticMarkup(h(component, props));
@@ -69,4 +70,27 @@ test('the list tells its scrolling, has the host\'s name, and puts the host\'s a
     assert.equal(draw(Sortable, {...panel, listActions, listRef, onListScroll, wrapperAttributes: {'data-list': ''}}),
         '<div class="list" data-list=""><div class="area"><i>a</i><i>b</i></div><nav title="Add"><button>Add</button></nav></div>');
     assert.deepEqual(boxes, [{componentRef: 'sortable', onScroll: undefined}, {componentRef: listRef, onScroll: onListScroll}]);
+});
+
+test('a tab hands its selection to its panel, and the actions only to the list of backdrops', () => {
+    const seen: any[] = [];
+    const TabPanel = (props: any) => {
+        seen.push(props);
+        return null;
+    };
+    class Tab extends React.Component<any> {
+        render () { return this.props.vm.editingTarget ? h(TabPanel, {items: ['a']}) : null; }
+    }
+    const Actions = () => null;
+    const assetSelection = {};
+    const show = (kind: 'costume' | 'sound', editingTarget?: object, actions: any = Actions) => {
+        seen.length = 0;
+        draw(extendAssetTabPanel(Tab, kind, actions), {vm: {editingTarget}, assetSelection});
+        return seen[0];
+    };
+    const plain = {items: ['a'], assetSelection, listActions: null};
+    assert.deepEqual(show('costume', {isStage: true}), {...plain, listActions: Actions});
+    assert.deepEqual(show('costume', {isStage: false}), plain);
+    assert.deepEqual(show('sound', {isStage: true}), plain);
+    assert.equal(show('costume'), undefined, 'without a target, the tab stays empty');
 });

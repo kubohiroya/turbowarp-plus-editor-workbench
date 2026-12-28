@@ -140,6 +140,18 @@
       "types": "./dist/gui-addons.d.ts",
       "default": "./dist/gui-addons.js"
     },
+    "./gui-asset-panel": {
+      "types": "./dist/gui-asset-panel.d.ts",
+      "default": "./dist/gui-asset-panel.js"
+    },
+    "./gui-modal": {
+      "types": "./dist/gui-modal.d.ts",
+      "default": "./dist/gui-modal.js"
+    },
+    "./gui-stage": {
+      "types": "./dist/gui-stage.d.ts",
+      "default": "./dist/gui-stage.js"
+    },
     "./gui-loader": {
       "types": "./dist/gui-loader.d.ts",
       "default": "./dist/gui-loader.js"
