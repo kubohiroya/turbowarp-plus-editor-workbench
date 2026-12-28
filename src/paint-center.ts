@@ -7,6 +7,9 @@
  *
  * paper.js also measures its canvas when the window is resized, which can be before the panels around it have changed
  * their size. The drawing would then be stretched until the next resize.
+ *
+ * And it reads the pixel ratio of the display only once, for a new view. A window moved to a display with another ratio
+ * would show a coarse drawing, or draw more pixels than it needs.
  */
 import type React from 'react';
 
@@ -23,6 +26,11 @@ interface PaintView {
     viewSize: {width: number; height: number};
     setViewSize(...size: unknown[]): void;
     emit(type: 'resize', event: object): void;
+    update(): boolean;
+    // paper.js has no public way to change these.
+    _pixelRatio: number;
+    _needsUpdate: boolean;
+    _setElementSize(width: number, height: number): void;
 }
 
 /** The active drawing tool is the only way to paper.js from outside the paint editor. The GUI's addons use it too. */
@@ -54,8 +62,27 @@ export function keepPaintCenter(editor: React.Component): PaintCenter {
     /** The place to keep, and what the last resize showed instead when the view was limited. */
     let last: {kept: Point; shown: Point; zoom: number} | undefined;
 
+    let display: MediaQueryList | undefined;
+    /** Draw with the pixel ratio of the display that the window of the canvas is on, now and when it changes. */
+    const sharpen = () => {
+        display?.removeEventListener('change', sharpen);
+        display = undefined;
+        // The canvas can be in another window than this script.
+        const shownIn = view?.element?.ownerDocument.defaultView;
+        if (!view || !shownIn) return;
+        const ratio = shownIn.devicePixelRatio || 1;
+        display = shownIn.matchMedia?.(`(resolution: ${ratio}dppx)`);
+        display?.addEventListener('change', sharpen);
+        if (view._pixelRatio === ratio) return;
+        view._pixelRatio = ratio;
+        view._setElementSize(view.viewSize.width, view.viewSize.height);
+        // The canvas is empty after its size was set.
+        view._needsUpdate = true;
+        view.update();
+    };
     const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
-        if (!view?.element.isConnected) return;
+        if (!view?.element?.isConnected) return;
+        sharpen();
         // Whole pixels, as the paint editor sets them.
         const {width, height} = view.element.getBoundingClientRect();
         if (width && height) view.setViewSize({width: Math.round(width), height: Math.round(height)});
@@ -67,6 +94,7 @@ export function keepPaintCenter(editor: React.Component): PaintCenter {
         sizes?.disconnect();
         view = next;
         last = undefined;
+        sharpen();
         if (!next) return;
         const {setViewSize} = next;
         next.setViewSize = (...size) => {
