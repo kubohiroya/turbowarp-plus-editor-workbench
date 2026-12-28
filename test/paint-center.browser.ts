@@ -140,3 +140,33 @@ test('the drawing follows a panel that changes its size without the window', () 
     assert.deepEqual(await size('500px'), [500, 600, 500, 600]);
     assert.deepEqual(await center(), [300, 200]);
 }));
+
+test('the drawing stays sharp on a display with another pixel ratio', () => withEditor(async (page, center) => {
+    await look(page, 300, 200);
+    await page.evaluate(() => {
+        const {paper} = window as any;
+        new paper.Path.Rectangle({point: [300, 200], size: [100, 100], fillColor: '#ff0000'});
+        paper.view.update();
+    });
+    const display = await page.context().newCDPSession(page);
+    // Chromium tells the page of an emulated ratio only when the window changes its size too. The canvas keeps its own.
+    await page.evaluate(() => Object.assign(document.querySelector('main')!.style, {width: '800px', height: '600px'}));
+    const move = async (deviceScaleFactor: number) => {
+        await display.send('Emulation.setDeviceMetricsOverride',
+            {width: 900 + deviceScaleFactor, height: 700, deviceScaleFactor, mobile: false});
+        await page.waitForFunction(ratio => (window as any).paper.view.element.width === 800 * ratio, deviceScaleFactor, {timeout: 5000});
+        return page.evaluate(ratio => {
+            const {element, viewSize} = (window as any).paper.view;
+            const red = (x: number, y: number) => element.getContext('2d').getImageData(x * ratio, y * ratio, 1, 1).data[0] === 255;
+            // The square starts in the middle of the view and is 100 wide.
+            return {size: [element.width, element.height], shown: [element.clientWidth, element.clientHeight],
+                view: [viewSize.width, viewSize.height], square: [red(395, 295), red(405, 305), red(495, 395), red(505, 405)]};
+        }, deviceScaleFactor);
+    };
+    const square = [false, true, true, false];
+    // Twice, as a window goes from one display to the other and back.
+    for (const ratio of [2, 1, 2, 1]) {
+        assert.deepEqual(await move(ratio), {size: [800 * ratio, 600 * ratio], shown: [800, 600], view: [800, 600], square});
+        assert.deepEqual(await center(), [300, 200]);
+    }
+}));
