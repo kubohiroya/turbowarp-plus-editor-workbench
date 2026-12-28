@@ -36,6 +36,8 @@ const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
         ['args', 'text', {shadow: true, fields: {TEXT: {value: '{"bonus":10}'}}}],
         ['menu', 'kubohiroyanamedfunctions_callFunctionFromMenu', {fields: {FUNCTION: {value: 'total'}}}],
         ['dynamic', 'kubohiroyanamedfunctions_startFunction', {inputs: {NAME: {block: 'sum'}, ARGS: {block: 'extra'}}}],
+        ['inputs', 'kubohiroyanamedfunctions_callFunctionWithInputs', {mutation: {blockInfo: {
+            text: 'call tally points [ARG1]', namedFunction: {name: 'tally', parameters: []}}}}],
         ['extra', 'text', {shadow: true, fields: {TEXT: {value: '{"extra":5}'}}}],
         ['ref', 'text', {shadow: true, fields: {TEXT: {value: '合計'}}}]
     ]);
@@ -46,7 +48,8 @@ const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
         kubohiroyanamedfunctions_defineFunction: 'define function [NAME] args schema [SCHEMA]',
         kubohiroyanamedfunctions_callFunction: 'call function [NAME] with [ARGS]',
         kubohiroyanamedfunctions_callFunctionFromMenu: 'call function [FUNCTION]',
-        kubohiroyanamedfunctions_startFunction: 'start function [NAME] with [ARGS]'
+        kubohiroyanamedfunctions_startFunction: 'start function [NAME] with [ARGS]',
+        kubohiroyanamedfunctions_callFunctionWithInputs: 'call '
     };
     const project = {targets, getLabelForOpcode: opcode => templates[opcode] &&
         {category: 'extension', label: 'Named Functions: ' + templates[opcode]}, getBlocksJSON: () => [
@@ -412,8 +415,12 @@ test('named function details identify the function without repeating templates o
     const results = page.getByRole('option');
     await field.fill('Named Functions');
     await expect(results.locator('small')).toHaveText([
-        'Dog · 合計 · Read only', 'Dog · 合計 · Read only', 'Dog · total · Read only', 'Dog · Read only'
+        'Dog · 合計 · Read only', 'Dog · 合計 · Read only', 'Dog · total · Read only', 'Dog · Read only', 'Dog · tally · Read only'
     ]);
+    // A call with one input per argument is found by the text and the name it carries itself.
+    await field.fill('tally points');
+    await expect(results.locator('[data-role="call"]')).toHaveText('Call');
+    await expect(results.locator('[data-shape="reporter"]')).toBeVisible();
     await field.fill('bonus');
     await expect(results.locator('.tw-project-search__label')).toHaveText('Call{"bonus":10}');
     await expect(results.locator('small')).toHaveText('Dog · 合計');
