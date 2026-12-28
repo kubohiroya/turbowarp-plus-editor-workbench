@@ -38,3 +38,13 @@ test('a small change to the editor does not style the blocks of a large sprite a
     }
     assert.ok(Object.values(counts).every(count => count < 200), `elements styled by each change: ${JSON.stringify(counts)}`);
 });
+
+// With `:has()` on a box around the code area, the browser visits every block to answer it whenever something is added.
+// Mark such a box from the code that knows its state, as `data-plus-stage-drawer` and `data-plus-multi-view` do.
+test('no rule asks a box around the code area what is inside it', async () => {
+    const css = (await readFile(new URL('../src/editor.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+    const boxes = /(?:\.standard-body(?:\[[^\]]*\])*|\[class\*="gui_(?:body-wrapper|tabs)_"\]\)?|(?:^|[\s,(]):focus-within):has\(/m;
+    assert.doesNotMatch(css, boxes);
+    // Every element has a class, so this argument could match any added block.
+    assert.doesNotMatch(css, /:has\(\s*[+~>]?\s*(?::global\()?\[class/);
+});

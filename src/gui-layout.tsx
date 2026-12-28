@@ -67,7 +67,7 @@ export function extendGUI (GUIComponent: React.FunctionComponent<any>, ports: GU
             return withChildren(blocks, [React.cloneElement(area, {
                 isVisible: area.props.isVisible || Boolean(layout.isEditorPanelOpen?.(0)),
                 layoutWidth: layout.editorWidth
-            })]);
+            })], {'data-plus-extension-button': buttonInMenu ? undefined : ''});
         }
         // The hide-flyout addon needs the button's place to exist, so keep it empty and out of the way.
         return buttonInMenu && isStyled('extensionButtonContainer')(blocks) ?

@@ -14,7 +14,7 @@ test('the exercise fits beside or above the lesson without losing its right or b
     // The GUI specifies minimum dimensions inline, even inside a smaller exercise area.
     await page.setContent(`<style>body{margin:0}${css}</style>
         <div id="app" data-tutorial-exercise>
-            <div class="gui_page-wrapper_test" style="height:100%;min-width:1024px;min-height:640px"></div>
+            <div class="gui_page-wrapper_test" data-plus-sprite-tabs data-plus-multi-view style="height:100%;min-width:1024px;min-height:640px"></div>
         </div>
         <aside class="plus-tutorial-panel"></aside>`);
     const host = await build({bundle: true, write: false, stdin: {

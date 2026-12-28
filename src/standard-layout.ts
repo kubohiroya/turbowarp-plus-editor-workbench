@@ -161,6 +161,23 @@ export function createStandardLayout(React, {styles, targetStyles, context, Layo
             };
         }, [stageDrawer]);
 
+        const standardBody = Boolean(enabled && plusLayout);
+        // The stylesheet reads these marks. A `:has()` rule for a box around the code area would instead make the
+        // browser visit every block whenever anything is added inside that box.
+        useLayoutEffect(() => {
+            const node: HTMLElement | null = body.current;
+            if (!standardBody || !node) return;
+            const wrapper = node.closest('[class*="gui_body-wrapper_"]');
+            wrapper?.setAttribute('data-plus-standard-body', '');
+            node.toggleAttribute('data-plus-stage-drawer', Boolean(stageDrawer));
+            node.toggleAttribute('data-plus-retracted-targets', !targetsPinned);
+            return () => {
+                wrapper?.removeAttribute('data-plus-standard-body');
+                node.removeAttribute('data-plus-stage-drawer');
+                node.removeAttribute('data-plus-retracted-targets');
+            };
+        }, [standardBody, stageDrawer, targetsPinned]);
+
         const renderEditorTabRow = (tabs, action) => element('div', {className: styles.tabRow}, tabs,
             (layoutMenu || windowTools) && element('div', {className: styles.layoutTools}, layoutMenu, windowTools), action);
 
