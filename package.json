@@ -140,6 +140,10 @@
       "types": "./dist/gui-addons.d.ts",
       "default": "./dist/gui-addons.js"
     },
+    "./gui-loader": {
+      "types": "./dist/gui-loader.d.ts",
+      "default": "./dist/gui-loader.js"
+    },
     "./gui-asset-edits": {
       "types": "./dist/gui-asset-edits.d.ts",
       "default": "./dist/gui-asset-edits.js"
