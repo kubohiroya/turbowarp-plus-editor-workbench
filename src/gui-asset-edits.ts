@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 /** Keeping costume edits and sound recordings with the costume and the sprite they were started for. */
 import React from 'react';
+import {extendPaintConversion} from './paint-conversion.js';
 import {keepPaintCenter, type PaintCenter} from './paint-center.js';
 
 interface EditSession {
@@ -56,6 +57,7 @@ export function extendPaintEditor (PaintEditorWrapper: new (props: any) => React
         render () {
             const editor = super.render() as React.ReactElement<any> | null;
             return editor && React.cloneElement(editor, {
+                extendEditor: extendPaintConversion,
                 toolbarStart: renderToolbar({onManageFonts: this.props.onManageFonts}),
                 beginImageConversion: this.edits.begin,
                 cancelImageConversion: this.edits.cancelPending
