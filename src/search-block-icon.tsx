@@ -62,7 +62,8 @@ function shapeOf(block: BlockResult['block'], live?: RenderedBlock, definition?:
 function namedFunctionDetail({block, target, label}: BlockResult) {
     const input = block.inputs?.NAME;
     const literal = input?.block && target.blocks.getBlock(input.block);
-    const value = block.fields?.FUNCTION?.value ?? (literal?.shadow ? literal.fields?.TEXT?.value : undefined);
+    const info = (block.mutation as {blockInfo?: {namedFunction?: {name?: unknown}}} | undefined)?.blockInfo;
+    const value = info?.namedFunction?.name ?? block.fields?.FUNCTION?.value ?? (literal?.shadow ? literal.fields?.TEXT?.value : undefined);
     const name = String(value ?? '').trim();
     return name && name !== label.trim() ? name : undefined;
 }
@@ -89,7 +90,7 @@ export function searchBlockPresentation(project: SearchProject, japanese: boolea
         const named = namedFunctionExtensions.includes(prefix);
         const define = opcode === 'procedures_definition' || (named && operation === 'defineFunction');
         const call = opcode === 'procedures_call' ||
-            (named && ['callFunction', 'startFunction', 'callFunctionFromMenu'].includes(operation));
+            (named && ['callFunction', 'startFunction', 'callFunctionFromMenu', 'callFunctionWithInputs'].includes(operation));
         const shape = define ? 'hat' : named && call && !definition && !live ? 'reporter' : shapeOf(block, live, definition);
         const icon = <>
             <svg className="tw-project-search__block" width="28" height="18" viewBox="0 0 28 18"
