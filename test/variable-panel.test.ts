@@ -224,7 +224,10 @@ test('a list opens in a tab for editing, where the host gives an editor and the 
     const disconnect = getDocumentWorkspace(vm).connect(request => requests.push(request));
     await new Promise(resolve => setTimeout(resolve, 150));
     assert.deepEqual(buttons().map(button => button.title), ['「記録」をタブで編集'], 'only a list gets the button');
+    assert.equal(panel.mode(), 'drawer');
     buttons()[0].click();
+    assert.equal(panel.mode(), null, 'the drawer does not cover the tab');
+    assert.equal(panel.isShown('stage', 'l'), true, 'the choice stays');
     const [request] = requests;
     assert.deepEqual(request.reference, {providerId: 'variable-list', documentId: '["stage","l"]'});
     assert.equal(request.title, '記録');

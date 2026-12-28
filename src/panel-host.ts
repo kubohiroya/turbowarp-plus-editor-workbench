@@ -351,6 +351,8 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
         return {...panel, adopt,
             /** Takes up another height of the sheet. */
             layout: () => layout?.(),
+            /** Puts the drawer away, as its − button does, so that it does not cover what opens behind it. */
+            hideDrawer() {if (panel.mode() === 'drawer') conceal();},
             dispose() {
             close(false);
             if (panels.get(id) === panel) panels.delete(id);
