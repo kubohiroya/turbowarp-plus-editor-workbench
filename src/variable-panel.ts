@@ -8,6 +8,7 @@
  */
 import {createPanelHost, showPanelNotice, type PanelPopup, type Presentation} from './panel-host.ts';
 import {panelViews} from './panel-icons.ts';
+import {getDocumentWorkspace} from './document-workspace.ts';
 import {assetImage, type CostumeAsset} from './costume-image.ts';
 import {registerPanel} from './panel-registry.ts';
 import type {ProjectScreenState} from './project-screen-state.ts';
@@ -35,6 +36,12 @@ export interface VariablePanelOptions {
     getLocale(): string;
     /** Where the choice is saved. Without it the choice lasts until the page closes. */
     screenState?: Pick<ProjectScreenState, 'register'>;
+    /**
+     * Shows one list for editing inside a tab, such as `mountVariableTable` of
+     * `@kubohiroya/turbowarp-plus-editor-variable-table`. With it each list gets a button that opens that tab.
+     * Call `onGone` when the list no longer exists, which closes the tab.
+     */
+    mountList?(element: HTMLElement, list: {targetId: string; variableId: string; onGone(): void}): {dispose(): void};
 }
 
 export interface VariablePanel {
@@ -78,6 +85,7 @@ const text = (ja: boolean) => ja ? {
     title: panelViews.variables.ja, stage: 'ステージ（すべてのスプライト用）', remove: (name: string) => `「${name}」をパネルから外す`,
     move: (name: string) => `「${name}」を並べ替える（ドラッグ、または上下の矢印キー）`,
     toggle: (name: string) => `「${name}」の変数を表示`,
+    edit: (name: string) => `「${name}」をタブで編集`,
     items: (count: number) => `${count}個`, noItems: '（空）',
     empty: 'まだ変数が選ばれていません。スプライトやステージの「変数」で、[x] の列にチェックを付けると、ここに値が表示されます。',
     saved: 'この作品の変数の値は、メニューバーの「パネル」→「変数一覧」で見られます。',
@@ -86,6 +94,7 @@ const text = (ja: boolean) => ja ? {
     title: panelViews.variables.en, stage: 'Stage (for all sprites)', remove: (name: string) => `Remove ${name} from the panel`,
     move: (name: string) => `Reorder ${name} (drag, or the up and down arrow keys)`,
     toggle: (name: string) => `Show the variables of ${name}`,
+    edit: (name: string) => `Edit ${name} in a tab`,
     items: (count: number) => count === 1 ? '1 item' : `${count} items`, noItems: '(empty)',
     empty: 'No variables are chosen yet. Check the [x] column in the variables of a sprite or the stage to show its value here.',
     saved: 'See the values of this project’s variables from Panels → Variable list in the menu bar.',
@@ -114,6 +123,7 @@ const css = `
 .tw-variable-panel :is(.tw-variable-panel__row,.tw-variable-panel__heading) .tw-variable-panel__handle{width:16px;margin-inline-start:-4px;cursor:grab;touch-action:none}
 .tw-variable-panel [data-dragging] button.tw-variable-panel__handle{cursor:grabbing}
 .tw-variable-panel__handle svg{display:block;width:10px;height:16px;margin:auto;fill:currentColor;pointer-events:none}
+.tw-variable-panel__edit svg{display:block;width:16px;height:16px;margin:auto;fill:none;stroke:currentColor;stroke-width:1.3;pointer-events:none}
 .tw-variable-panel__name{flex:0 1 auto;min-width:5em;max-width:50%;font-weight:600;overflow-wrap:anywhere}
 .tw-variable-panel__value{margin-inline-start:auto;min-width:2.5em;max-width:60%;padding:1px 8px;border-radius:4px;background:#ff8c1a;
     color:#231000;font-weight:600;text-align:center;overflow-wrap:anywhere;white-space:pre-wrap;font-variant-numeric:tabular-nums}
@@ -162,7 +172,7 @@ function createList(doc: Document, empty: string) {
     return {node, update(next: readonly unknown[]) {items = next; draw();}};
 }
 
-export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, getLocale, screenState}: VariablePanelOptions) {
+export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, getLocale, screenState, mountList}: VariablePanelOptions) {
     const {runtime} = vm;
     /** The chosen variable ids by target id, in the order they were chosen. */
     const chosen = new Map<string, Set<string>>();
@@ -300,6 +310,22 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
         return handle;
     };
 
+    const workspace = getDocumentWorkspace(vm);
+    /** A tab opens only where the workspace has tabs. */
+    const canEdit = () => Boolean(mountList) && workspace.available;
+    const editList = (target: Target, variable: Variable) => {
+        const title = target.isStage ? variable.name : `${variable.name} (${target.getName()})`;
+        workspace.open({
+            reference: {providerId: 'variable-list', documentId: JSON.stringify([target.id, variable.id])},
+            // The ids of the sprites change on the next load, so the tab is not restored.
+            filename: variable.name, title, icon: panelViews.variables.icon, transient: true, area: 'variables',
+            mount(element, close) {
+                const list = mountList!(element, {targetId: target.id, variableId: variable.id, onGone: close});
+                return {requestClose: close, dispose: () => list.dispose()};
+            }
+        });
+    };
+
     let drawn: string | undefined;
     let rows = new Map<string, Row>();
     let headings: {update(): void}[] = [];
@@ -330,6 +356,22 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
             changed();
         }, find);
         line.append(handle, name, value, remove);
+        if (isList && canEdit()) {
+            const edit = doc.createElement('button');
+            edit.type = 'button';
+            edit.className = 'tw-variable-panel__edit';
+            edit.title = labels.edit(variable.name);
+            edit.setAttribute('aria-label', edit.title);
+            const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('viewBox', '0 0 16 16');
+            svg.setAttribute('aria-hidden', 'true');
+            const table = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+            table.setAttribute('d', 'M2 3h12v10H2ZM2 6.5h12M2 9.8h12M6.5 3v10');
+            svg.append(table);
+            edit.append(svg);
+            edit.onclick = () => editList(target, variable);
+            remove.before(edit);
+        }
         node.append(line);
         const list = isList ? createList(doc, labels.noItems) : undefined;
         if (list) {
@@ -404,7 +446,7 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
     };
     const refresh = () => {
         const current = groups();
-        const key = JSON.stringify([ja(), current.map(({target, variables}) =>
+        const key = JSON.stringify([ja(), canEdit(), current.map(({target, variables}) =>
             [target.id, target.getName(), variables.map(({id, name, type}) => [id, name, type])])]);
         if (key !== drawn) {
             drawn = key;
