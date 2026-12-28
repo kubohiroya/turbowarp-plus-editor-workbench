@@ -3,8 +3,8 @@
  * than as a card floating over the editor.
  *
  * The add-on builds the debugger, keeps its state, and opens or closes it by setting the element's
- * inline `display`; the build hands that element and the add-on's own visibility setter to the
- * host instead of appending it to the body. This module decides where the element lives:
+ * inline `display`; it appends that element to the body, then hands it and its own visibility setter
+ * to the host. This module decides where the element lives:
  *
  * - While the workspace accepts a panel, opening the debugger opens it where the user last put it, a tab at
  *   first, and the element moves there. Closing the panel closes the debugger through the add-on, and closing
@@ -29,7 +29,7 @@ export interface DebuggerInterface {
 interface DebuggerPanelOptions {
     document: Document;
     /** The project whose workspace takes the tab. */
-    vm: object;
+    vm: object & {getLocale?(): string | undefined};
     getLocale?(): string | undefined;
     /** Opens the separate window. Without it the debugger stays in the editor's window. */
     popup?: PanelPopup;
@@ -82,7 +82,7 @@ export function attachDebuggerPanel (debuggerInterface: DebuggerInterface, optio
     const {document} = options;
     const workspace = getDocumentWorkspace(options.vm);
     const getLocale = () => debuggerInterface.getLocale?.() || options.getLocale?.() ||
-        document.documentElement.lang || 'en';
+        options.vm.getLocale?.() || document.documentElement.lang || 'en';
     let docked = false;
     let opening = false;
     const isVisible = () => element.style.display !== '' && element.style.display !== 'none';

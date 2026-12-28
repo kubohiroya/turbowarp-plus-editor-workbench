@@ -171,3 +171,17 @@ test('a control that opens an extension\'s settings stays off the menu bar', asy
     service.clear();
     assert.deepEqual(service.extensionSettings(), []);
 });
+
+test('the elements the add-ons put on the page are taken out each time they are handed over', t => {
+    const {document, service} = mountView(t);
+    const header = document.body.appendChild(document.createElement('div'));
+    const debuggerElement = document.createElement('div'), recorder = document.createElement('div');
+    for (let pass = 0; pass < 2; pass++) {
+        header.append(debuggerElement, recorder);
+        service.setDebuggerButton(debuggerElement);
+        service.setRecordButton(recorder, 'Record');
+        assert.equal(header.childElementCount, 0);
+    }
+    assert.equal(service.debuggerButton(), debuggerElement);
+    assert.equal(service.recordButton()?.element, recorder);
+});
