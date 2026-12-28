@@ -23,7 +23,7 @@ const bundled = await build({stdin: {resolveDir: process.cwd(), contents: `
         const props = {
             vm, multiView, locale, available: true, enabled: true, activeSection: 0,
             className: styles['sprite-tabs'], resize() {},
-            popouts: {url: 'about:blank'},
+            popouts: {url: window.popoutUrl ?? 'about:blank'},
             viewAdapter: {capture: () => window.editor.value, restore: () => {}, renderInactive: () => {}}
         };
         function Host() {
@@ -235,3 +235,36 @@ for (const [locale, open, notice] of [
         await expect(page.locator('#native-editor')).toBeVisible();
     });
 }
+
+test('a panel in a separate window keeps padded editors inside the panel', {timeout: 30000}, async t => {
+    const browser = await chromium.launch({headless: true});
+    t.after(() => browser.close());
+    const page = await browser.newPage({viewport: {width: 1000, height: 700}});
+    // The GUI sizes everything under its body wrapper this way; the separate window has no such wrapper.
+    await page.context().route('http://panel.test/**', route => route.fulfill({contentType: 'text/html', body:
+        route.request().url().endsWith('/popout.html') ? '<!doctype html><body></body>' :
+            '<!doctype html><style>html,body {margin:0;height:100%;} main {position:absolute;inset:0;display:flex;} main * {box-sizing:border-box;}</style><main></main>'}));
+    await page.goto('http://panel.test/');
+    await page.addStyleTag({content: bundled.outputFiles.find(file => file.path.endsWith('.css'))!.text});
+    await page.addScriptTag({content: bundled.outputFiles.find(file => file.path.endsWith('.js'))!.text});
+    await page.evaluate(() => {
+        window.popoutUrl = 'http://panel.test/popout.html';
+        window.mount('en');
+        // Laid out like the paint editor: a full-height box with padding inside the panel.
+        window.editor.insertAdjacentHTML('afterend',
+            '<div style="height:60px"><div id="padded" style="height:100%;padding:12px"></div></div>' +
+            '<style>.explicit {box-sizing:content-box;}</style><div class="explicit"></div>');
+        window.padded = document.querySelector('#padded');
+    });
+    const overflow = () => page.evaluate(() => window.padded.offsetHeight - window.padded.parentElement.clientHeight);
+    assert.equal(await overflow(), 0);
+    await page.locator('.tw-plus-sprite-layout-menu-trigger').first().click();
+    const [panel] = await Promise.all([
+        page.waitForEvent('popup'),
+        page.getByRole('menuitem', {name: 'Open panel in another window', exact: true}).click()
+    ]);
+    await expect(panel.locator('#native-editor')).toBeVisible();
+    await expect(panel.locator('body')).toHaveClass(/sprite-tabs/);
+    assert.equal(await overflow(), 0);
+    await expect(panel.locator('.explicit')).toHaveCSS('box-sizing', 'content-box');
+});
