@@ -81,6 +81,7 @@ interface StageParts {
     canvas: HTMLCanvasElement;
     rect: {width: number; height: number};
     updateRect(): void;
+    onMouseDown(event: Event): void;
     onMouseMove(event: Event): void;
     onMouseUp(event: Event): void;
     handleDoubleClick(event: Event): void;
@@ -143,6 +144,21 @@ export function extendStage (Stage: ContainerClass<StageParts>, {canSelectSprite
             if (!this.props.stageInput?.refreshBounds) return true;
             this.updateRect();
             return this.rect.width > 0 && this.rect.height > 0;
+        }
+        onMouseDown (event: Event) {
+            const {ownerDocument} = this.canvas;
+            if (event.type !== 'touchstart' || ownerDocument === document) {
+                super.onMouseDown(event);
+                return;
+            }
+            // Another window's touches are not of this window's class, and the input to leave is in that window.
+            const {touches, changedTouches} = event as TouchEvent;
+            super.onMouseDown(Object.create(TouchEvent.prototype, Object.fromEntries(
+                Object.entries({touches, changedTouches, button: undefined, preventDefault: undefined})
+                    .map(([name, value]) => [name, {value}]))));
+            if (this.props.isColorPicking) return;
+            event.preventDefault();
+            (ownerDocument.activeElement as HTMLElement | null)?.blur?.();
         }
         onMouseMove (event: Event) {
             if (this.acceptsPointer(event)) super.onMouseMove(event);

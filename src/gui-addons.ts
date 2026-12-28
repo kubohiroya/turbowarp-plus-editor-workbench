@@ -50,6 +50,20 @@ export function createAddonStartup (awaited: readonly string[], onError: (error:
     };
 }
 
+interface Fiber {return: Fiber | null; stateNode: any}
+
+/**
+ * The GUI component that sorts the tile drawn by `fiber`, for the folders addon. The addon looks for it at a fixed place
+ * below the list, where the host's own parts can be.
+ */
+export function getSortableHOC (fiber: Fiber | null | undefined) {
+    for (let current = fiber; current; current = current.return) {
+        const instance = current.stateNode;
+        if (typeof instance?.handleAddSortable === 'function' && typeof instance.getOrdering === 'function') return instance;
+    }
+    return undefined;
+}
+
 interface ContextMenuItem {text?: string; separator?: boolean}
 interface ContextMenus {ContextMenu: {show(event: unknown, items: ContextMenuItem[], rtl?: boolean): unknown}}
 const finished = new WeakSet<object>();

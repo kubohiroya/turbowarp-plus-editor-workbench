@@ -191,6 +191,57 @@ test('a stage in another window takes its pointer from there, and goes back to i
     assert.deepEqual(move(popup), []);
 });
 
+test('a touch on a stage in another window is a touch, and leaves the input of that window', async t => {
+    const {React, render, extendStage} = await mount(t);
+    const OwnTouch = (globalThis as any).TouchEvent = class extends window.Event {};
+    t.after(() => { delete (globalThis as any).TouchEvent; });
+    const log: any[] = [];
+    // As the GUI's stage does it.
+    class Touched extends (plainStage(React, []) as any) {
+        onMouseDown (event) {
+            const isTouch = event instanceof OwnTouch;
+            log.push([isTouch, event.button, event.touches?.[0].clientX]);
+            if (isTouch && event.preventDefault) {
+                event.preventDefault();
+                (document.activeElement as HTMLElement).blur();
+            }
+        }
+    }
+    const Stage: any = extendStage(Touched as any, {canSelectSprite: () => true, canStartDrag: () => true});
+    let stage: any;
+    const show = props => render(React.createElement(Stage, {vm: {postIOData () {}}, expose: value => {stage = value;}, ...props}));
+    show({});
+    const focus = target => {
+        const input = target.body.appendChild(target.createElement('input'));
+        input.focus();
+        assert.equal(target.activeElement, input);
+        return () => target.activeElement === input;
+    };
+    const popup = new JSDOM('').window.document;
+    const touch = view => Object.assign(new view.Event('touchstart', {cancelable: true}), {touches: [{clientX: 7}], changedTouches: []});
+    const own = Object.assign(new OwnTouch('touchstart', {cancelable: true}), {touches: [{clientX: 5}]});
+    let focused = focus(document);
+    stage.onMouseDown(own);
+    assert.deepEqual([log.splice(0), own.defaultPrevented, focused()], [[[true, undefined, 5]], true, false]);
+
+    popup.adoptNode(stage.canvas);
+    const kept = focus(document);
+    focused = focus(popup);
+    const event = touch(popup.defaultView);
+    stage.onMouseDown(event);
+    assert.deepEqual([log.splice(0), event.defaultPrevented, focused(), kept()], [[[true, undefined, 7]], true, false, true]);
+
+    show({isColorPicking: true});
+    focused = focus(popup);
+    const picking = touch(popup.defaultView);
+    stage.onMouseDown(picking);
+    assert.deepEqual([picking.defaultPrevented, focused()], [false, true], 'picking a colour only moves the picker');
+    const mouse = new popup.defaultView!.Event('mousedown');
+    log.length = 0;
+    stage.onMouseDown(Object.assign(mouse, {button: 0}));
+    assert.deepEqual(log, [[false, 0, undefined]]);
+});
+
 test('a project file opens in a new tab, or replaces the project only once it has loaded', async t => {
     const {React, render, extendFileUploader} = await mount(t);
     const log: any[] = [];

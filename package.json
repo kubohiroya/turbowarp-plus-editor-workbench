@@ -188,6 +188,10 @@
       "types": "./dist/native-project-compression.d.ts",
       "default": "./dist/native-project-compression.js"
     },
+    "./project-restoration": {
+      "types": "./dist/project-restoration.d.ts",
+      "default": "./dist/project-restoration.js"
+    },
     "./renderer-readback": {
       "types": "./dist/renderer-readback.d.ts",
       "default": "./dist/renderer-readback.js"

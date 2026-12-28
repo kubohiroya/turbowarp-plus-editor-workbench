@@ -69,7 +69,9 @@ export function extendGUI (GUIComponent: React.FunctionComponent<any>, ports: GU
                 layoutWidth: layout.editorWidth
             })]);
         }
-        return buttonInMenu && isStyled('extensionButtonContainer')(blocks) ? null : blocks;
+        // The hide-flyout addon needs the button's place to exist, so keep it empty and out of the way.
+        return buttonInMenu && isStyled('extensionButtonContainer')(blocks) ?
+            <div hidden>{withChildren(blocks, [null])}</div> : blocks;
     };
 
     const layTabs = (tabs: Element, layout: EditorPageLayout, props: any, buttonInMenu: boolean) => {
