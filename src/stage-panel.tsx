@@ -44,7 +44,8 @@ export function createStagePanel({WindowLayoutContext, StageDisplayMenuContext, 
             return () => cancelAnimationFrame(frame);
         }, [inputDocument, externalBounds]);
         React.useLayoutEffect(() => {
-            if (!fit) return;
+            // A separate window can close before the stage is drawn in it. The stage then goes back to the editor.
+            if (!fit || inputDocument && !inputDocument.defaultView) return;
             const node = viewport.current;
             const measure = () => {
                 const height = node.clientHeight - (header.current?.offsetHeight ?? 0) - 8;

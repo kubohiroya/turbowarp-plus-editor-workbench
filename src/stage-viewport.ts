@@ -11,8 +11,9 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
     const stage = node.querySelector<HTMLElement>('[data-gui-stage]');
     const wrapper = stage?.parentElement;
     const surface = wrapper?.parentElement;
-    if (!controller || !surface || !wrapper) return;
     const view = node.ownerDocument.defaultView;
+    // The document of a closed window has no view.
+    if (!controller || !surface || !wrapper || !view) return;
     const canvas = stage.querySelector('canvas');
     const guide = node.ownerDocument.createElement('div');
     guide.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;' +
