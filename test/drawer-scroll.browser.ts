@@ -19,7 +19,7 @@ test('a drawer view longer than the window scrolls on its own and leaves the men
         ${css}</style>
         <div id="app"><div class="gui_page-wrapper_test">
             <div class="gui_menu-bar-position_test">File</div>
-            <div class="gui_body-wrapper_test"><div style="height:100%">
+            <div class="gui_body-wrapper_test" data-plus-standard-body><div style="height:100%">
                 <div class="standard-body" style="display:grid;height:100%;overflow:hidden">
                     <div class="standard-targets" style="display:flex">
                         <div class="edge-drawer" data-edge="left" data-pinned><div class="edge-panel">

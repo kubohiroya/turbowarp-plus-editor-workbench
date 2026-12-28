@@ -27,3 +27,14 @@ test('an open file with unsaved changes counts as unsaved work until its tabs di
     disconnect();
     assert.equal(unsavedWork.exists(), false);
 });
+
+test('an open document with a draft counts as unsaved work', () => {
+    let dirty = false;
+    const session = {requestClose () {}, dispose () {}, isDirty: () => dirty};
+    const disconnect = getDocumentWorkspace({}).connect(() => {}, undefined, () => [session]);
+    assert.equal(unsavedWork.exists(), false);
+    dirty = true;
+    assert.equal(unsavedWork.exists(), true);
+    disconnect();
+    assert.equal(unsavedWork.exists(), false);
+});
