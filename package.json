@@ -176,6 +176,10 @@
       "types": "./dist/gui-containers.d.ts",
       "default": "./dist/gui-containers.js"
     },
+    "./stage-drag": {
+      "types": "./dist/stage-drag.d.ts",
+      "default": "./dist/stage-drag.js"
+    },
     "./native-project-compression": {
       "types": "./dist/native-project-compression.d.ts",
       "default": "./dist/native-project-compression.js"
