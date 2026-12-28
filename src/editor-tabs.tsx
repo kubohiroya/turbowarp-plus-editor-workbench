@@ -326,7 +326,10 @@ export function createEditorTabLayout({welcomeBrand, desktopCodeEnabled, openDes
                 code.openCurrent();
                 return;
             }
-            surfaces[activeEditorTab].undock({id: `basic-editor-tab-${activeEditorTab}`, title, rememberPlacement: true});
+            // Open over the editor, not under the drawer beside it. Windows before 0.3.6 ignore `near`.
+            const request = {id: `basic-editor-tab-${activeEditorTab}`, title, rememberPlacement: true,
+                near: action.current?.parentElement?.parentElement};
+            surfaces[activeEditorTab].undock(request);
         }
 
         const tabAction = showUndock && title && (!multiView || activeEditorTab !== codeTab) && (
