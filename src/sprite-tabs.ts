@@ -1827,6 +1827,13 @@ function SpriteTabs<Snapshot>(props: SpriteTabsProps<Snapshot>) {
         page.setAttribute('data-plus-sprite-tabs', '');
         return () => page.removeAttribute('data-plus-sprite-tabs');
     }, []);
+    const multiView = Boolean(props.enabled && props.multiView);
+    React.useLayoutEffect(() => {
+        const page = root.current?.closest('[class*="gui_page-wrapper_"]');
+        if (!page || !multiView) return;
+        page.setAttribute('data-plus-multi-view', '');
+        return () => page.removeAttribute('data-plus-multi-view');
+    }, [multiView]);
     React.useLayoutEffect(() => {
         sections.current.append(...props.slots);
         parking.current.appendChild(content);
@@ -1926,7 +1933,7 @@ function SpriteTabs<Snapshot>(props: SpriteTabsProps<Snapshot>) {
         if (!content.contains(event.target as Node)) event.stopPropagation();
     };
     return React.createElement('div', {className: props.className,
-        'data-multi-view': props.enabled && props.multiView || undefined},
+        'data-multi-view': multiView || undefined},
         React.createElement('div', {ref: root, onClick: isolateDockviewTabs, onKeyDown: isolateDockviewTabs}),
         React.createElement('div', {ref: parking, hidden: true}),
         createPortal(React.createElement(React.Fragment, null,

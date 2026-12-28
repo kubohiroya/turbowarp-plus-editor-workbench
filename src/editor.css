@@ -99,7 +99,7 @@
     pointer-events: none;
 }
 
-:focus-within:has(> .tab-row) .tab-action,
+:focus-within > .tab-row .tab-action,
 .basic-panel:focus-within .open-window-action,
 .stage-panel:focus-within .open-window-action,
 .backpack-panel:focus-within .open-window-action,
@@ -359,7 +359,7 @@
 }
 
 /* A long list scrolls inside its own panel. Without this the GUI's page grows with it and scrolls the menu bar away. */
-:global([class*="gui_body-wrapper_"]):has(.standard-body) {
+:global([class*="gui_body-wrapper_"][data-plus-standard-body]) {
     min-height: 0;
 }
 
@@ -393,7 +393,7 @@
     pointer-events: none;
 }
 
-.standard-body:has(.stage-drawer) {
+.standard-body[data-plus-stage-drawer] {
     overflow: clip;
 }
 
@@ -422,7 +422,7 @@
     left: 0 !important;
 }
 
-:global([class*="gui_blocks-wrapper_"]):has(+ :global([class*="gui_extension-button-container_"]))
+:global([class*="gui_blocks-wrapper_"][data-plus-extension-button])
     :global([data-horizontal-block-palette]) {
     left: calc(var(--plus-extension-button-width, 3.75rem) + var(--plus-extension-button-gap, 0px)) !important;
 }
@@ -529,7 +529,7 @@ details.layout-menu button {
     background: var(--ui-primary);
 }
 
-.standard-body:has(.retracted-targets) {
+.standard-body[data-plus-retracted-targets] {
     grid-template-areas: "editor";
     grid-template-columns: minmax(0, 1fr);
 }
@@ -1176,12 +1176,12 @@ details.layout-menu button {
     box-shadow: inset 0 -2px #d63b3b;
 }
 
-.standard-body:has(.sprite-tabs[data-multi-view]) .floating-stage {
+:global([data-plus-sprite-tabs][data-plus-multi-view]) .standard-body .floating-stage {
     top: 5.5rem;
     height: fit-content;
 }
 
-.standard-body:has(.sprite-tabs[data-multi-view]) .stage-drawer {
+:global([data-plus-sprite-tabs][data-plus-multi-view]) .standard-body .stage-drawer {
     z-index: var(--plus-docked-utility-layer);
 }
 
@@ -1190,7 +1190,7 @@ details.layout-menu button {
     z-index: calc(var(--plus-docked-utility-layer) + 1);
 }
 
-.standard-body:has(.sprite-tabs[data-multi-view]):has(.retracted-targets) {
+:global([data-plus-sprite-tabs][data-plus-multi-view]) .standard-body[data-plus-retracted-targets] {
     padding-left: 0.625rem;
 }
 
@@ -1281,7 +1281,7 @@ details.layout-menu button {
 }
 
 /* The native tab panel shells remain mounted for the host's tab selection. */
-:global([class*="gui_tabs_"]):has(> .sprite-tabs) > :global([role="tabpanel"]) {
+:global([class*="gui_tabs_"]) > .sprite-tabs ~ :global([role="tabpanel"]) {
     display: none;
 }
 

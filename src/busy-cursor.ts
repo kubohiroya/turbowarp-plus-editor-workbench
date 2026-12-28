@@ -1,21 +1,43 @@
-const active = new WeakMap<Document, {users: number; style: HTMLStyleElement}>();
+const active = new WeakMap<Document, {users: number; style: HTMLStyleElement; unfollow(): void}>();
 const inputWaits = new WeakMap<Document, number>();
+
+/**
+ * Marks the element under the pointer. A rule for every element would make the browser restyle all
+ * blocks in the code area, both when it is added and when it is removed.
+ */
+function followPointer(document: Document) {
+    let marked: Element | undefined;
+    const move = (element: Element | undefined) => {
+        if (element === marked) return;
+        marked?.removeAttribute('data-tw-plus-waiting');
+        marked = element;
+        marked?.setAttribute('data-tw-plus-waiting', '');
+    };
+    const follow = (event: Event) => move(event.target as Element);
+    move([...document.querySelectorAll(':hover')].at(-1));
+    document.addEventListener('pointerover', follow, true);
+    return () => {
+        document.removeEventListener('pointerover', follow, true);
+        move(undefined);
+    };
+}
 
 function holdCursor(document: Document) {
     let state = active.get(document);
     if (!state) {
         const style = document.createElement('style');
         style.dataset.twPlusWaitCursor = '';
-        style.textContent = ':root, :root body, :root body * { cursor: wait !important; }';
+        style.textContent = '[data-tw-plus-waiting], [data-tw-plus-waiting]::backdrop { cursor: wait !important; }';
         if (inputWaits.has(document)) style.media = 'not all';
         document.head.append(style);
-        state = {users: 0, style};
+        state = {users: 0, style, unfollow: followPointer(document)};
         active.set(document, state);
     }
     state.users++;
     return () => {
         if (--state.users) return;
         state.style.remove();
+        state.unfollow();
         active.delete(document);
     };
 }
