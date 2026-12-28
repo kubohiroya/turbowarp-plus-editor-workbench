@@ -140,6 +140,14 @@
       "types": "./dist/gui-addons.d.ts",
       "default": "./dist/gui-addons.js"
     },
+    "./gui-packager": {
+      "types": "./dist/gui-packager.d.ts",
+      "default": "./dist/gui-packager.js"
+    },
+    "./gui-project-save": {
+      "types": "./dist/gui-project-save.d.ts",
+      "default": "./dist/gui-project-save.js"
+    },
     "./gui-project-load": {
       "types": "./dist/gui-project-load.d.ts",
       "default": "./dist/gui-project-load.js"
