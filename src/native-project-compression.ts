@@ -124,7 +124,30 @@ function compressProjectNatively (zip: any) {
     return zip;
 }
 
-/** Compress the project JSON of every project the VM saves with the browser's own encoder, where it can. */
-export function useNativeProjectCompression (vm: {finishProjectZip?(zip: any): any}) {
-    vm.finishProjectZip = compressProjectNatively;
+interface SavingVM {
+    _saveProjectZip(): any;
+    saveProjectSb3(...options: any[]): any;
+    saveProjectSb3Stream(...options: any[]): any;
+}
+
+/**
+ * Compress the project JSON of every project the VM saves with the browser's own encoder, where it can. The VM makes
+ * the ZIP synchronously in each call, so every other user of `_saveProjectZip` still gets the ZIP as it is.
+ */
+export function useNativeProjectCompression (vm: SavingVM) {
+    for (const name of ['saveProjectSb3', 'saveProjectSb3Stream'] as const) {
+        const save = vm[name];
+        vm[name] = function (this: SavingVM, ...options) {
+            const own = Object.getOwnPropertyDescriptor(this, '_saveProjectZip');
+            const makeZip = this._saveProjectZip;
+            Object.defineProperty(this, '_saveProjectZip', {configurable: true, writable: true, value: () =>
+                compressProjectNatively(makeZip.call(this))});
+            try {
+                return save.apply(this, options);
+            } finally {
+                if (own) Object.defineProperty(this, '_saveProjectZip', own);
+                else Reflect.deleteProperty(this, '_saveProjectZip');
+            }
+        };
+    }
 }
