@@ -5,6 +5,8 @@ interface DocumentPanelSession {
     requestClose(): void;
     dispose(): void;
     save?(): void | Promise<void>;
+    /** Whether closing the tab would lose a draft that `fileEdit` does not cover, as of a document inside the project. */
+    isDirty?(): boolean;
     readonly fileEdit?: {
         directory: FileSystemDirectoryHandle;
         path: string;
@@ -92,11 +94,12 @@ function createDocumentWorkspace() {
             activeSession = getActiveSession;
             sessions = getSessions;
             layoutSettled = isSettled;
-            // A file warns only the window that shows it. Closing the editor closes the other windows without asking there.
-            const forgetFiles = unsavedWork.register(() => fileEdits().length > 0);
+            // A tab warns at most the window that shows it. Closing the editor closes the other windows without asking there.
+            const forgetEdits = unsavedWork.register(() => fileEdits().length > 0 ||
+                Array.from(sessions?.() ?? []).some(session => session?.isDirty?.()));
             notifySave();
             return () => {
-                forgetFiles();
+                forgetEdits();
                 if (open !== handler) return;
                 open = undefined;
                 activeSession = undefined;
