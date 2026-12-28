@@ -38,6 +38,8 @@ const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
         ['dynamic', 'kubohiroyanamedfunctions_startFunction', {inputs: {NAME: {block: 'sum'}, ARGS: {block: 'extra'}}}],
         ['inputs', 'kubohiroyanamedfunctions_callFunctionWithInputs', {mutation: {blockInfo: {
             text: 'call tally points [ARG1]', namedFunction: {name: 'tally', parameters: []}}}}],
+        ['shown', 'kubohiroyanamedfunctions_defineFunctionWithArguments', {mutation: {blockInfo: {
+            text: '[ICON] define tally [ARG1]', arguments: {ICON: {type: 'image'}}, namedDefinition: {name: 'tally'}}}}],
         ['extra', 'text', {shadow: true, fields: {TEXT: {value: '{"extra":5}'}}}],
         ['ref', 'text', {shadow: true, fields: {TEXT: {value: '合計'}}}]
     ]);
@@ -421,6 +423,10 @@ test('named function details identify the function without repeating templates o
     await field.fill('tally points');
     await expect(results.locator('[data-role="call"]')).toHaveText('Call');
     await expect(results.locator('[data-shape="reporter"]')).toBeVisible();
+    await field.fill('define tally');
+    await expect(results.locator('[data-role="definition"]')).toHaveText('Definition');
+    await expect(results.locator('[data-shape="hat"]')).toBeVisible();
+    await expect(results.locator('.tw-project-search__label')).toHaveText('Definitiondefine tally [ARG1]');
     await field.fill('bonus');
     await expect(results.locator('.tw-project-search__label')).toHaveText('Call{"bonus":10}');
     await expect(results.locator('small')).toHaveText('Dog · 合計');

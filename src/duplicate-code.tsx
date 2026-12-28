@@ -10,7 +10,7 @@ import {createPortal} from 'react-dom';
 import {PlusDialogFrame} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {findDuplicateCode, duplicateCodeDefaults, type DuplicateCodeUpdate, type DuplicateGroup,
     type DuplicateStrictness} from '@kubohiroya/turbowarp-plus-editor-project-model/duplicate-code';
-import type {SearchProject} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search';
+import {dynamicBlockText, type SearchProject} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search';
 import {activateTargetView, connectionFor} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
 import {getDocumentWorkspace} from './document-workspace.js';
 import {dialogTexts, workbenchDialogClass} from './workbench-dialog.js';
@@ -210,8 +210,8 @@ export function describeBlock(project: SearchProject, target: Target | undefined
     if (!block) return '';
     const procedure = block.mutation?.proccode;
     if (procedure) return procedure.replace(/%[sbn]/g, '…').replace(/\s+/g, ' ').trim();
-    const custom = block.mutation?.blockInfo?.text;
-    if (typeof custom === 'string' && custom) return custom.replace(/\[[^\]]*\]/g, '…');
+    const custom = dynamicBlockText(block.mutation?.blockInfo);
+    if (custom) return custom.replace(/\[[^\]]*\]/g, '…');
     const key = block.opcode.toUpperCase();
     const alternate = key.replace(/^OPERATOR_/, 'OPERATORS_').replace(/_AS_CLONE$/, 'ASCLONE');
     const label = project.getLabelForOpcode?.(block.opcode)?.label;
