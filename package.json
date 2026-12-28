@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-plus-editor-workbench",
-  "version": "0.92.2",
+  "version": "0.93.0",
   "description": "The TurboWarp Plus Editor workbench: layout, dockable sprite tabs, stage, debugger tab and file menu",
   "type": "module",
   "license": "MPL-2.0",
@@ -187,6 +187,10 @@
     "./native-project-compression": {
       "types": "./dist/native-project-compression.d.ts",
       "default": "./dist/native-project-compression.js"
+    },
+    "./project-restoration": {
+      "types": "./dist/project-restoration.d.ts",
+      "default": "./dist/project-restoration.js"
     },
     "./renderer-readback": {
       "types": "./dist/renderer-readback.d.ts",

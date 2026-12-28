@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createAddonStartup, finishContextMenus} from '../dist/gui-addons.js';
+import {createAddonStartup, finishContextMenus, getSortableHOC} from '../dist/gui-addons.js';
 
 const turn = () => new Promise(resolve => setImmediate(resolve));
 /** As the GUI does it: scripts are loaded in the run, and called without waiting for them. */
@@ -69,4 +69,13 @@ test('context menus get their last change after the addons, once, in the same ar
     };
     blocks.ContextMenu.show({}, [{text: 'Copy'}, {text: 'Paste'}], true);
     assert.deepEqual([shown, decorated.map(({text}) => text)], [[['Addon', 'Copy'], true], ['Addon', 'Copy']]);
+});
+
+test('the component that sorts a tile is found above it, whatever the host has put between them', () => {
+    const sortable = {handleAddSortable () {}, getOrdering () {}};
+    const list = {stateNode: sortable, return: {stateNode: {handleAddSortable () {}, getOrdering () {}}, return: null}};
+    const chrome = {stateNode: {handleAddSortable () {}}, return: {stateNode: null, return: list}};
+    assert.equal(getSortableHOC({stateNode: {}, return: chrome}), sortable);
+    assert.equal(getSortableHOC({stateNode: {}, return: null}), undefined);
+    assert.equal(getSortableHOC(undefined), undefined);
 });
