@@ -316,7 +316,7 @@
     display: none;
 }
 
-.target-list-content > :global([class*="sprite-selector_add-button_"]) > :global([class*="action-menu_main-button_"]):is(:hover, :focus-visible)::after {
+.target-list-content > :global([class*="sprite-selector_add-button_"]) > button:is(:hover, :focus-visible)::after {
     content: attr(aria-label);
     position: absolute;
     inset-inline-end: calc(100% + 0.5rem);
@@ -332,7 +332,7 @@
     box-shadow: 0 0.125rem 0.5rem var(--ui-black-transparent);
 }
 
-.standard-targets .target-list-content > :global([class*="sprite-selector_add-button_"]) > :global([class*="action-menu_main-button_"])::after {
+.standard-targets .target-list-content > :global([class*="sprite-selector_add-button_"]) > button::after {
     inset-inline-start: calc(100% + 0.5rem);
     inset-inline-end: auto;
 }
@@ -413,7 +413,7 @@
 }
 
 .standard-body :global([class*="gui_blocks-wrapper_"]):has([data-horizontal-block-palette])
-    + :global([class*="gui_extension-button-container_"]) :global([class*="gui_extension-button_"]) {
+    + :global([class*="gui_extension-button-container_"]) button {
     padding-inline: 0.25rem;
     padding-left: 0.5rem;
 }
@@ -1519,7 +1519,7 @@ details.layout-menu button {
     flex-wrap: wrap;
     align-items: center;
 }
-.stage-header:has(> :global(.plus-tutorial-toolbar:not([hidden]))) > :first-child {
+.stage-header > :first-child:has(~ :global(.plus-tutorial-toolbar:not([hidden]))) {
     flex: 0 0 auto;
     width: auto !important;
 }
@@ -1799,7 +1799,7 @@ details.layout-menu button {
     font: 12px/1.5 system-ui, sans-serif;
 }
 :global(.plus-tutorial-chat) footer::after { content: "›"; font-size: 22px; line-height: 1; }
-:global(.plus-tutorial-chat) footer:has(nav:not([hidden])) > :not(nav),
+:global(.plus-tutorial-chat) footer > :not(nav):has(~ nav:not([hidden])),
 :global(.plus-tutorial-chat) footer:has(nav:not([hidden]))::after { display: none; }
 :global(.plus-tutorial-chat) footer nav:not([hidden]) {
     display: flex;
@@ -1951,7 +1951,7 @@ details.layout-menu button {
     :global([data-fitted] [class*="stage-header_stage-menu-wrapper"]) { inline-size: 100% !important; margin: 0 !important; }
     :global([data-fitted] [class*="stage-wrapper_stage-canvas-wrapper"]) { position: relative; padding-block-start: 0 !important; }
     :global([data-fitted] [data-gui-stage]:has(.plus-tutorial-chat[data-native="false"]:not([hidden]))),
-    :global([data-fitted] [data-gui-stage]:has(.plus-tutorial-chat[data-native="false"]:not([hidden])) > :has(> canvas)),
+    :global([data-fitted] [data-gui-stage] > :has(> canvas):has(~ .plus-tutorial-chat[data-native="false"]:not([hidden]))),
     :global([data-fitted] [data-gui-stage]:has(.plus-tutorial-chat[data-native="false"]:not([hidden])) canvas) {
         box-sizing: border-box !important;
         inline-size: 100% !important;
@@ -2012,7 +2012,7 @@ details.layout-menu button {
     /* Above the embed player controls, below modal dialogs. */
     z-index: 501;
 }
-:global([data-tutorial-player]:has(.plus-tutorial-chat[data-native="false"]:not([hidden])) > :has(> canvas)),
+:global([data-tutorial-player] > :has(> canvas):has(~ .plus-tutorial-chat[data-native="false"]:not([hidden]))),
 :global([data-tutorial-player]:has(.plus-tutorial-chat[data-native="false"]:not([hidden])) canvas) {
     width: 100% !important;
     height: 100% !important;
