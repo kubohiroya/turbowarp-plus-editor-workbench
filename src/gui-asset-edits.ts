@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 /** Keeping costume edits and sound recordings with the costume and the sprite they were started for. */
 import React from 'react';
+import {keepPaintCenter, type PaintCenter} from './paint-center.js';
 
 interface EditSession {
     select(vm: any, index: number): void;
@@ -9,11 +10,16 @@ interface EditSession {
     close(): void;
 }
 interface PaintEditorParts {
+    componentDidMount?(): void;
+    componentDidUpdate?(...before: any[]): void;
     shouldComponentUpdate(props: any, state: any): boolean;
     componentWillUnmount(): void;
 }
 
-/** Tell the paint editor when a converted image is out of date, and start its toolbar with `renderToolbar`. */
+/**
+ * Tell the paint editor when a converted image is out of date, start its toolbar with `renderToolbar`,
+ * and keep the drawing in place when the window changes its size.
+ */
 export function extendPaintEditor (PaintEditorWrapper: new (props: any) => React.Component<any, any> & PaintEditorParts, {
     createSession, renderToolbar
 }: {
@@ -22,17 +28,29 @@ export function extendPaintEditor (PaintEditorWrapper: new (props: any) => React
 }) {
     return class extends PaintEditorWrapper {
         edits = createSession();
+        center?: PaintCenter;
         constructor (props: any) {
             super(props);
             this.edits.select(props.vm, props.selectedCostumeIndex);
         }
+        componentDidMount () {
+            super.componentDidMount?.();
+            this.center = keepPaintCenter(this);
+        }
+        componentDidUpdate (...before: any[]) {
+            super.componentDidUpdate?.(...before);
+            this.center?.update();
+        }
         shouldComponentUpdate (props: any, state: any) {
+            // The costumes of a sprite share one view.
+            if (props.zoomLevelId !== this.props.zoomLevelId) this.center?.reset();
             // Also when nothing is drawn again: the same image can now be another costume.
             this.edits.select(props.vm, props.selectedCostumeIndex);
             return super.shouldComponentUpdate(props, state);
         }
         componentWillUnmount () {
             this.edits.close();
+            this.center?.stop();
             super.componentWillUnmount();
         }
         render () {
