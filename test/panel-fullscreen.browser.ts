@@ -220,3 +220,18 @@ for (const layout of ['columns', 'nested']) {
         }
     });
 }
+
+for (const [locale, open, notice] of [
+    ['ja', 'パネルを別画面で開く', /ポップアップを止めた/], ['en', 'Open panel in another window', /blocked the pop-up/]
+] as const) {
+    test(`a blocked separate window is reported and keeps the panel (${locale})`, {timeout: 30000}, async t => {
+        const page = await openPanelHost(t, locale);
+        await page.evaluate(() => {window.open = () => null;});
+        const menu = page.locator('.tw-plus-sprite-layout-menu-trigger').first();
+        await menu.click();
+        await page.getByRole('menuitem', {name: open, exact: true}).click();
+        await expect(page.getByTestId('project-notice-snackbar')).toContainText(notice);
+        await expect(page.locator('#native-editor')).toHaveValue('Unsaved sprite edits');
+        await expect(page.locator('#native-editor')).toBeVisible();
+    });
+}

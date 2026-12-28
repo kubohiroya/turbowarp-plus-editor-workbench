@@ -11,6 +11,7 @@ import type {DrawerViewId} from './drawer-views.js';
 import {drawerIcons} from './panel-icons.js';
 import type {Presentation} from './panel-host.js';
 import {registerPanel} from './panel-registry.js';
+import {showBlockedWindowNotice} from './project-notice.js';
 import {stagePresentationItems} from './stage-launcher.js';
 
 /** The views of the left drawer, by panel id. The Panels menu lists them after the views for running a project. */
@@ -95,9 +96,15 @@ export function createBasicPanel({WindowLayoutContext, PopupLayout, surfaceRecov
         const undecorate = React.useRef(null);
         const unmounting = React.useRef(false);
         const fallback = React.useRef<PanelRequest | null>(null);
+        const openWindow = React.useRef<() => ReturnType<SurfaceHost<undefined, PanelMount>['open']>>();
+        openWindow.current = () => {
+            const opened = externalHost?.open(undefined) ?? null;
+            if (externalHost && !opened) showBlockedWindowNotice(document, locale);
+            return opened;
+        };
         const surface = React.useMemo(() => createSurface<PanelRequest | undefined, PanelMount>({
             open: request => request?.tab ? openTab.current(request) :
-                request?.presentation === 'internal' ? host.open(request) : externalHost?.open(undefined)
+                request?.presentation === 'internal' ? host.open(request) : openWindow.current()
         }, next => {
             if (externalHost) recordSurface(surfaceRecovery, id, next, target => target.presentation !== 'internal');
             if (next.kind === 'external' && next.target.presentation !== 'internal') {

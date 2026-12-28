@@ -8,6 +8,7 @@ import {dialogAction, dialogActions, type IconMenuItem} from '@kubohiroya/turbow
 import {createWorkbenchDialog} from './workbench-dialog.ts';
 import {createSpriteLayoutMenu} from './sprite-layout-menu.ts';
 import {createPanelDisplay} from './panel-display.ts';
+import {showBlockedWindowNotice} from './project-notice.ts';
 import {NativeAssetPanel, SpriteAssetPane} from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-asset-pane';
 import type {NativeAssetPanelRenderer, NativeAssetSelector, SpriteAssetKind, SpriteAssetLayout, SpriteAssetPreviewItem,
     SpriteVariable, SpriteVariablePaneProps} from '@kubohiroya/turbowarp-plus-editor-sprite-panes/sprite-asset-pane';
@@ -1569,6 +1570,10 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
             panel.group.element.contains(event.target as Node)) panel.api.setActive();
     };
     root.addEventListener('pointerdown', activateCode, true);
+    // The component and its events go away with the dockview.
+    dockview.onDidOpenPopoutWindowFail(({reason}) => {
+        if (reason === 'blocked') showBlockedWindowNotice(document, locale);
+    });
     const removal = dockview.onDidRemovePanel(panel => {
         const item = documents.get(panel.id);
         if (item) {
