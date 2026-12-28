@@ -62,8 +62,8 @@ function shapeOf(block: BlockResult['block'], live?: RenderedBlock, definition?:
 function namedFunctionDetail({block, target, label}: BlockResult) {
     const input = block.inputs?.NAME;
     const literal = input?.block && target.blocks.getBlock(input.block);
-    const info = (block.mutation as {blockInfo?: {namedFunction?: {name?: unknown}}} | undefined)?.blockInfo;
-    const value = info?.namedFunction?.name ?? block.fields?.FUNCTION?.value ?? (literal?.shadow ? literal.fields?.TEXT?.value : undefined);
+    const info = (block.mutation as {blockInfo?: {namedFunction?: {name?: unknown}; namedDefinition?: {name?: unknown}}} | undefined)?.blockInfo;
+    const value = info?.namedFunction?.name ?? info?.namedDefinition?.name ?? block.fields?.FUNCTION?.value ?? (literal?.shadow ? literal.fields?.TEXT?.value : undefined);
     const name = String(value ?? '').trim();
     return name && name !== label.trim() ? name : undefined;
 }
@@ -88,7 +88,7 @@ export function searchBlockPresentation(project: SearchProject, japanese: boolea
         const category = prefix === 'data' && opcode.includes('list') ? 'data_lists' : aliases[prefix] ?? prefix;
         const colour = live?.getColour?.() || definition?.colour || palette?.[category]?.primary || colours[category] || '#0fbd8c';
         const named = namedFunctionExtensions.includes(prefix);
-        const define = opcode === 'procedures_definition' || (named && operation === 'defineFunction');
+        const define = opcode === 'procedures_definition' || (named && ['defineFunction', 'defineFunctionWithArguments'].includes(operation));
         const call = opcode === 'procedures_call' ||
             (named && ['callFunction', 'startFunction', 'callFunctionFromMenu', 'callFunctionWithInputs'].includes(operation));
         const shape = define ? 'hat' : named && call && !definition && !live ? 'reporter' : shapeOf(block, live, definition);
