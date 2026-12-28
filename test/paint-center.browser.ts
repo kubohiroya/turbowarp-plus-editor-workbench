@@ -13,6 +13,7 @@ const script = await build({stdin: {resolveDir: process.cwd(), contents: `
     const workspace = new paper.Rectangle(-240, -180, 1440, 1080);
     class Canvas extends React.Component {
         canvas = React.createRef();
+        setCanvas = canvas => { this.canvas.current = canvas; if (canvas) this.props.setCanvas(canvas); };
         componentDidMount() {
             paper.setup(this.canvas.current);
             this.limit = () => {
@@ -30,16 +31,25 @@ const script = await build({stdin: {resolveDir: process.cwd(), contents: `
             paper.view.center = new paper.Point(480, 360);
         }
         componentWillUnmount() { paper.view.remove(); }
-        render() { return React.createElement('canvas', {ref: this.canvas, resize: 'true', style: {width: '100%', height: '100%'}}); }
+        render() { return React.createElement('canvas', {ref: this.setCanvas, resize: 'true', style: {width: '100%', height: '100%'}}); }
     }
     class Tool extends React.Component {
         componentDidMount() { this.tool = new paper.Tool(); }
         render() { return null; }
     }
+    // The paint editor adds its tools only after it has its canvas, without drawing the wrapper again.
+    class PaintEditor extends React.Component {
+        state = {canvas: null};
+        setCanvas = canvas => this.setState({canvas});
+        render() {
+            return React.createElement('div', null, React.createElement(Canvas, {setCanvas: this.setCanvas}),
+                React.createElement('p'), this.state.canvas && React.createElement(Tool));
+        }
+    }
     class PaintEditorWrapper extends React.Component {
         shouldComponentUpdate() { return true; }
         componentWillUnmount() {}
-        render() { return React.createElement('div', null, React.createElement(Canvas), React.createElement('p'), React.createElement(Tool)); }
+        render() { return React.createElement(PaintEditor); }
     }
     const Editor = extendPaintEditor(PaintEditorWrapper, {
         createSession: () => ({select() {}, begin: () => () => true, cancelPending() {}, close() {}}),
