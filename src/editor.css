@@ -102,7 +102,9 @@
 :focus-within:has(> .tab-row) .tab-action,
 .basic-panel:focus-within .open-window-action,
 .stage-panel:focus-within .open-window-action,
-.backpack-panel:focus-within .open-window-action {
+.backpack-panel:focus-within .open-window-action,
+/* Safari takes the focus from the panel when a button is pressed. The button stays until it is released. */
+.open-window-action:active {
     opacity: 1;
     pointer-events: auto;
 }
