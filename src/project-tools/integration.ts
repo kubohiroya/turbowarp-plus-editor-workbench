@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import React from 'react';
+import {watchEditsSinceSave} from '../edits-since-save.js';
 import {hasProjectViews, projectMode} from '../project-view-mode.js';
 import {withWaitCursor, withoutWaitCursor} from '../busy-cursor.js';
 import {captureProjectLoad, duringProjectLoadApproval, reportProjectAssets, reportProjectFinishing}
@@ -409,9 +410,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                     const dirty = () => Boolean(catalogEnvironment?.(document)?.isDirty() ||
                         getDocumentWorkspace(vm).fileEdits().some(file => file.isDirty()));
                     let copy: SavedCopy | undefined;
-                    let edited = false;
-                    const changed = () => {edited = true;};
-                    vm.on?.('PROJECT_CHANGED', changed);
+                    const edits = watchEditsSinceSave(vm);
                     try {
                         if (format === 'folder') {
                             const serialize = () => serializeProjectFolder(vm, payloads, name);
@@ -449,7 +448,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                             useProjectFormat: format === 'current',
                             current,
                             collect: () => flushPendingSurfaceEdits(),
-                            unchanged: () => !edited,
+                            unchanged: () => !edits.edited,
                             onCopied(handle, title) {
                                 copy = handle ? {title, location: 'file', async open(newTab) {
                                     const file = await handle.getFile();
@@ -468,7 +467,10 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                             serialize(title, run) {
                                 embed = format === 'embedded' ? payloads?.embedOnSave() : undefined;
                                 return withProjectSerialization(vm, {title, deferCommit: commit => {commitMetadata = commit;}},
-                                    () => embed ? payloads.withEmbedded(run) : run());
+                                    () => {
+                                        edits.reading();
+                                        return embed ? payloads.withEmbedded(run) : run();
+                                    });
                             },
                             committed() {
                                 // A copy is not a save of the project: its properties and data formats stay unsaved.
@@ -479,11 +481,11 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                             }
                         });
                     } finally {
-                        vm.off?.('PROJECT_CHANGED', changed);
+                        edits.stop();
                         tools.saving = false;
                         if (copy && current()) {
                             close();
-                            await chooseSavedCopy(document, locale, copy, sameProject, () => edited || dirty());
+                            await chooseSavedCopy(document, locale, copy, sameProject, () => edits.edited || dirty());
                         }
                     }
                 }, close, {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import type {BrowserProjects} from '@kubohiroya/turbowarp-plus-editor-project-folder';
+import {watchEditsSinceSave} from './edits-since-save.js';
 import {flushPendingSurfaceEdits} from '@kubohiroya/turbowarp-plus-editor-windows/surfaces';
 import {createProjectCatalogStore} from './project-catalog.js';
 import type {CatalogHost, CatalogOperations, CatalogProject, CatalogSource, ProjectCatalogStore} from './project-catalog.js';
@@ -236,15 +237,16 @@ export function createProjectCatalogRuntime(ports: CatalogRuntimePorts) {
                         'Select a writable SB3 file to save the project title.');
                     await permission(file, 'readwrite');
                     let commit: (() => void) | undefined;
-                    let edited = false;
-                    const changed = () => {edited = true;};
-                    vm.on?.('PROJECT_CHANGED', changed);
+                    const edits = watchEditsSinceSave(vm);
                     try {
-                        await storage.write(file, run => withProjectSerialization(vm, {deferCommit: action => {commit = action;}}, run), current);
+                        await storage.write(file, run => withProjectSerialization(vm, {deferCommit: action => {commit = action;}}, () => {
+                            edits.reading();
+                            return run();
+                        }), current);
                         if (!current()) throw new DOMException('The project changed', 'AbortError');
                         commit?.();
-                        storage.finish(file, nextTitle, !edited);
-                    } finally {vm.off?.('PROJECT_CHANGED', changed);}
+                        storage.finish(file, nextTitle, !edits.edited);
+                    } finally {edits.stop();}
                 }
             })},
             ...(browser || handle?.move ? {renameStorage: (name: string) => withAction(async () => {

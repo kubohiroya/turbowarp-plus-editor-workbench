@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {withWaitCursor} from './busy-cursor.js';
+import {watchEditsSinceSave} from './edits-since-save.js';
 import type {ProjectFileStorage} from './project-file-dialogs.js';
 
 type SaveRun = () => unknown;
@@ -79,38 +80,40 @@ const componentForWrite = (component: ProjectSaveComponent, openStream: () => an
 /**
  * Connect the GUI's project save component to the host. The GUI keeps its file picker and its stream to the file;
  * this prepares each save before a file is opened, stops when the project was replaced meanwhile, leaves the
- * project marked as changed when it was edited while saving, and discards a file that could not be completed.
+ * project marked as changed when it was edited after it was read for the file, and discards a file that could not be completed.
  */
 export function connectProjectSave(component: ProjectSaveComponent, downloadBlob: (filename: string, content: Blob) => void,
     {document = globalThis.document, prepare, saveFromMenu}: ProjectSavePorts = {}) {
-    // Save the project that is open now, and mark it saved only if nobody edited it meanwhile.
-    const saveOpenProject = async (save: (current: () => boolean, finish: () => void) => Promise<void>) => {
+    // Save the project that is open now, and mark it saved only if nobody edited it after it was read.
+    const saveOpenProject = async (save: (current: () => boolean, finish: () => void, reading: () => void) => Promise<void>) => {
         const {vm} = component.props;
         const stage = vm.runtime.getTargetForStage();
         const current = () => component.props.vm === vm && vm.runtime.getTargetForStage() === stage;
-        let edited = false;
-        const changed = () => { edited = true; };
-        vm.on('PROJECT_CHANGED', changed);
+        const edits = watchEditsSinceSave(vm);
         try {
             await save(current, () => {
                 if (!current()) return;
-                if (edited) component.props.onShowSaveSuccessAlert();
+                if (edits.edited) component.props.onShowSaveSuccessAlert();
                 else component.finishedSaving();
-            });
+            }, edits.reading);
         } catch (error) {
             component.handleSaveError(error);
         } finally {
-            vm.removeListener('PROJECT_CHANGED', changed);
+            edits.stop();
         }
     };
 
-    const download = (filename: string, serialize: SerializeRun, current: () => boolean, useProjectFormat = true) =>
+    const download = (filename: string, serialize: SerializeRun, current: () => boolean, useProjectFormat = true,
+        reading = () => {}) =>
         withWaitCursor([document], async () => {
             const prepared = useProjectFormat ?
                 await prepare?.(component.props.vm, serialize, current, {kind: 'download', filename}) : undefined;
             assertCurrent(current);
             component.startedSaving();
-            const content = await (prepared?.serialize ?? serialize)(() => saveBlob(component.props));
+            const content = await (prepared?.serialize ?? serialize)(() => {
+                reading();
+                return saveBlob(component.props);
+            });
             prepared?.assertCurrent();
             assertCurrent(current);
             downloadBlob(filename, content);
@@ -118,7 +121,7 @@ export function connectProjectSave(component: ProjectSaveComponent, downloadBlob
         });
 
     const write = async (handle: FileSystemFileHandle, serialize: SerializeRun = direct,
-        finish = () => component.finishedSaving(), current = () => true, useProjectFormat = true) => {
+        finish = () => component.finishedSaving(), current = () => true, useProjectFormat = true, reading = () => {}) => {
         if (!component.props.canSaveProject) return;
         const prepared = useProjectFormat && prepare ? await withWaitCursor([document], () =>
             prepare(component.props.vm, serialize, current, {kind: 'handle', handle})) : undefined;
@@ -137,7 +140,10 @@ export function connectProjectSave(component: ProjectSaveComponent, downloadBlob
         };
         try {
             const target = componentForWrite(component,
-                () => (prepared?.serialize ?? serialize)(() => openProjectStream(component.props)),
+                () => (prepared?.serialize ?? serialize)(() => {
+                    reading();
+                    return openProjectStream(component.props);
+                }),
                 () => {
                     prepared?.commit();
                     finish();
@@ -154,8 +160,8 @@ export function connectProjectSave(component: ProjectSaveComponent, downloadBlob
         return {
             canSave: canSaveProject,
             filename: projectFilename,
-            overwrite: fileHandle ? () => saveOpenProject((current, finish) =>
-                write(component.props.fileHandle, direct, finish, current)) : undefined,
+            overwrite: fileHandle ? () => saveOpenProject((current, finish, reading) =>
+                write(component.props.fileHandle, direct, finish, current, true, reading)) : undefined,
             pick: showSaveFilePicker ? filename => component.props.showSaveFilePicker({
                 suggestedName: filename,
                 types: [{description: 'Scratch 3 Project', accept: {'application/octet-stream': '.sb3'}}],
@@ -177,8 +183,8 @@ export function connectProjectSave(component: ProjectSaveComponent, downloadBlob
     };
 
     return {
-        downloadProject: () => saveOpenProject(async (current, finish) => {
-            await download(component.props.projectFilename, direct, current);
+        downloadProject: () => saveOpenProject(async (current, finish, reading) => {
+            await download(component.props.projectFilename, direct, current, true, reading);
             finish();
         }),
         saveToHandle: (handle: FileSystemFileHandle) => write(handle),
