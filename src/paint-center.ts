@@ -28,7 +28,9 @@ interface PaintView {
 /** The active drawing tool is the only way to paper.js from outside the paint editor. The GUI's addons use it too. */
 function findPaper(editor: React.Component): {view?: PaintView | null} | undefined {
     const {_reactInternalFiber, _reactInternals} = editor as any;
-    const pending = [(_reactInternalFiber ?? _reactInternals)?.child];
+    const root = _reactInternalFiber ?? _reactInternals;
+    // React keeps two trees and changes them over; either can be the one on the page.
+    const pending = [root?.child, root?.alternate?.child];
     while (pending.length) {
         const fiber = pending.pop();
         if (!fiber) continue;
@@ -85,10 +87,20 @@ export function keepPaintCenter(editor: React.Component): PaintCenter {
         };
         sizes?.observe(next.element);
     };
-    const update = () => {
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const look = () => {
         const paper = findPaper(editor);
         if (paper) follow(paper.view);
+        return !!paper;
+    };
+    const update = () => {
+        clearTimeout(later);
+        // The paint editor adds its tools after its canvas, and `editor` is not told.
+        if (!look()) later = setTimeout(look);
     };
     update();
-    return {update, reset() { last = undefined; }, stop() { follow(null); }};
+    return {update, reset() { last = undefined; }, stop() {
+        clearTimeout(later);
+        follow(null);
+    }};
 }
