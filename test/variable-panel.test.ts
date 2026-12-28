@@ -4,6 +4,7 @@ import {after, before, test} from 'node:test';
 import {JSDOM} from 'jsdom';
 import {connectVariablePanel, formatValue, variablePanel} from '../dist/variable-panel.js';
 import {panelEntries} from '../dist/panel-registry.js';
+import {getDocumentWorkspace} from '../dist/document-workspace.js';
 
 const dom = new JSDOM();
 before(() => Object.assign(globalThis, {window: dom.window, document: dom.window.document}));
@@ -27,7 +28,7 @@ const project = (prefix = '') => [
 // The panel refreshes on a timer, which would keep a failed test running.
 const opened: {dispose(): void}[] = [];
 after(() => opened.forEach(panel => panel.dispose()));
-const setup = (width = 1200) => {
+const setup = (width = 1200, options: object = {}) => {
     const window = new JSDOM('', {url: 'https://example.org/', pretendToBeVisual: true}).window;
     Object.defineProperty(window, 'innerWidth', {value: width});
     let slice;
@@ -38,7 +39,7 @@ const setup = (width = 1200) => {
         emitProjectChanged: () => changes++
     }};
     const panel = connectVariablePanel(vm as any, window.document, {getLocale: () => 'ja',
-        screenState: {register(_key, value) {slice = value; return () => undefined;}}});
+        screenState: {register(_key, value) {slice = value; return () => undefined;}}, ...options});
     opened.push(panel);
     const names = () => [...window.document.querySelectorAll('.tw-variable-panel :is(h3,.tw-variable-panel__name)')].map(e => e.textContent);
     const entry = () => panelEntries(vm).find(({id}) => id === 'variables');
@@ -206,4 +207,43 @@ test('on a narrow screen checking says where the panel is instead of covering th
 test('values are written as the stage monitors write them', () => {
     assert.deepEqual([1 / 3, 5, true, '', 'x'.repeat(3000)].map(formatValue).map(text => text.length > 20 ? text.length : text),
         ['0.333333', '5', 'true', '', 2001]);
+});
+
+test('a list opens in a tab for editing, where the host gives an editor and the workspace has tabs', async () => {
+    const mounted: any[] = [];
+    let disposed = 0;
+    const {document, vm, panel, window} = setup(1200, {mountList(element, list) {
+        mounted.push({element, ...list});
+        return {dispose: () => disposed++};
+    }});
+    panel.setShown('cat', 'x', true);
+    panel.setShown('stage', 'l', true);
+    const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('.tw-variable-panel__edit')];
+    assert.equal(buttons().length, 0, 'there are no tabs yet');
+    const requests: any[] = [];
+    const disconnect = getDocumentWorkspace(vm).connect(request => requests.push(request));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.deepEqual(buttons().map(button => button.title), ['「記録」をタブで編集'], 'only a list gets the button');
+    buttons()[0].click();
+    const [request] = requests;
+    assert.deepEqual(request.reference, {providerId: 'variable-list', documentId: '["stage","l"]'});
+    assert.equal(request.title, '記録');
+    assert.equal(request.transient, true);
+    let closed = 0;
+    const element = document.createElement('div');
+    const session = request.mount(element, () => closed++);
+    assert.equal(mounted[0].element, element);
+    assert.deepEqual([mounted[0].targetId, mounted[0].variableId], ['stage', 'l']);
+    mounted[0].onGone();
+    assert.equal(closed, 1);
+    session.dispose();
+    assert.equal(disposed, 1);
+    disconnect();
+    panel.dispose();
+    const plain = setup();
+    getDocumentWorkspace(plain.vm).connect(() => undefined);
+    plain.panel.setShown('stage', 'l', true);
+    assert.equal(plain.document.querySelector('.tw-variable-panel__edit'), null, 'no editor, no button');
+    plain.panel.dispose();
+    window.close();
 });
