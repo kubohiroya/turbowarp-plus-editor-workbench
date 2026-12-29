@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-plus-editor-workbench",
-  "version": "0.99.1",
+  "version": "0.100.0",
   "description": "The TurboWarp Plus Editor workbench: layout, dockable sprite tabs, stage, debugger tab and file menu",
   "type": "module",
   "license": "MPL-2.0",
@@ -388,7 +388,7 @@
     "@kubohiroya/turbowarp-plus-editor-auth": "^0.5.4",
     "@kubohiroya/turbowarp-plus-editor-host": "^0.1.2",
     "@kubohiroya/turbowarp-plus-editor-pair-programming": "^0.2.2",
-    "@kubohiroya/turbowarp-plus-editor-chat": "^0.1.2"
+    "@kubohiroya/turbowarp-plus-editor-chat": "^0.2.0"
   },
   "repository": {
     "type": "git",
@@ -418,7 +418,7 @@
     "@kubohiroya/turbowarp-plus-editor-auth": "0.5.4",
     "@kubohiroya/turbowarp-plus-editor-host": "0.1.2",
     "@kubohiroya/turbowarp-plus-editor-pair-programming": ">=0.2.2 <0.3.0",
-    "@kubohiroya/turbowarp-plus-editor-chat": ">=0.1.2 <0.2.0"
+    "@kubohiroya/turbowarp-plus-editor-chat": ">=0.2.0 <0.3.0"
   },
   "peerDependenciesMeta": {
     "@kubohiroya/turbowarp-plus-editor-git": {
