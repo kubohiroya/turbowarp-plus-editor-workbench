@@ -28,6 +28,8 @@ import {chooseSavedCopy, openSavedCopy, type SavedCopy} from '../saved-copy.js';
 import {getDocumentWorkspace} from '../sprite-tabs.ts';
 import {createNewProjectHandler} from '../new-project.js';
 import {showNotice} from '../project-notice.js';
+import {extensionName, refreshEnvironmentNotes, runsUnsandboxed, showEnvironmentNotes, shownEnvironment} from '../environment-notes.js';
+import {openNoteSearch} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
 import {blockedEnvironments, createOpenabilityMemory, inspectProjectOpenability, renderOpenabilityView,
     showOpenabilityNotice, type ProjectOpenability} from '../project-openability.js';
 import getStageControls from '../stage-controls.ts';
@@ -151,7 +153,11 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         const shareArchives = 'projectIO' in host && 'supportsSharedArchive' in host.projectIO && host.projectIO.supportsSharedArchive === true;
         const properties = installProjectProperties(vm, {...settings, metadataEnabled: enabled, runProjectLoad, shareArchives});
         const reportAssets = (finished: number, total: number) => reportProjectAssets(vm, finished, total);
-        const finishProject = () => reportProjectFinishing(vm);
+        const finishProject = () => {
+            reportProjectFinishing(vm);
+            // The marks are about the extensions of the project that was open.
+            showEnvironmentNotes(vm.runtime);
+        };
         vm.on?.('ASSET_PROGRESS', reportAssets);
         vm.runtime?.on?.('PROJECT_LOADED', finishProject);
         const history = enabled ? createAuthorHistory(document ? storageFor(document) : undefined) : null;
@@ -387,11 +393,17 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
 
     const showOpenability = (vm, tools, locale: string, openability: ProjectOpenability, add?: () => void) => {
         const authoring = getExtensionAuthoringHost(vm);
-        const names = new Map<string, string>((vm.runtime?._blockInfo ?? []).map(({id, name}) => [id, name]));
+        const {runtime} = vm;
+        refreshEnvironmentNotes(runtime, openability);
         const ja = locale.startsWith('ja');
         tools.dialogs.showView(ja ? 'この作品を開ける環境' : 'Where This Project Opens', locale, (document, close) =>
             renderOpenabilityView(document, locale, openability, close, {
-                nameOf: id => typeof names.get(id) === 'string' ? names.get(id)! : id,
+                nameOf: id => extensionName(runtime, id),
+                runsUnsandboxed: id => runsUnsandboxed(runtime, id),
+                marks: runtime?.emit ? {shown: shownEnvironment(runtime), hide: () => showEnvironmentNotes(runtime), show(environment) {
+                    showEnvironmentNotes(runtime, environment, openability);
+                    openNoteSearch(runtime, 'environment');
+                }} : undefined,
                 changeFormats: authoring ? () => tools.dialogs.showView(ja ? '機能拡張' : 'Extensions', locale,
                     (document, close) => renderExtensionUpdateForm(document, locale, close, extensionUpdates(vm, tools, authoring),
                         {add, settings: getStageControls(vm).extensionSettings()})) : undefined
@@ -410,8 +422,10 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         const {createdAt, title} = properties.snapshot();
         try {
             const openability = inspectProjectOpenability(JSON.parse(await projectJson));
+            if (projects.get(vm) !== tools || properties.loadState().sequence !== sequence) return;
+            refreshEnvironmentNotes(vm.runtime, openability);
             const environments = blockedEnvironments(openability);
-            if (!environments.length || projects.get(vm) !== tools || properties.loadState().sequence !== sequence) return;
+            if (!environments.length) return;
             // A project made before the editor recorded dates is told apart by its title and extensions.
             const key = createdAt ?? JSON.stringify([title, openability.blocked.scratch.map(({id}) => id)]);
             if (!memory.shouldTell(key, environments)) return;

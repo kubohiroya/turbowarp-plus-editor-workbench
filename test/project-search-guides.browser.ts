@@ -11,7 +11,7 @@ const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
     import {createRoot} from 'react-dom/client';
     import {flushSync} from 'react-dom';
     import {ProjectSearch} from './dist/project-search-box.js';
-    import {connectProjectSearchNavigation} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
+    import {connectProjectSearchNavigation, openNoteSearch} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
     import './src/project-search.css';
     const makeTarget = (id, name, opcodes) => {
         const blocks = new Map(opcodes.map(([blockId, opcode, properties]) =>
@@ -59,6 +59,13 @@ const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
         {type: 'kubohiroyanamedfunctions_callFunction', colour: '#7531ae', output: 'String'}
     ], getTargetById: id => targets.find(target => target.id === id),
         on: events.addEventListener.bind(events), removeListener: events.removeEventListener.bind(events)};
+    window.openNotes = reason => openNoteSearch(project, reason);
+    window.setNotes = notes => {
+        for (const [reason, port] of [['conversion', 'turbowarp-compute/conversion-notes'], ['environment', 'turbowarp-plus-editor/environment-notes']]) {
+            project[Symbol.for('@kubohiroya/' + port + '/v1')] = {notes: target => notes[reason]?.[target] ?? []};
+        }
+        events.dispatchEvent(new Event('TW_PLUS_BLOCK_NOTES_CHANGED'));
+    };
     const image = (name, colour) => ({name, asset: {encodeDataURI() {
         window.encodes++;
         return 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30">' +
@@ -481,4 +488,43 @@ test('rows show the current costume or backdrop and follow changes without losin
     await field.press('Escape');
     await change(1);
     await expect(options).toHaveCount(0);
+});
+
+test('blocks with notes are listed by reason with the note, and follow the notes', async t => {
+    const browser = await chromium.launch({headless: true});
+    t.after(() => browser.close());
+    const page = await browser.newPage({viewport: {width: 900, height: 600}});
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.setContent(html);
+    await page.evaluate(() => { document.documentElement.lang = 'ja'; });
+    await page.addScriptTag({content: script});
+    await page.addStyleTag({content: css});
+    const field = page.getByRole('combobox');
+    const options = page.getByRole('option');
+    await field.focus();
+    await expect(page.getByText('「!」の付いたブロック')).toHaveCount(0);
+    await page.evaluate(() => (window as any).setNotes({conversion: {dog: [{blockId: 'sum', message: '乱数'}]},
+        environment: {cat: [{blockId: 'a', message: '使えない理由'}, {blockId: 'c', message: '使えない理由'}], dog: [{blockId: 'sum', message: '別の理由'}]}}));
+    const elsewhere = page.getByRole('button', {name: '標準のTurboWarpで使えないブロック（3）'});
+    await elsewhere.click();
+    await expect(options).toHaveCount(3);
+    await expect(options.first()).toContainText('使えない理由');
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
+    if (process.env.SCREENSHOT) await page.screenshot({path: process.env.SCREENSHOT});
+    await field.fill('move');
+    await expect(options).toHaveCount(2);
+    await field.fill('');
+    await page.getByRole('button', {name: '計算用に変換できないブロック（1）'}).click();
+    await expect(options).toHaveCount(1);
+    await expect(options.first()).toContainText('乱数');
+    await page.evaluate(() => (window as any).setNotes({}));
+    await expect(options).toHaveCount(0);
+    await expect(page.getByRole('checkbox').first()).toBeVisible();
+
+    await page.evaluate(() => { (window as any).setNotes({environment: {cat: [{blockId: 'c', message: '使えない理由'}]}}); (window as any).openNotes('environment'); });
+    await expect(options).toHaveCount(1);
+    await options.first().click();
+    await expect.poll(() => page.evaluate(() => (window as any).centered)).toEqual(['c']);
+    expect(errors).toEqual([]);
 });

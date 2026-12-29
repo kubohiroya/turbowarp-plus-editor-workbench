@@ -2,10 +2,11 @@ import React from 'react';
 import {createPortal} from 'react-dom';
 import {searchProject, searchYamlDocuments, variableAccessLabels, type ProjectSearchResult, type SearchKind,
     type SearchProject, type SearchResult, type VariableSearch} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search';
-import {activateTargetView, connectProjectReplaceOpener, connectVariableSearchOpener, connectionFor, projectReplaceShortcut,
+import {activateTargetView, connectNoteSearchOpener, connectProjectReplaceOpener, connectVariableSearchOpener, connectionFor, projectReplaceShortcut,
     type SearchDocuments, type SearchNavigation} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
 import {applyProjectSearchReplacement, replacementText, type ReplaceOutcome} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-replace';
 import {markWorkspaceBlocks, type GuideWorkspace} from '@kubohiroya/turbowarp-plus-editor-block-guides';
+import {NOTES_CHANGED, noteLabel, notesOf, type NoteReason} from './environment-notes.js';
 import {assetImage, type CostumeAsset} from './costume-image.js';
 import {searchBlockPresentation} from './search-block-icon.tsx';
 
@@ -46,8 +47,8 @@ type SearchTarget = ProjectSearchResult['target'] & {
     getCurrentCostume?(): {asset?: CostumeAsset} | undefined;
 };
 type TargetUpdates = {
-    on?(event: 'TARGETS_UPDATE' | 'PROJECT_CHANGED', listener: () => void): void;
-    removeListener?(event: 'TARGETS_UPDATE' | 'PROJECT_CHANGED', listener: () => void): void;
+    on?(event: 'TARGETS_UPDATE' | 'PROJECT_CHANGED' | typeof NOTES_CHANGED, listener: () => void): void;
+    removeListener?(event: 'TARGETS_UPDATE' | 'PROJECT_CHANGED' | typeof NOTES_CHANGED, listener: () => void): void;
 };
 
 function useTargetThumbnails(project: TargetUpdates, visible: readonly SearchResult[]) {
@@ -95,6 +96,7 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
     const [limit, setLimit] = React.useState(pageSize);
     const [active, setActive] = React.useState<SearchResult>();
     const [variableSearch, setVariableSearch] = React.useState<VariableSearch>();
+    const [chosenNotes, setChosenNotes] = React.useState<NoteReason>();
     const [kinds, setKinds] = React.useState(() => new Set(filters.flatMap(filter => filter.kinds)));
     const input = React.useRef<HTMLInputElement>();
     const box = React.useRef<HTMLDivElement>();
@@ -104,17 +106,23 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
     const revealing = React.useRef(0);
     const imeEnter = React.useRef(false);
     const confirmMatch = React.useRef<() => void>();
-    const searchYaml = open && !variableSearch && kinds.has('yaml') && Boolean(query.trim());
+    const noteCounts = React.useMemo(() => open ? (['environment', 'conversion'] as const).map(reason => ({reason,
+        count: project.targets.reduce((sum, target) => sum + notesOf(project, target, locale, reason).size, 0)})).filter(({count}) => count) : [],
+    [open, project, locale, revision]);
+    // The marks may go while their blocks are listed.
+    const noteSearch = noteCounts.some(({reason}) => reason === chosenNotes) ? chosenNotes : undefined;
+    const searchYaml = open && !variableSearch && !noteSearch && kinds.has('yaml') && Boolean(query.trim());
     const yamlDocuments = React.useMemo(() => searchYaml ? documents?.getSearchableYamlDocuments() ?? [] : [],
         [searchYaml, documents, revision]);
     const groups = React.useMemo(() => {
         if (!open) return [];
         const groups: {kind: SearchKind; title: string; results: SearchResult[]}[] =
-            searchProject(project, getMessages(), query, japanese, kinds, variableSearch);
+            searchProject(project, getMessages(), query, japanese, kinds, noteSearch ? undefined : variableSearch,
+                noteSearch && (target => notesOf(project, target, locale, noteSearch)));
         const yaml = searchYamlDocuments(yamlDocuments, query, japanese);
         if (yaml.length) groups.push({kind: 'yaml', title: japanese ? 'YAML 本文' : 'YAML text', results: yaml});
         return groups;
-    }, [open, project, getMessages, query, japanese, kinds, yamlDocuments, revision, variableSearch]);
+    }, [open, project, getMessages, query, japanese, kinds, yamlDocuments, revision, variableSearch, noteSearch, locale]);
     const presentBlock = React.useMemo(() => groups.length ? searchBlockPresentation(project, japanese) : undefined,
         [groups, project, japanese]);
     const visible = React.useMemo(() => groups.flatMap(group => group.results.slice(0, limit)), [groups, limit]);
@@ -136,6 +144,7 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
         };
         const openReplace = () => {
             setVariableSearch(undefined);
+            setChosenNotes(undefined);
             setOpen(true);
             if (!field.value.trim()) {
                 focusSearch();
@@ -161,6 +170,18 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
             if (!variable) return;
             setQuery(variable.name);
             setVariableSearch(filter);
+            setChosenNotes(undefined);
+            setLimit(pageSize);
+            setActive(undefined);
+            setOutcome(undefined);
+            setOpen(true);
+            focusSearch();
+        });
+        const disconnectNotes = connectNoteSearchOpener(project, reason => {
+            setQuery('');
+            setVariableSearch(undefined);
+            setChosenNotes(reason as NoteReason);
+            setRevision(value => value + 1);
             setLimit(pageSize);
             setActive(undefined);
             setOutcome(undefined);
@@ -184,15 +205,21 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
             win.removeEventListener('keydown', shortcut, true);
             disconnectReplace();
             disconnectVariable();
+            disconnectNotes();
         };
     }, [project]);
 
     React.useEffect(() => {
-        if (!open || !variableSearch) return;
+        if (!open) return;
         const refresh = () => setRevision(value => value + 1);
-        project.on?.('PROJECT_CHANGED', refresh);
-        return () => project.removeListener?.('PROJECT_CHANGED', refresh);
-    }, [open, project, variableSearch]);
+        const updates: TargetUpdates = project;
+        if (variableSearch || noteSearch) updates.on?.('PROJECT_CHANGED', refresh);
+        updates.on?.(NOTES_CHANGED, refresh);
+        return () => {
+            updates.removeListener?.('PROJECT_CHANGED', refresh);
+            updates.removeListener?.(NOTES_CHANGED, refresh);
+        };
+    }, [open, project, variableSearch, noteSearch]);
 
     React.useLayoutEffect(() => {
         if (!show) return;
@@ -379,7 +406,7 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
                         setLimit(limit + pageSize);
                     }
                 }}>
-                {!variableSearch && <div className="tw-project-search__replace-tools">
+                {!variableSearch && !noteSearch && <div className="tw-project-search__replace-tools">
                     <input ref={replaceField} type="text" autoComplete="off" value={replacement}
                         placeholder={japanese ? '置換後の文字列' : 'Replace with'}
                         aria-label={japanese ? '置換後の文字列' : 'Replace with'}
@@ -390,10 +417,18 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
                             (japanese ? '選択箇所を置換' : 'Replace selected match')}
                     </button>
                 </div>}
-                {!variableSearch && (outcome ? <div className="tw-project-search__empty" role="status">{replaceMessages[outcome][japanese ? 0 : 1]}</div> :
+                {!variableSearch && !noteSearch && (outcome ? <div className="tw-project-search__empty" role="status">{replaceMessages[outcome][japanese ? 0 : 1]}</div> :
                     replacement && !active ?
                         <div className="tw-project-search__empty" role="status">{pickMatch[japanese ? 0 : 1]}</div> : null)}
-                {variableSearch ? <fieldset className="tw-project-search__filters">
+                {noteCounts.length > 0 && !variableSearch && <fieldset className="tw-project-search__filters">
+                    <legend>{japanese ? '「!」の付いたブロック' : 'Blocks marked “!”'}</legend>
+                    {noteCounts.map(({reason, count}) => <button key={reason} type="button" aria-pressed={noteSearch === reason} onClick={() => {
+                        setChosenNotes(noteSearch === reason ? undefined : reason);
+                        setLimit(pageSize);
+                        setActive(undefined);
+                    }}>{noteLabel(project, reason, japanese)}{japanese ? `（${count}）` : ` (${count})`}</button>)}
+                </fieldset>}
+                {noteSearch ? null : variableSearch ? <fieldset className="tw-project-search__filters">
                     <legend>{japanese ? '変数へのアクセス' : 'Variable access'}</legend>
                     {(['read', 'write'] as const).map(access => <button key={access} type="button"
                         aria-pressed={variableSearch.access === access} onClick={() => {
@@ -430,7 +465,8 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
                             const name = result.kind === 'yaml' ? result.document.filename :
                                 result.target.isStage ? (japanese ? 'ステージ' : 'Stage') : result.target.getName();
                             const thumbnail = result.kind !== 'yaml' && assetImage(thumbnailAssets.get(result.target));
-                            const {icon, detail} = 'block' in result ? presentBlock(result) : {icon: null, detail: result.detail};
+                            const {icon, detail} = 'block' in result ? noteSearch ? {...presentBlock(result), detail: result.detail} : presentBlock(result) :
+                                {icon: null, detail: result.detail};
                             const access = 'variableAccess' in result && result.variableAccess;
                             return <div key={index} id={optionId(index)} role="option" className="tw-project-search__option"
                                 aria-selected={result === active} onPointerDown={event => event.preventDefault()}
@@ -441,7 +477,7 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
                                 </span>
                                 <small>
                                     <span>{[name, detail, access && variableAccessLabels[access][japanese ? 0 : 1],
-                                        !canEdit(result) && (japanese ? '閲覧専用' : 'Read only')].filter(Boolean).join(' · ')}</span>
+                                        !noteSearch && !canEdit(result) && (japanese ? '閲覧専用' : 'Read only')].filter(Boolean).join(' · ')}</span>
                                     {thumbnail && <img className="tw-project-search__thumbnail" alt="" src={thumbnail}
                                         data-stage={result.target.isStage || undefined}
                                         draggable={false} decoding="async" onError={event => {event.currentTarget.hidden = true;}}
@@ -451,7 +487,7 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
                         })}
                     </div>)}
                 </div>
-                {query.trim() && !groups.length &&
+                {(query.trim() || noteSearch) && !groups.length &&
                     <div className="tw-project-search__empty" role="status">{japanese ? '一致する項目がありません' : 'No matches'}</div>}
             </div>, input.current.ownerDocument.body)}
     </div>;
