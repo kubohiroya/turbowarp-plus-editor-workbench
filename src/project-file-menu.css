@@ -350,10 +350,53 @@ li:has(> .tw-project-file-menu__submenu) {
     outline-offset: 2px;
 }
 
+/* Where the project opens (renderOpenabilityView). */
+.tw-project-openability {
+    display: grid;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.tw-project-openability > li {
+    padding-inline-start: 12px;
+    border-inline-start: 4px solid #1a7f37;
+    overflow-wrap: anywhere;
+}
+
+.tw-project-openability > li[data-opens="false"] {
+    border-color: #cf222e;
+}
+
+.tw-project-openability p {
+    margin: 4px 0 0;
+}
+
+.tw-project-openability button {
+    margin-top: 8px;
+}
+
 /* A text button, such as opening a renamed folder again. */
 .tw-project-notice > .tw-project-notice-action {
     padding: 0 14px;
     font: inherit;
     font-weight: 600;
     white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+    .tw-project-notice {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px;
+    }
+
+    .tw-project-notice > span {
+        flex-basis: 100%;
+    }
+
+    .tw-project-notice > .tw-project-notice-action {
+        padding: 0 10px;
+    }
 }

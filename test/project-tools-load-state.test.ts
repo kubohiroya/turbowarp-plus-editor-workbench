@@ -151,7 +151,7 @@ for (const metadataEnabled of [false, true]) {
             vm, MenuItem, MenuSection, onRequestClose() { menuClosed++; }
         });
         const items = ([] as any[]).concat(menu()?.props.children ?? []);
-        assert.deepEqual(items.map(item => item.key), metadataEnabled ? ['properties', 'diagnostics'] : ['diagnostics']);
+        assert.deepEqual(items.map(item => item.key), metadataEnabled ? ['properties', 'openability', 'diagnostics'] : ['openability', 'diagnostics']);
         items.find(item => item.key === 'diagnostics').props.onClick();
         assert.equal(menuClosed, 1);
         const log = document.querySelector<HTMLElement>('[data-testid="project-diagnostics"]');

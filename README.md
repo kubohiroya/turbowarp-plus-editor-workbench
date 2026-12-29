@@ -222,6 +222,15 @@ When the host enables the project tools (`installProjectToolsHost` from `./proje
 
 **Project Diagnostics** keeps a log of each attempt to load a project in this page: a selector for the attempt (time, title and state: loading, loaded, failed or cancelled, content verified, execution approved, reviewing execution permission, retrying, rejected), the extensions with their source, execution and SHA-256, and each event with its details. **Copy diagnostics** copies the text of the selected attempt (it offers selectable text when the clipboard is denied).
 
+### Where the Project Opens
+
+After an SB3 is saved, a notice says when the project does not open in the official Scratch or in standard TurboWarp (turbowarp-plus-editor#1360). **Details** lists each environment, the extensions that keep the project from opening there and how many blocks use them. **Project Settings > Where This Project Opens…** shows the same at any time.
+
+- The answer comes from the `project.json` that was written. The official Scratch loads only its own extensions; TurboWarp also loads those with an address in `extensionURLs`. "Opens" means that the project loads, not that every block works the same.
+- Each project is reported once, and again only when it stops opening in another environment. That and **Don’t show for this project** are remembered in this browser's `localStorage` for the latest 200 projects, never in the project.
+- Saving into a project folder and committing do not show it. When the project cannot be read, nothing is shown and the save still counts.
+- The host passes `projectSb3Saved` of `createProjectTools` as `saved` to `extendProjectSaver` (`connectProjectSave`); without it no notice appears. The menu entry comes with `openability` of `projectFileActions`.
+
 ### File menu: Create New Project… and Save a Copy of the Project…
 
 The File menu starts with **Create New Project…** and its save section has **Save a Copy of the Project…** (the command id stays `save-as`, so its icon and the hosts keep working; the unsaved-changes popup uses the same label). Without `entries.createIn` the first item keeps the label **Create New Project** and calls `entries.create` directly.

@@ -28,6 +28,8 @@ import {chooseSavedCopy, openSavedCopy, type SavedCopy} from '../saved-copy.js';
 import {getDocumentWorkspace} from '../sprite-tabs.ts';
 import {createNewProjectHandler} from '../new-project.js';
 import {showNotice} from '../project-notice.js';
+import {blockedEnvironments, createOpenabilityMemory, inspectProjectOpenability, renderOpenabilityView,
+    showOpenabilityNotice, type ProjectOpenability} from '../project-openability.js';
 import getStageControls from '../stage-controls.ts';
 import {openProjectInNewTab} from '../project-open-tabs.js';
 import {installProjectFocus} from '../project-focus.js';
@@ -170,6 +172,8 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                     '選択した形式でプロジェクトを保存できませんでした。' : 'The project could not be saved in its selected format.';
                 showNotice(document, `${prefix} ${message}`, {locale});
             },
+            openabilityMemory: createOpenabilityMemory(document ? storageFor(document) : undefined),
+            getLocale: (): string => settings.getLocale?.() ?? settings.locale ?? 'en',
             catalog: undefined as ReturnType<typeof createProjectCatalogRuntime> | undefined,
             projectURI: () => projectURI};
         const environment = document && catalogEnvironment?.(document);
@@ -381,6 +385,67 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         });
     }
 
+    const showOpenability = (vm, tools, locale: string, openability: ProjectOpenability, add?: () => void) => {
+        const authoring = getExtensionAuthoringHost(vm);
+        const names = new Map<string, string>((vm.runtime?._blockInfo ?? []).map(({id, name}) => [id, name]));
+        const ja = locale.startsWith('ja');
+        tools.dialogs.showView(ja ? 'この作品を開ける環境' : 'Where This Project Opens', locale, (document, close) =>
+            renderOpenabilityView(document, locale, openability, close, {
+                nameOf: id => typeof names.get(id) === 'string' ? names.get(id)! : id,
+                changeFormats: authoring ? () => tools.dialogs.showView(ja ? '機能拡張' : 'Extensions', locale,
+                    (document, close) => renderExtensionUpdateForm(document, locale, close, extensionUpdates(vm, tools, authoring),
+                        {add, settings: getStageControls(vm).extensionSettings()})) : undefined
+            }));
+    };
+
+    /**
+     * After an SB3 is written (`ProjectSavePorts.saved`): tells once where the project does not open
+     * (turbowarp-plus-editor#1360). A project that cannot be read is left alone; the save has already worked.
+     */
+    async function projectSb3Saved(vm, projectJson: Promise<string>) {
+        const tools = projects.get(vm);
+        if (!tools?.dialogs) return;
+        const {properties, openabilityMemory: memory} = tools;
+        const sequence = properties.loadState().sequence;
+        const {createdAt, title} = properties.snapshot();
+        try {
+            const openability = inspectProjectOpenability(JSON.parse(await projectJson));
+            const environments = blockedEnvironments(openability);
+            if (!environments.length || projects.get(vm) !== tools || properties.loadState().sequence !== sequence) return;
+            // A project made before the editor recorded dates is told apart by its title and extensions.
+            const key = createdAt ?? JSON.stringify([title, openability.blocked.scratch.map(({id}) => id)]);
+            if (!memory.shouldTell(key, environments)) return;
+            const locale = tools.getLocale();
+            showOpenabilityNotice(globalThis.document, locale, environments, {
+                details: () => { if (projects.get(vm) === tools) showOpenability(vm, tools, locale, openability); },
+                silence: () => memory.silence(key)
+            });
+        } catch (error) {
+            console.warn('Could not tell where the project opens', error);
+        }
+    }
+
+    /** Reads the project as the next save would write it, and shows where that file opens. */
+    async function openOpenability(vm, tools, locale: string, add?: () => void) {
+        const sequence = tools.properties.loadState().sequence;
+        const current = () => projects.get(vm) === tools && tools.properties.loadState().sequence === sequence;
+        try {
+            await flushPendingSurfaceEdits();
+            if (!current()) return;
+            const archive: JSZip = withProjectSerialization(vm, {preview: true}, () => vm._saveProjectZip());
+            const format = tools.offerSb3Formats ? tools.properties.explicitProjectFormat() : undefined;
+            if (format) await applyProjectFormatToArchive(archive, format,
+                {fetchImpl: tools.fetchImpl, loaderOptions: tools.loaderOptions});
+            const openability = inspectProjectOpenability(JSON.parse(await archive.file('project.json')!.async('string')));
+            if (current()) showOpenability(vm, tools, locale, openability, add);
+        } catch (error) {
+            if (!current()) return;
+            const message = error instanceof Error ? error.message : String(error);
+            showNotice(globalThis.document, locale.startsWith('ja') ? `この作品を開ける環境を調べられませんでした。${message}` :
+                `Could not check where this project opens. ${message}`, {locale});
+        }
+    }
+
     function projectFileActions(vm, locale: string, storage: ProjectFileStorage, detachFolder: () => void, add?: () => void,
         folderWorkflows?: ProjectFolderWorkflows) {
         const tools = projects.get(vm);
@@ -550,6 +615,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             diagnostics: hasProperties ? undefined : () => dialogs.showDiagnostics(locale),
             payloads: payloads?.canEdit ? openPayloads : undefined,
             extensions: add || authoring ? openExtensions : undefined,
+            openability: typeof vm._saveProjectZip === 'function' ? () => openOpenability(vm, tools, locale, add) : undefined,
             // The newest compatible releases, loaded from their published source (#901).
             upgradeExtensions: authoring ? () => dialogs.showView(label('機能拡張をアップグレード', 'Upgrade Extensions'), locale,
                 (document, close) => renderExtensionUpgradeForm(document, locale, close, extensionUpdates(vm, tools, authoring))) :
@@ -649,6 +715,8 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                         locale.startsWith('ja') ? '機能拡張' : 'Extensions', locale, (document, close) =>
                             renderExtensionUpdateForm(document, locale, close, extensionUpdates(vm, tools, authoring),
                                 {settings: getStageControls(vm).extensionSettings()})) : undefined});
+            } else if (type === 'openability') {
+                void openOpenability(vm, tools, locale);
             } else if (type === 'payloads') {
                 openPayloadFormats(vm, tools, locale);
             } else if (type === 'bundle-assets') {
@@ -660,6 +728,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             ['properties', '作品のプロパティ…', 'Project Properties…', tools.propertiesEnabled || tools.projectURIEnabled],
             ['payloads', '作品データの形式…', 'Project Data Formats…', tools.payloads?.canEdit],
             ['bundle-assets', 'バンドル素材を作品に追加…', 'Add Bundle Material to Project…', tools.payloads?.canConvert],
+            ['openability', 'この作品を開ける環境…', 'Where This Project Opens…', typeof vm._saveProjectZip === 'function'],
             ['diagnostics', '作品の診断…', 'Project Diagnostics…', true]
         ].filter(([, , , enabled]) => enabled);
         return React.createElement(MenuSection, null, ...entries.map(([type, ja, en]) =>
@@ -714,7 +783,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         };
     };
     return {installProjectToolsHost, canStartSpriteDrag, canSelectStageSprite, cacheManagerProject, projectFormatSource,
-        prepareProjectSb3Save, projectScreenState, loadedProjectTitle, restoreProjectTitle, isProjectLoading, subscribeProjectLoad,
+        prepareProjectSb3Save, projectSb3Saved, projectScreenState, loadedProjectTitle, restoreProjectTitle, isProjectLoading, subscribeProjectLoad,
         projectSaveName, setProjectSaveName, createFolderFromCurrentProject, projectFileActions, projectCreation, renderFileMenu, projectToolsOwnKeyEvent,
         bindProjectCatalogFolder, projectCatalog, projectFileOpened, bindAssetPublication};
 }
