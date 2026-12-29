@@ -92,7 +92,7 @@ test('a place in a message opens the sprite and its block', async t => {
     entry.show('drawer');
     enter('さくら', '新しい部屋を作る');
     sockets[0].tell({type: 'welcome', self: 'me', token: 't', members, knocks: [], messages: []});
-    find('今の場所を付ける')!.click();
+    document.querySelector<HTMLButtonElement>('.tw-chat-form > button[type=button]')!.click();
     assert.equal(document.querySelector('.tw-chat-attached span')!.textContent, '📍 ネコ: 10 歩動かす');
     sockets[0].tell(said(1, {target: 'ボール', block: 'walk', label: 'ボール'}));
     find('📍 ボール')!.click();
