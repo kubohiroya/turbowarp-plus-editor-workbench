@@ -70,7 +70,7 @@ test('checking a variable opens the panel, which groups the choice by owner and 
     assert.deepEqual(names(), ['ステージ（すべてのスプライト用）', '記録']);
     (document.querySelector('.tw-variable-panel__row button:not(.tw-variable-panel__handle)') as HTMLButtonElement).click();
     assert.deepEqual(names(), []);
-    assert.match(document.querySelector('.tw-variable-panel')!.textContent!, /まだ変数が選ばれていません/);
+    assert.match(document.querySelector('.tw-variable-panel')!.textContent!, /まだ変数が選ばれていません。スプライトやステージの「プロパティ」で/);
     entry()!.hide();
     assert.equal(entry()!.mode(), null);
     panel.dispose();
