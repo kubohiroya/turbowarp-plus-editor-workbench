@@ -156,7 +156,8 @@ test('the paint editor receives the toolbar and the edit session with its own pr
 
 test('a conversion is current until another costume, a newer edit or a drawing comes first', () => {
     const {editor, update, log} = setupPainting();
-    const {beginImageConversion: begin, cancelImageConversion: cancel} = editor.render().props;
+    const {beginImageConversion, cancelImageConversion: cancel} = editor.render().props;
+    const begin = () => beginImageConversion().isCurrent;
     const first = begin();
     assert.equal(first(), true);
     assert.equal(update({}), false);
@@ -173,4 +174,35 @@ test('a conversion is current until another costume, a newer edit or a drawing c
     assert.equal(fourth(), true);
     editor.componentWillUnmount();
     assert.deepEqual([fourth(), log], [false, ['unmount']]);
+});
+
+test('a conversion its editor has left is saved to its own costume through the VM', () => {
+    const cat = {id: 'cat'}, dog = {id: 'dog'};
+    const image = {image: 'pixels', rotationCenterX: 3, rotationCenterY: 4};
+    const saved: unknown[] = [];
+    const updated: unknown[] = [];
+    const vm: any = {
+        editingTarget: cat,
+        updateBitmap (index: number, ...rest: unknown[]) { return this._updateBitmap([this.editingTarget.id, index], ...rest); },
+        _updateBitmap (...args: unknown[]) { saved.push(args); this.emitTargetsUpdate(); },
+        emitTargetsUpdate () { updated.push(this === vm && this.editingTarget.id); }
+    };
+    let left: {target: object; index: number} | undefined;
+    const editorWith = (session: object) => new (extendPaintEditor(class extends React.Component<any, any> {
+        shouldComponentUpdate () { return false; }
+        componentWillUnmount () {}
+        render () { return React.createElement('div'); }
+    } as any, {createSession: () => ({select () {}, cancelPending () {}, close () {}, ...session}) as any, renderToolbar: () => null}))(
+        {vm, selectedCostumeIndex: 0}) as any;
+    const conversion = editorWith({begin: () => Object.assign(() => false, {leftAsset: () => left})})
+        .render().props.beginImageConversion();
+    conversion.saveLater(() => assert.fail('an image that is out of date is not drawn'));
+    left = {target: cat, index: 1};
+    vm.editingTarget = dog;
+    conversion.saveLater(() => image);
+    assert.deepEqual(saved, [[['cat', 1], 'pixels', 3, 4, 2]]);
+    assert.deepEqual(updated, ['dog'], 'the selected sprite stays selected');
+    // An older Code Views does not tell where the edit belongs.
+    editorWith({begin: () => () => false}).render().props.beginImageConversion()
+        .saveLater(() => assert.fail('it is dropped as before'));
 });

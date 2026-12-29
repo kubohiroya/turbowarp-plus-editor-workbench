@@ -54,7 +54,7 @@ const setup = ({inline = (svg: string) => `${svg}+fonts`, createsImage = true} =
     const props = {
         name: 'costume1', format: 'VECTOR', isEyeDropping: false, toolbarStart: 'fonts', fontInlineFn: inline,
         extendEditor: extendPaintConversion,
-        beginImageConversion: () => { log.push('begin'); return () => state.current; },
+        beginImageConversion: () => { log.push('begin'); return {isCurrent: () => state.current}; },
         cancelImageConversion: () => { log.push('cancel'); },
         onUpdateImage: (...image: unknown[]) => log.push(`update ${image.join()} as ${editor.props.format}`),
         handleSwitchToBitmap: () => { log.push('switch'); update({format: 'BITMAP'}); }
