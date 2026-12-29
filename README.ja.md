@@ -259,6 +259,8 @@ entries.newProject = {defaultTitle: 'Scratch の作品', browserFolders: true, d
 
 **保存先の無い作品の「プロジェクトを保存」。** 「プロジェクトを保存」（`save`、Ctrl/⌘+S）は、保存できる作品ならいつも使える。作品のファイルへの上書き（`storage.overwrite`）か、フォルダへの保存（`folder.save`）をし、どちらも無い作品（メモリ上の新しい作品など）では新しい `entries.saveNew` を呼ぶ。ホストはそこで同じ `renderSaveAsForm`（名前、SB3 かプロジェクトフォルダ、Git と GitHub）を `projectFileDialogTitle('save', locale)`（「プロジェクトを保存」）の題名で開き、その結果を**作品の保存先にする**。SB3 なら `saveProjectAs(..., {mode: 'save', unchanged})` が `storage.finish(handle, title, unchanged)` を呼び、ホストは今までどおりファイルのハンドルと作品名を設定して保存済みにする。フォルダや GitHub の新しいリポジトリなら、以前の「名前を変えて保存」と同じくホストが開いて結び付ける。`projectSaveShortcut(storage, folder, saveNew)` の第 3 引数にも同じものを渡す。ここに「コピーを保存」を渡すと、保存先の無い作品はいつまでも写しを作るだけになる。
 
+**Git を始める。** 開いている作品がプロジェクトフォルダなら、Git パネルの「この作品で Git を始める」が、その保存場所のまま `.git` を作り、パネルを結び付ける。コピーは作らない。フォルダにない作品（メモリ上、SB3 ファイル）では「コピーを保存して開き直す…」が、Git を使える保存先だけを並べた「コピーを保存」の画面を開き、保存したコピーを同じタブで開き直す。書き出しの後に編集があったときだけ、どちらで続けるかを尋ねる。パネルへは `GitHost.gitSetup` で渡す。
+
 **プロジェクトのコピーを保存…（ホストに影響する変更）。** 書き込みだけでは元の作品の保存先は変わらない。フォルダと開き直せる SB3 では、保存後に「元のプロジェクトで続ける」と「保存したコピーを開く」を選べる。閉じるボタンと Esc は元の作品を維持する。未保存の編集があればコピーを別タブで開く。ダウンロードのみの場合は手動で開く手順を案内する。既定の `mode: 'copy'` の `saveProjectAs` は `storage.finish` を呼ばず、書き終えたら `committed()` に続けて新しい任意の `storage.copied(handle, title)` を呼ぶ。ホストはここで保存中の表示を終えるだけにする。ダイアログの題名は `projectFileDialogTitle('save-as', locale)`（「プロジェクトのコピーを保存」）。
 
 保存先になるかどうか：

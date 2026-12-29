@@ -324,8 +324,8 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                 options.onCopied?.({
                     title: title || written.name, location: destination === 'browser' ? 'browser' : 'device',
                     git: Boolean(options.initializeGit && localGit),
-                    async open(newTab) {
-                        if (!newTab) return await folder.openDirectory(written, () => false) === 'opened';
+                    async open(newTab, replaceUnsaved = false) {
+                        if (!newTab) return await folder.openDirectory(written, () => replaceUnsaved) === 'opened';
                         if (destination !== 'browser') return openProjectInNewTab(vm, {kind: 'folder', directory: written});
                         const project = await folder.browserProjects?.find(written);
                         return !!project && openBrowserProjectInNewTab(vm, project.id);
@@ -344,7 +344,38 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
             await initializeLocalRepository(root, {signal});
             if (folder.directory === root) await gitPanel?.selectRepository?.(root, root);
         } : undefined;
+        // Git starts where the project is saved: the chosen folder becomes the repository, which may hold the project in
+        // `project/`. A project outside a folder has no place for `.git`, so a copy with Git is saved and opened instead.
+        let openGitCopy: (() => void) | undefined;
+        const gitSetup = {
+            target: () => folder.directory ? 'folder' as const : openGitCopy && copyFolder ? 'copy' as const : null,
+            async start(language: string) {
+                const directory = folder.directory;
+                if (!directory) {
+                    openGitCopy?.();
+                    return;
+                }
+                const root = folder.root ?? directory;
+                try {
+                    await initializeLocalRepository(root);
+                } catch (error) {
+                    if ((error as {code?: string})?.code !== 'exists') throw new Error(language.startsWith('ja') ?
+                        `このフォルダでは Git を始められませんでした：${(error as Error)?.message ?? error}` :
+                        `Git could not be started in this folder: ${(error as Error)?.message ?? error}`);
+                }
+                if (disposed || folder.directory !== directory) return;
+                gitProject = true;
+                gitPanel?.open(language);
+                await gitPanel?.selectRepository?.(root, directory);
+            }
+        };
         const workflows = (): ProjectFolderWorkflows => ({
+            ...localGit && {offerGitCopy: (open: () => void) => {
+                const known = !!openGitCopy;
+                openGitCopy = open;
+                // The Git side panel offers it from now on.
+                if (!known) void gitPanel?.refresh();
+            }},
             createFolder, copyFolder, pickEmptyFolder, locations, markSaved: host.markSaved, folderLocation, repositoryCreation,
             initializeRepository,
             ...saveCommitWorkflows(), assetPublication: assetPublication()
@@ -536,6 +567,7 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
             ...folder.browserProjects && {openBrowserFolder: (language: string) =>
                 openProjectInNewTab(vm, {kind: 'command', command: 'browser-folder'}) || projectFolderActions(vm, language)?.openBrowser?.()},
             deviceFolders: typeof view.showDirectoryPicker === 'function',
+            ...{gitSetup},
             renderReviewBlock,
             // A folder that is not a project shows project-folder's own dialog; the panel hears that nothing opened.
             openProject: async (directory, confirmReplace) =>

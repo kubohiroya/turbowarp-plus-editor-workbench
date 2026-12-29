@@ -28,6 +28,8 @@ export type SaveAsRequest =
 
 export interface SaveAsFormOptions {
     openCommit?: Action;
+    /** Offers only the places where the copy can use Git, to start using Git with it. */
+    gitOnly?: boolean;
     folder?: {
         /**
          * `browser` keeps the new folder in the browser, as the project folder package does where there is no folder
@@ -381,7 +383,7 @@ function createGitHubFields(document: Document, label: (ja: string, en: string) 
 export function renderSaveAsForm(document: Document, locale: string, storage: ProjectFileStorage,
     save: (request: SaveAsRequest, open: () => boolean, signal: AbortSignal) =>
         Promise<boolean | RepositoryCreationProgress | null>, close: Action,
-    {folder, openCommit}: SaveAsFormOptions = {}) {
+    {folder, openCommit, gitOnly}: SaveAsFormOptions = {}) {
     const label = (ja: string, en: string) => locale.startsWith('ja') ? ja : en;
     const form = document.createElement('form');
     const fields = document.createElement('div');
@@ -406,21 +408,30 @@ export function renderSaveAsForm(document: Document, locale: string, storage: Pr
     destinations.append(destinationLegend);
     const radio = (parent: HTMLElement, group: string, value: string, title: string, reason?: string) =>
         appendRadio(parent, id, group, value, title, reason);
-    radio(destinations, 'destination', 'file', label('SB3 ファイル', 'SB3 file')).checked = true;
+    if (!gitOnly) radio(destinations, 'destination', 'file', label('SB3 ファイル', 'SB3 file')).checked = true;
     if (places.browser) {
-        radio(destinations, 'destination', 'browser', titles.browser);
+        if (!gitOnly) radio(destinations, 'destination', 'browser', titles.browser);
         if (folder.gitFolders) radio(destinations, 'destination', 'browser-git', titles['browser-git']);
     }
     // Without the folder picker a device folder is listed disabled, with the reason, only when the host offers it.
     if (places.device && (!deviceUnavailable || explicitPlace)) {
-        radio(destinations, 'destination', 'device', titles.device, deviceUnavailable);
+        if (!gitOnly) radio(destinations, 'destination', 'device', titles.device, deviceUnavailable);
         if (folder.gitFolders) radio(destinations, 'destination', 'device-git', titles['device-git'], deviceUnavailable);
     }
     const status = document.createElement('p');
     status.setAttribute('role', 'alert');
     const report = (message: string) => {status.textContent = message;};
-    const github = folderAvailable && folder.github ? createGitHubFields(document, label, folder.github, report) : null;
+    const github = folderAvailable && folder.github && !gitOnly ? createGitHubFields(document, label, folder.github, report) : null;
     if (github) radio(destinations, 'destination', 'github', titles.github);
+    if (gitOnly) {
+        const note = document.createElement('p');
+        note.textContent = label('コピーを保存し、Git を有効にして、そのコピーを開きます。元の作品はそのまま残ります。',
+            'Saves a copy with Git enabled and opens that copy. The original stays as it is.');
+        fields.append(note);
+        // A folder on the device comes last and is the usual choice where it can be picked.
+        const first = [...destinations.querySelectorAll<HTMLInputElement>('input')].reverse().find(input => !input.disabled);
+        if (first) first.checked = true;
+    }
     fields.append(destinations);
 
     const format = document.createElement('select');

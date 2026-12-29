@@ -5,8 +5,28 @@ export interface SavedCopy {
     title: string;
     location: 'browser' | 'device' | 'file' | 'download';
     git?: boolean;
-    open?(newTab: boolean): Promise<boolean>;
+    /** `replaceUnsaved` opens it in this tab even though the project has unsaved changes, because the copy has them too. */
+    open?(newTab: boolean, replaceUnsaved?: boolean): Promise<boolean>;
 }
+
+/**
+ * Moves on to a copy saved for using Git. The copy holds the project as it is on screen, so it opens in this tab; when
+ * something was edited after the copy was read, the person chooses as for any other copy.
+ */
+export async function openSavedCopy(document: Document, locale: string, copy: SavedCopy, current: () => boolean, edited: () => boolean) {
+    if (!copy.open || edited()) return chooseSavedCopy(document, locale, copy, current, edited);
+    if (!current()) return;
+    try {
+        if (await copy.open(false, true)) return;
+    } catch (error) {
+        console.error(error);
+    }
+    if (current()) await copyNotOpened(document, locale);
+}
+
+const copyNotOpened = (document: Document, locale: string) => showMessage(document, locale, locale.startsWith('ja') ? {
+    title: 'コピーを開けませんでした', message: 'コピーは保存済みです。「ファイル」から保存したコピーを開いてください。'
+} : {title: 'Could not open the copy', message: 'The copy was saved. Open it from the File menu.'});
 
 /** A successful write and opening its result are separate operations. Never retry the write on an open error. */
 export async function chooseSavedCopy(document: Document, locale: string, copy: SavedCopy,
@@ -61,9 +81,5 @@ export async function chooseSavedCopy(document: Document, locale: string, copy: 
     } catch (error) {
         console.error(error);
     }
-    if (current()) await showMessage(document, locale, {
-        title: label('コピーを開けませんでした', 'Could not open the copy'),
-        message: label('コピーは保存済みです。「ファイル」から保存したコピーを開いてください。',
-            'The copy was saved. Open it from the File menu.')
-    });
+    if (current()) await copyNotOpened(document, locale);
 }
