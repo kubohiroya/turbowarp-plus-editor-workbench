@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 /** Keeping costume edits and sound recordings with the costume and the sprite they were started for. */
 import React from 'react';
-import {extendPaintConversion} from './paint-conversion.js';
+import {extendPaintConversion, type ImageConversion} from './paint-conversion.js';
 import {keepPaintCenter, type PaintCenter} from './paint-center.js';
 
 interface EditSession {
     select(vm: any, index: number): void;
-    begin(): () => boolean;
+    begin(): (() => boolean) & {
+        /** Where the edit belongs once its editor has left it. Code Views before 0.50.2 does not tell. */
+        leftAsset?(): {target: object; index: number} | undefined;
+    };
     cancelPending(): void;
     close(): void;
 }
@@ -15,6 +18,24 @@ interface PaintEditorParts {
     componentDidUpdate?(...before: any[]): void;
     shouldComponentUpdate(props: any, state: any): boolean;
     componentWillUnmount(): void;
+}
+
+/** Save a converted image to its own costume, also when another sprite is selected by now. */
+function beginConversion(vm: any, edits: EditSession): ImageConversion {
+    const isCurrent = edits.begin();
+    return {
+        isCurrent,
+        saveLater(draw) {
+            const left = isCurrent.leftAsset?.();
+            if (!left) return;
+            const {image, rotationCenterX, rotationCenterY} = draw();
+            // Through the VM's own method, which other parts of the editor follow. Only this call sees the other sprite.
+            vm.updateBitmap.call(Object.create(vm, {
+                editingTarget: {value: left.target},
+                _updateBitmap: {value: (...args: unknown[]) => vm._updateBitmap(...args)}
+            }), left.index, image, rotationCenterX, rotationCenterY, 2);
+        }
+    };
 }
 
 /**
@@ -29,6 +50,7 @@ export function extendPaintEditor (PaintEditorWrapper: new (props: any) => React
 }) {
     return class extends PaintEditorWrapper {
         edits = createSession();
+        beginConversion = () => beginConversion(this.props.vm, this.edits);
         center?: PaintCenter;
         constructor (props: any) {
             super(props);
@@ -59,7 +81,7 @@ export function extendPaintEditor (PaintEditorWrapper: new (props: any) => React
             return editor && React.cloneElement(editor, {
                 extendEditor: extendPaintConversion,
                 toolbarStart: renderToolbar({onManageFonts: this.props.onManageFonts}),
-                beginImageConversion: this.edits.begin,
+                beginImageConversion: this.beginConversion,
                 cancelImageConversion: this.edits.cancelPending
             });
         }

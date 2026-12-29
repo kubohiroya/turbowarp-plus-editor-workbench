@@ -34,7 +34,10 @@ interface PaintView {
 }
 
 /** The active drawing tool is the only way to paper.js from outside the paint editor. The GUI's addons use it too. */
-function findPaper(editor: React.Component): {view?: PaintView | null} | undefined {
+export function findPaper(editor: object): {
+    view?: PaintView | null;
+    project?: {activeLayer: {drawnBounds: {x: number; y: number}}} | null;
+} | undefined {
     const {_reactInternalFiber, _reactInternals} = editor as any;
     const root = _reactInternalFiber ?? _reactInternals;
     // React keeps two trees and changes them over; either can be the one on the page.
