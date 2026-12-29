@@ -365,6 +365,10 @@ li:has(> .tw-project-file-menu__submenu) {
     overflow-wrap: anywhere;
 }
 
+.tw-project-openability > li[data-opens="maybe"] {
+    border-inline-start-color: #b26a00;
+}
+
 .tw-project-openability > li[data-opens="false"] {
     border-color: #cf222e;
 }
@@ -375,6 +379,7 @@ li:has(> .tw-project-file-menu__submenu) {
 
 .tw-project-openability button {
     margin-top: 8px;
+    margin-inline-end: 8px;
 }
 
 /* A text button, such as opening a renamed folder again. */

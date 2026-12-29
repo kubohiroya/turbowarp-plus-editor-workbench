@@ -4,8 +4,11 @@ import {EventEmitter} from 'node:events';
 import {test, type TestContext} from 'node:test';
 import JSZip from '@turbowarp/jszip';
 import {JSDOM} from 'jsdom';
-import {blockedEnvironments, createOpenabilityMemory, inspectProjectOpenability, renderOpenabilityView}
+import {blockedEnvironments, createOpenabilityMemory, environmentCauses, inspectProjectOpenability, renderOpenabilityView}
     from '../dist/project-openability.js';
+import {readConversionNotes} from '@kubohiroya/turbowarp-plus-editor-code-views/conversion-notes';
+import {notesOf, shownEnvironment} from '../dist/environment-notes.js';
+import {connectNoteSearchOpener} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
 import {connectProjectSave} from '../dist/project-save-connection.js';
 import {createProjectDialogService} from '../dist/project-tools/dialog.js';
 import {createProjectTools} from '../dist/project-tools/integration.js';
@@ -88,9 +91,13 @@ async function editor(t: TestContext, opcodes: string[]) {
     Object.defineProperty(globalThis, 'document', {value: document, configurable: true, writable: true});
     let json: object = project(opcodes);
     const stage = {};
+    // The code area reads the notes of blocks from the runtime.
+    const cat = {id: 'cat', isOriginal: true, blocks: {_blocks: {go: {opcode: 'mine_go'}, menu: {opcode: 'mine_menu_names', shadow: true}, move: {opcode: 'motion_movesteps'}}}};
+    const runtime = Object.assign(new EventEmitter(), {getTargetForStage: () => stage, getTargetById: (id: string) => id === 'cat' ? cat : undefined,
+        targets: [cat], _blockInfo: [{id: 'mine', name: 'My Extension'}]});
     const vm: any = Object.assign(new EventEmitter(), {
         loadProject: async (input: object) => { json = input; }, toJSON: () => JSON.stringify(json),
-        runtime: {getTargetForStage: () => stage, _blockInfo: [{id: 'mine', name: 'My Extension'}]},
+        runtime,
         _saveProjectZip() { return new JSZip().file('project.json', this.toJSON()); },
         saveProjectSb3() { return this._saveProjectZip().generateAsync({type: 'uint8array'}); },
         saveProjectSb3Stream() { return this._saveProjectZip().generateInternalStream({type: 'uint8array'}); }
@@ -131,7 +138,8 @@ async function editor(t: TestContext, opcodes: string[]) {
         saved: (target, value) => { reports.push(tools.projectSb3Saved(target, value)); }});
     const settle = async () => { await Promise.all(reports); reports = []; };
     const file: any = {createWritable: async () => ({async write() {}, async close() {}, async abort() {}})};
-    return {vm, tools, document, errors,
+    return {vm, tools, document, errors, listed: () => [...notesOf(runtime, cat, 'ja', 'environment')],
+        notes: (locale = 'ja') => readConversionNotes(runtime, cat as any, locale, ['environment']).map(({blockId, message}) => [blockId, message]),
         fail: () => { failing = true; },
         async download() { await save.downloadProject(); await settle(); },
         async write() { await save.saveToHandle(file); await settle(); },
@@ -189,4 +197,53 @@ test('the file menu opens the same details at any time', async t => {
     await actions.openability();
     const view = context.document.querySelector('[data-testid="project-openability"]')!;
     assert.match(view.querySelector('[data-environment="scratch"]')!.textContent!, /does not open.*My Extension \(1\)/);
+});
+
+test('an extension from a web address that needs no sandbox here may not open in TurboWarp', t => {
+    const {window} = new JSDOM('<body></body>');
+    t.after(() => window.close());
+    const web = inspectProjectOpenability(project(['mine_go'], {extensionURLs: {mine: 'https://example.com/mine.js'}}));
+    const data = inspectProjectOpenability(project(['mine_go'], {extensionURLs: {mine: 'data:,'}}));
+    assert.deepEqual([web.sandboxed, data.sandboxed], [[{id: 'mine', uses: 1}], []]);
+    const causes = (value: typeof web, unsandboxed: boolean) => [...environmentCauses(value, 'turbowarp', () => unsandboxed)];
+    assert.deepEqual([causes(web, true), causes(web, false), causes(data, true)], [[['mine', 'caution']], [], []]);
+    assert.deepEqual([...environmentCauses(data, 'scratch')], [['mine', 'problem']]);
+    const row = (value: typeof web, unsandboxed: boolean) => renderOpenabilityView(window.document, 'ja', value, () => {},
+        {changeFormats() {}, runsUnsandboxed: () => unsandboxed}).querySelector<HTMLElement>('[data-environment="turbowarp"]')!;
+    assert.deepEqual([row(web, true).dataset.opens, row(web, false).dataset.opens, row(data, true).dataset.opens], ['maybe', 'true', 'true']);
+    assert.match(row(web, true).textContent!, /開けないことがある.*サンドボックスの中.*作品 JSON 内のデータ.*格納方式を変える/s);
+});
+
+test('blocks are marked for the environment that is picked, and listed in the search', async t => {
+    const context = await editor(t, ['mine_go']);
+    const {runtime} = context.vm;
+    const events: string[] = [];
+    runtime.on('TW_PLUS_BLOCK_NOTES_CHANGED', () => events.push('changed'));
+    t.after(connectNoteSearchOpener(runtime, reason => events.push(reason)));
+    const actions: any = context.tools.projectFileActions(context.vm, 'ja', {canSave: true} as any, () => {});
+    const press = async (environment: string, name: string) => {
+        await actions.openability();
+        const row = [...context.document.querySelectorAll(`[data-environment="${environment}"]`)].at(-1)!;
+        [...row.querySelectorAll('button')].find(({textContent}) => textContent === name)!.click();
+    };
+    assert.deepEqual(context.notes(), []);
+    await press('turbowarp', '使えないブロックを探す');
+    assert.deepEqual(events, ['changed', 'environment']);
+    assert.match(context.notes()[0][1], /標準のTurboWarpでは使えません。機能拡張「My Extension」/);
+    assert.equal(context.notes().length, 1);
+    assert.deepEqual(context.listed(), [['go', 'My Extension']]);
+    await press('scratch', '使えないブロックを探す');
+    assert.match(context.notes('en')[0][1], /official Scratch.*“My Extension”/);
+    await press('scratch', 'ブロックの印を消す');
+    assert.deepEqual([context.notes(), shownEnvironment(runtime)], [[], undefined]);
+
+    // Storing the extension in a form TurboWarp reads takes the marks away with the next save.
+    await press('turbowarp', '使えないブロックを探す');
+    await context.vm.loadProject({...JSON.parse(context.vm.toJSON()), extensionURLs: {mine: 'data:,'}});
+    await context.download();
+    assert.deepEqual([context.notes(), shownEnvironment(runtime)], [[], undefined]);
+    // So does another project.
+    await press('scratch', '使えないブロックを探す');
+    runtime.emit('PROJECT_LOADED');
+    assert.equal(shownEnvironment(runtime), undefined);
 });

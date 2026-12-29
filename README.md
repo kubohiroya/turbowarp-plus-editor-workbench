@@ -226,6 +226,9 @@ When the host enables the project tools (`installProjectToolsHost` from `./proje
 
 After an SB3 is saved, a notice says when the project does not open in the official Scratch or in standard TurboWarp (turbowarp-plus-editor#1360). **Details** lists each environment, the extensions that keep the project from opening there and how many blocks use them. **Project Settings > Where This Project Opens…** shows the same at any time.
 
+- Standard TurboWarp **may not open** the project when an extension that runs without a sandbox in this editor is referred to by a web address. TurboWarp always runs such an extension in the sandbox, so the project does not open if the extension needs to run without it. Storing it as “Data in the project JSON” lets the person who opens the project choose.
+- **Find These Blocks** marks the blocks that do not work in that environment with “!” and lists them in the search. A red circle does not work, and a white one may not. The marks are not saved with the project. They go away with **Remove the Marks** or when another project opens, and follow the storage format when the project is saved or this view is opened again.
+- The search also lists the blocks that cannot be converted for computing, when there are any.
 - The answer comes from the `project.json` that was written. The official Scratch loads only its own extensions; TurboWarp also loads those with an address in `extensionURLs`. "Opens" means that the project loads, not that every block works the same.
 - Each project is reported once, and again only when it stops opening in another environment. That and **Don’t show for this project** are remembered in this browser's `localStorage` for the latest 200 projects, never in the project.
 - Saving into a project folder and committing do not show it. When the project cannot be read, nothing is shown and the save still counts.
