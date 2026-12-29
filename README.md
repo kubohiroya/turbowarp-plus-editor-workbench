@@ -378,7 +378,7 @@ Sprite editing tabs are enabled by default in the Plus standard layout. Set `twP
 In the Plus web editor, add `twPlusDockview=1` to enable split sprite panes. Each pane remembers its section, costume and sound selections, and asset-list scroll position. Variable values are shared across panes and can be changed in the active pane. Remove the startup parameter and reload to return to the regular sprite tabs.
 
 The sprite and stage editor tabs carry Free layout (the code area), then Costumes or Backdrops and Sounds, then
-Variables and Messages. Messages is drawn by `SpriteMessagePane` from `@kubohiroya/turbowarp-plus-editor-sprite-panes`. The stage owns
+Properties and Messages. Messages is drawn by `SpriteMessagePane` from `@kubohiroya/turbowarp-plus-editor-sprite-panes`. The stage owns
 `broadcast_msg` variables, so a rename applies project-wide. `messageReference` in `@kubohiroya/turbowarp-plus-editor-project-model` is the only place that decides what
 sends or receives a message, and the editor's project search calls the same function. This package's
 `./project-messages` re-exports it for existing imports.

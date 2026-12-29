@@ -87,7 +87,7 @@ const text = (ja: boolean) => ja ? {
     toggle: (name: string) => `「${name}」の変数を表示`,
     edit: (name: string) => `「${name}」をタブで編集`,
     items: (count: number) => `${count}個`, noItems: '（空）',
-    empty: 'まだ変数が選ばれていません。スプライトやステージの「変数」で、[x] の列にチェックを付けると、ここに値が表示されます。',
+    empty: 'まだ変数が選ばれていません。スプライトやステージの「プロパティ」で、[x] の列にチェックを付けると、ここに値が表示されます。',
     saved: 'この作品の変数の値は、メニューバーの「パネル」→「変数一覧」で見られます。',
     added: '「変数一覧」に追加しました。メニューバーの「パネル」→「変数一覧」で開けます。'
 } : {
@@ -96,7 +96,7 @@ const text = (ja: boolean) => ja ? {
     toggle: (name: string) => `Show the variables of ${name}`,
     edit: (name: string) => `Edit ${name} in a tab`,
     items: (count: number) => count === 1 ? '1 item' : `${count} items`, noItems: '(empty)',
-    empty: 'No variables are chosen yet. Check the [x] column in the variables of a sprite or the stage to show its value here.',
+    empty: 'No variables are chosen yet. Check the [x] column in the “Properties” of a sprite or the stage to show its value here.',
     saved: 'See the values of this project’s variables from Panels → Variable list in the menu bar.',
     added: 'Added to the variable list. Open it from Panels → Variable list in the menu bar.'
 };
