@@ -126,7 +126,7 @@ export function watchProjectProblems(runtime: ProblemRuntime, {onChange, onCompi
                     for (const {results} of searchProject(project, messages, '', ja, undefined, undefined,
                         item => item === target ? texts : new Map())) {
                         for (const result of results) if ('block' in result) {
-                            problems.push({target, result, ...found.get(result.block.id)!});
+                            problems.push({target, result: {...result, label: argumentName(result.block) ?? result.label}, ...found.get(result.block.id)!});
                         }
                     }
                 }
@@ -139,4 +139,7 @@ export function watchProjectProblems(runtime: ProblemRuntime, {onChange, onCompi
         }
     };
 }
+/** An argument of a custom block shows only its name. It has no text of its own, so the search would give its opcode. */
+const argumentName = ({opcode, fields}: {opcode: string; fields?: Record<string, {value?: unknown}>}) =>
+    opcode.startsWith('argument_reporter_') ? String(fields?.VALUE?.value ?? '') || undefined : undefined;
 const labels = (runtime: ProblemRuntime) => ({getLabelForOpcode: (opcode: string) => runtime.getLabelForOpcode?.(opcode)});

@@ -87,6 +87,13 @@ test('what Named Functions marks by itself is listed too, and a failure there do
     assert.deepEqual(read(), [['warning', 'cat', 'b', 'sandbox']]);
 });
 
+test('an argument of a custom block is listed by its name', t => {
+    const {runtime, cat, notes} = project(), {watch} = watched(t, runtime);
+    Object.assign(cat.blocks.getBlock('a')!, {opcode: 'argument_reporter_string_number', fields: {VALUE: {name: 'VALUE', value: 'size'}}});
+    notes.conversion = {cat: [{blockId: 'a', message: 'always 0'}]};
+    assert.equal(watch.read(messages, 'en')[0].result!.label, 'size');
+});
+
 test('a compile error stays until the code of its sprite changes, also when the project runs again', t => {
     const {runtime, cat, dog, run, edit} = project(), {read, calls} = watched(t, runtime);
     run(cat, 'a', 'bad input');
