@@ -24,7 +24,7 @@ import {isValidSaveName, projectFileDialogTitle, renderExportView, renderExtensi
     suggestSaveName} from '../project-file-dialogs.js';
 import type {NewProjectChoices, NewProjectRequest, NewProjectResult, ProjectFileStorage, ExtensionStorage, Serialize}
     from '../project-file-dialogs.js';
-import {chooseSavedCopy, type SavedCopy} from '../saved-copy.js';
+import {chooseSavedCopy, openSavedCopy, type SavedCopy} from '../saved-copy.js';
 import {getDocumentWorkspace} from '../sprite-tabs.ts';
 import {createNewProjectHandler} from '../new-project.js';
 import {showNotice} from '../project-notice.js';
@@ -398,7 +398,8 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                 (document, close) => renderProjectCommitDialog(document, locale, folderWorkflows.commit, close, showPublication)) : undefined;
         // Save a Copy (`copy`) writes a copy and leaves the project, its file, folder and unsaved changes as they are; Save
         // Project without a save target (`save`) makes the new file, folder or repository the project's target (#679).
-        const showSaveForm = (mode: 'copy' | 'save') => dialogs.showView(projectFileDialogTitle(mode === 'copy' ? 'save-as' : 'save', locale),
+        // `forGit` saves a copy only where Git works, and goes on in that copy.
+        const showSaveForm = (mode: 'copy' | 'save', forGit = false) => dialogs.showView(projectFileDialogTitle(mode === 'copy' ? 'save-as' : 'save', locale),
             locale, (document, close) => {
                 const form = renderSaveAsForm(document, locale, storage, async (request, open, signal) => {
                     const {name, format} = request;
@@ -485,7 +486,9 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                         tools.saving = false;
                         if (copy && current()) {
                             close();
-                            await chooseSavedCopy(document, locale, copy, sameProject, () => edits.edited || dirty());
+                            if (forGit) await openSavedCopy(document, locale, copy, sameProject, () => edits.edited ||
+                                getDocumentWorkspace(vm).fileEdits().some(file => file.isDirty()));
+                            else await chooseSavedCopy(document, locale, copy, sameProject, () => edits.edited || dirty());
                         }
                     }
                 }, close, {
@@ -500,13 +503,14 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                             publication: folderWorkflows.repositoryCreation
                         }
                     } : undefined,
-                    openCommit: showCommit
+                    openCommit: forGit ? undefined : showCommit, gitOnly: forGit
                 });
                 // The repository name starts from the save name, as a new project's does.
                 const repository = form.querySelector<HTMLInputElement>('input[name="github-name"]');
                 if (repository && !repository.value) repository.value = defaultSaveName(properties);
                 return form;
             });
+        if (storage.canSave && folderWorkflows?.initializeRepository) folderWorkflows.offerGitCopy?.(() => showSaveForm('copy', true));
         const openPayloads = () => openPayloadFormats(vm, tools, locale, folderWorkflows);
         const authoring = getExtensionAuthoringHost(vm);
         const extensionSettings = () => getStageControls(vm).extensionSettings();

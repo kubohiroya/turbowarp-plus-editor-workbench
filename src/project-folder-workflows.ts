@@ -38,6 +38,11 @@ export interface ProjectFolderWorkflows {
      * for a new project folder created with Git enabled.
      */
     initializeRepository?(signal?: AbortSignal): Promise<void>;
+    /**
+     * The File menu's Save a Copy… form, limited to places that can use Git. The Git panel opens it for a project that is
+     * not in a folder, where Git cannot start in place.
+     */
+    offerGitCopy?(open: () => void): void;
     repositoryCreation?: ProjectRepositoryCreation;
     commit?: ProjectCommitPort;
     publication?: ProjectPublicationPort;

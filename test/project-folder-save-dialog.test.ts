@@ -238,3 +238,15 @@ test('a GitHub repository from a host with both places asks where its working co
     assert.equal(dialog.requests.length, 1);
     assert.equal(dialog.requests[0].format === 'folder' && dialog.requests[0].workingCopy, 'browser');
 });
+
+test('a copy for starting Git offers only the places that can use Git, and asks for it', async t => {
+    const options = {folder: {location: 'device' as const, locations: {browser: true, device: true}, gitFolders: true}, gitOnly: true};
+    const dialog = fixture(t, options);
+    assert.deepEqual(dialog.destinations().map(([value]) => value), ['browser-git', 'device-git']);
+    assert.equal(dialog.radio('device-git').checked, true);
+    assert.match(dialog.form.textContent, /opens that copy/);
+    await dialog.next();
+    assert.deepEqual(dialog.requests, [{name: 'Project', format: 'folder', location: 'device', initializeGit: true}]);
+    // Without the folder picker, the browser's own storage is the place.
+    assert.equal(fixture(t, options, false).radio('browser-git').checked, true);
+});
