@@ -4,7 +4,8 @@
  * the conversation and what the panel shows. The connection goes on while the panel is closed; what arrives then is
  * told in a notice and marked in the Panels menu.
  */
-import {Chat, createPlaces, invitedRoom, mountChatPanel, type CodeWorkspace, type PlacesHost} from '@kubohiroya/turbowarp-plus-editor-chat';
+import {Chat, createPlaces, drawIcon, invitedRoom, mountChatPanel, openProfileDialog, Profile, type CodeWorkspace, type PlacesHost} from '@kubohiroya/turbowarp-plus-editor-chat';
+import {registerPairAccountItem, watchPairAccount} from '@kubohiroya/turbowarp-plus-editor-pair-programming';
 import {activateTargetView, connectionFor} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
 import type {SearchProject} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search';
 import {createPanelHost, type PanelPopup, type Presentation} from './panel-host.ts';
@@ -42,7 +43,24 @@ export function connectChatPanel(vm: ChatVm, doc: Document, {relay, popup, decor
     const japanese = () => /^ja(?:-|$)/i.test(getLocale());
     let storage: Storage | undefined;
     try {storage = view.localStorage;} catch { /* storage disabled */ }
-    const chat = new Chat({relay, storage});
+    const profile = new Profile(storage);
+    const stopAccount = watchPairAccount(vm, account => profile.setAccount(account?.id));
+    const chat = new Chat({relay, storage, profile});
+    const removeAccountItem = registerPairAccountItem(vm, {
+        label: locale => /^ja(?:-|$)/i.test(locale) ? 'チャットの名前とアイコン' : 'Name and icon for chats',
+        run: () => {openProfileDialog(doc, {profile, locale: getLocale()});},
+        portrait(target) {
+            const {name} = profile.get(), icon = profile.icon();
+            if (!name && !icon) return undefined;
+            const node = target.createElement('span');
+            node.className = 'tw-chat-avatar';
+            node.style.cssText = 'inline-size:28px;block-size:28px;line-height:28px;font-size:14px';
+            node.setAttribute('aria-hidden', 'true');
+            drawIcon(node, name, icon);
+            return node;
+        },
+        subscribe: listener => profile.subscribe(listener)
+    });
     const invited = invitedRoom(view.location.href);
     const places = createPlaces({
         project: vm.runtime,
@@ -70,7 +88,7 @@ export function connectChatPanel(vm: ChatVm, doc: Document, {relay, popup, decor
                 unmount();
                 tell();
             }});
-        mounted ??= mountChatPanel(content, {chat, locale: getLocale(), page: invitationPage(view.location.href), invited, places});
+        mounted ??= mountChatPanel(content, {chat, locale: getLocale(), page: invitationPage(view.location.href), invited, places, profile});
         host.show(mode);
     };
     let unread = 0;
@@ -102,6 +120,8 @@ export function connectChatPanel(vm: ChatVm, doc: Document, {relay, popup, decor
     // Whoever follows an invitation came for the chat. A window would need a click, so it opens in the drawer.
     if (invited) show('drawer');
     return {show, dispose() {
+        stopAccount();
+        removeAccountItem();
         unsubscribe();
         unregister();
         markPanelUnread(vm, id, false);

@@ -15,6 +15,9 @@ async function setup(t, hash = '') {
         close() {}
         tell(message) {this.onmessage({data: JSON.stringify(message)});}
     }
+    // jsdom draws no modal dialogs.
+    dom.window.HTMLDialogElement.prototype.showModal = function() {this.open = true;};
+    dom.window.HTMLDialogElement.prototype.close = function() {this.open = false; this.dispatchEvent(new dom.window.Event('close'));};
     const globals = {window: dom.window, document: dom.window.document, WebSocket: Socket,
         ResizeObserver: class {observe() {} disconnect() {}}};
     for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, {value, configurable: true, writable: true});
@@ -99,6 +102,33 @@ test('a place in a message opens the sprite and its block', async t => {
     await new Promise(resolve => setTimeout(resolve));
     assert.equal(vm.editingTarget.id, 'b');
     assert.deepEqual(centered, ['walk']);
+});
+
+test('the avatar menu opens the name and icon, and the signed-in GitHub account supplies the icon', async t => {
+    const {entry, sockets, enter, vm, document} = await setup(t);
+    const pair = await import('@kubohiroya/turbowarp-plus-editor-pair-programming');
+    const element = document.createElement('div');
+    document.body.append(element);
+    t.after(pair.mountPairAccountControls(element, vm, 'ja'));
+    const trigger = element.querySelector('button')!;
+    trigger.click();
+    await new Promise(resolve => setTimeout(resolve));
+    const item = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(node => node.textContent === 'チャットの名前とアイコン')!;
+    item.click();
+    const dialog = document.querySelector('dialog')!;
+    assert.match(dialog.textContent!, /本当の名前、学校の名前/);
+    const name = dialog.querySelector<HTMLInputElement>('input:not([type])')!;
+    name.value = 'さくら';
+    dialog.querySelector('form')!.dispatchEvent(new document.defaultView!.Event('submit', {cancelable: true}));
+    assert.equal(trigger.textContent, 'さ');
+    entry.show('drawer');
+    assert.equal(document.querySelector<HTMLInputElement>('.tw-chat-entrance input')!.value, 'さくら');
+    enter('さくら', '新しい部屋を作る');
+    sockets[0].tell({type: 'welcome', self: 'me', token: 't', members, knocks: [], messages: [], icons: {}});
+    const accounts = {list: () => [{id: 'a', state: {status: 'connected', account: {id: 7, login: 'sakura'}}}]};
+    t.after(pair.registerPairController(vm, {host: {accounts}, selectedAccount: () => undefined, subscribe: () => () => {},
+        signingOut: new Set(), canSelectAccount: () => true} as never));
+    assert.deepEqual(sockets[0].sent.at(-1), {type: 'icon', icon: {github: 7}});
 });
 
 test('an invitation opens the panel by itself, and asks before connecting', async t => {
