@@ -4,7 +4,7 @@
  * the conversation and what the panel shows. The connection goes on while the panel is closed; what arrives then is
  * told in a notice and marked in the Panels menu.
  */
-import {Chat, createPlaces, drawIcon, invitedRoom, mountChatPanel, openProfileDialog, Profile, type CodeWorkspace, type PlacesHost} from '@kubohiroya/turbowarp-plus-editor-chat';
+import {createPlaces, drawIcon, invitedRoom, mountChatPanel, openProfileDialog, Profile, Rooms, type Chat, type CodeWorkspace, type PlacesHost} from '@kubohiroya/turbowarp-plus-editor-chat';
 import {registerPairAccountItem, watchPairAccount} from '@kubohiroya/turbowarp-plus-editor-pair-programming';
 import {activateTargetView, connectionFor} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections';
 import type {SearchProject} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search';
@@ -16,6 +16,8 @@ import {showNotice} from './project-notice.ts';
 export interface ChatPanelOptions {
     /** The relay's address, such as `wss://chat.example.workers.dev`. */
     relay: string;
+    /** The page an invitation opens, when others cannot open the address of this one: the desktop application's own. */
+    page?: string;
     popup?: PanelPopup;
     decorate?(doc: Document): (() => void) | void;
     getLocale(): string;
@@ -38,14 +40,14 @@ export function invitationPage(address: string) {
     return page.href;
 }
 
-export function connectChatPanel(vm: ChatVm, doc: Document, {relay, popup, decorate, getLocale}: ChatPanelOptions) {
+export function connectChatPanel(vm: ChatVm, doc: Document, {relay, page, popup, decorate, getLocale}: ChatPanelOptions) {
     const view = doc.defaultView as BlocksWindow;
     const japanese = () => /^ja(?:-|$)/i.test(getLocale());
     let storage: Storage | undefined;
     try {storage = view.localStorage;} catch { /* storage disabled */ }
     const profile = new Profile(storage);
     const stopAccount = watchPairAccount(vm, account => profile.setAccount(account?.id));
-    const chat = new Chat({relay, storage, profile});
+    const rooms = new Rooms({relay, storage, profile});
     const removeAccountItem = registerPairAccountItem(vm, {
         label: locale => /^ja(?:-|$)/i.test(locale) ? 'チャットの名前とアイコン' : 'Name and icon for chats',
         run: () => {openProfileDialog(doc, {profile, locale: getLocale()});},
@@ -88,31 +90,38 @@ export function connectChatPanel(vm: ChatVm, doc: Document, {relay, popup, decor
                 unmount();
                 tell();
             }});
-        mounted ??= mountChatPanel(content, {chat, locale: getLocale(), page: invitationPage(view.location.href), invited, places, profile});
+        mounted ??= mountChatPanel(content, {rooms, locale: getLocale(), page: page ?? invitationPage(view.location.href), invited, places, profile});
         host.show(mode);
     };
-    let unread = 0;
-    let knocks = new Set<string>();
+    /** What was already told of each room. */
+    let told = new Map<Chat, {unread: number; knocks: Set<string>}>();
     let withdrawNotice: (() => void) | undefined;
     function tell() {
-        const state = chat.snapshot(), hidden = !host?.mode();
-        const asking = state.knocks.find(knock => !knocks.has(knock.id));
-        const news = state.unread > unread;
-        unread = state.unread;
-        knocks = new Set(state.knocks.map(knock => knock.id));
-        markPanelUnread(vm, id, unread > 0 || (hidden && knocks.size > 0));
-        if (!hidden || (!unread && !knocks.size)) {
+        const hidden = !host?.mode(), before = told;
+        const states = rooms.list().map(chat => ({chat, state: chat.snapshot()}));
+        told = new Map(states.map(({chat, state}) => [chat, {unread: state.unread, knocks: new Set(state.knocks.map(knock => knock.id))}]));
+        const unread = states.some(({state}) => state.unread > 0), knocking = states.some(({state}) => state.knocks.length > 0);
+        markPanelUnread(vm, id, unread || (hidden && knocking));
+        if (!hidden || (!unread && !knocking)) {
             withdrawNotice?.();
             withdrawNotice = undefined;
         }
-        if (!hidden || (!asking && !news)) return;
-        const ja = japanese(), last = state.messages.at(-1);
-        const text = asking ? (ja ? `「${asking.name}」さんがチャットへの参加を申し込んでいます。` : `“${asking.name}” asks to join the chat.`) :
-            (ja ? `チャットに「${last?.from.name}」さんからメッセージがあります。` : `There is a chat message from “${last?.from.name}”.`);
-        withdrawNotice = showNotice(doc, text, {locale: getLocale(), action: {label: ja ? 'チャットを開く' : 'Open the chat', run: () => show()},
-            onDismiss: () => {withdrawNotice = undefined;}});
+        if (!hidden) return;
+        const asked = states.map(({chat, state}) => ({chat, title: state.title, knock: state.knocks.find(knock => !before.get(chat)?.knocks.has(knock.id))}))
+            .find(({knock}) => knock);
+        const said = states.find(({chat, state}) => state.unread > (before.get(chat)?.unread ?? 0));
+        const from = asked?.chat ?? said?.chat;
+        if (!from) return;
+        const ja = japanese(), last = said?.state.messages.at(-1), title = asked?.title ?? said?.state.title;
+        const chatName = title ? (ja ? `チャット「${title}」` : `the chat “${title}”`) : (ja ? 'チャット' : 'the chat');
+        const text = asked ? (ja ? `「${asked.knock!.name}」さんが${chatName}への参加を申し込んでいます。` : `“${asked.knock!.name}” asks to join ${chatName}.`) :
+            (ja ? `${chatName}に「${last?.from.name}」さんからメッセージがあります。` : `There is a message from “${last?.from.name}” in ${chatName}.`);
+        withdrawNotice = showNotice(doc, text, {locale: getLocale(), action: {label: ja ? 'チャットを開く' : 'Open the chat', run: () => {
+            rooms.select(from);
+            show();
+        }}, onDismiss: () => {withdrawNotice = undefined;}});
     }
-    const unsubscribe = chat.subscribe(tell);
+    const unsubscribe = rooms.subscribe(tell);
     const unregister = registerPanel(vm, {
         id, order: 95, label: ja => panelViews[id][ja ? 'ja' : 'en'], icon: panelViews[id].icon,
         mode: () => host?.mode() ?? null, show, hide: () => host?.close()
@@ -128,6 +137,6 @@ export function connectChatPanel(vm: ChatVm, doc: Document, {relay, popup, decor
         withdrawNotice?.();
         host?.dispose();
         unmount();
-        chat.dispose();
+        rooms.dispose();
     }};
 }
