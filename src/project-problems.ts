@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 /**
  * The errors and warnings in a project, for the panel that lists them: the notes the code area draws as “!” on blocks,
- * and the scripts the compiler gave up on while the project ran. It only reads the project and the runtime.
+ * what Named Functions finds in functions without a name, and the scripts the compiler gave up on while the project ran. It only reads the project and the runtime.
  */
 import {NOTES_CHANGED, readConversionNotes} from '@kubohiroya/turbowarp-plus-editor-code-views/conversion-notes';
 import {searchProject, type ProjectSearchResult, type SearchProject} from '@kubohiroya/turbowarp-plus-editor-project-model/project-search';
@@ -24,6 +24,22 @@ export type ProblemRuntime = Omit<SearchProject, 'on' | 'removeListener'> & {
     removeListener?(event: string, listener: (...args: any[]) => void): unknown;
 };
 interface CompileError {target: Target; blockId?: string; message: string; compiled: unknown}
+
+/**
+ * Notes that an extension offers on the runtime and marks on the blocks by itself, in the form of the Code Views ones.
+ * They are not among its `notePorts`, as the code area would draw a second mark.
+ */
+const ownMarks = Symbol.for('@kubohiroya/turbowarp-named-functions/block-notes/v1');
+type Note = {blockId: string; message: string; level?: string};
+function readOwnMarks(runtime: ProblemRuntime, target: Target, locale: string): Note[] {
+    try {
+        const notes = (runtime as {[ownMarks]?: {notes?(targetId: string, locale: string): unknown}})[ownMarks]?.notes?.(target.id, locale);
+        return Array.isArray(notes) ? notes.filter(note => typeof note?.blockId === 'string' && typeof note.message === 'string') : [];
+    } catch (error) {
+        console.warn('The notes of Named Functions could not be read.', error);
+        return [];
+    }
+}
 
 const compiledScripts = (target: Target) => (target.blocks as CachedBlocks)._cache?.compiledScripts;
 
@@ -98,7 +114,9 @@ export function watchProjectProblems(runtime: ProblemRuntime, {onChange, onCompi
                     if (blockId && target.blocks.getBlock(blockId)) add(blockId, 'error', compileMessage(message));
                     else problems.push({level: 'error', target, messages: [compileMessage(message)]});
                 }
-                for (const {blockId, message, level} of readConversionNotes(runtime, target as never, locale)) {
+                for (const {blockId, message, level} of [
+                    ...readConversionNotes(runtime, target as never, locale), ...readOwnMarks(runtime, target, locale)
+                ]) {
                     add(blockId, level === 'caution' ? 'warning' : 'error', message);
                 }
                 if (found.size) {

@@ -70,6 +70,23 @@ test('the notes of all sprites are listed once for each block, the errors of a s
     assert.equal(watch.read(messages, 'en')[1].result!.label, 'move … steps', 'as the project search names it');
 });
 
+test('what Named Functions marks by itself is listed too, and a failure there does not hide the others', t => {
+    const {runtime, notes} = project(), {read} = watched(t, runtime);
+    const asked: string[][] = [];
+    const port = {notes: (id: string, locale: string): unknown => {
+        asked.push([id, locale]);
+        return id === 'cat' ? [{blockId: 'a', message: 'shared', level: 'caution'}, {blockId: 'b', message: 'always 0', level: 'problem'},
+            {blockId: 'gone', message: 'no such block', level: 'problem'}, null, {blockId: 'a'}] : undefined;
+    }};
+    Object.assign(runtime, {[Symbol.for('@kubohiroya/turbowarp-named-functions/block-notes/v1')]: port});
+    notes.environment = {cat: [{blockId: 'b', message: 'sandbox', level: 'caution'}]};
+    assert.deepEqual(read(), [['error', 'cat', 'b', 'sandbox', 'always 0'], ['warning', 'cat', 'a', 'shared']]);
+    assert.deepEqual(asked, [['stage', 'en'], ['cat', 'en'], ['dog', 'en']]);
+    t.mock.method(console, 'warn', () => {});
+    port.notes = () => {throw new Error('broken');};
+    assert.deepEqual(read(), [['warning', 'cat', 'b', 'sandbox']]);
+});
+
 test('a compile error stays until the code of its sprite changes, also when the project runs again', t => {
     const {runtime, cat, dog, run, edit} = project(), {read, calls} = watched(t, runtime);
     run(cat, 'a', 'bad input');

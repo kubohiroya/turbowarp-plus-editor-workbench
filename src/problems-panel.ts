@@ -49,13 +49,13 @@ const css = `
 const texts = (ja: boolean) => ja ? {
     error: 'エラー', warning: '警告', stage: 'ステージ', show: '表示する種類', script: 'スクリプト（場所は不明）',
     none: 'エラー・警告はありません。',
-    hint: 'ブロックに付いた「!」と、作品の実行中に見つかったコンパイルエラーを、ここに並べます。',
+    hint: 'ブロックに付いた「!」や「⚠」と、作品の実行中に見つかったコンパイルエラーを、ここに並べます。',
     filtered: '選んだ種類のものはありません。', more: (count: number) => `さらに表示（残り${count}件）`,
     gone: 'このブロックを表示できませんでした。'
 } : {
     error: 'Errors', warning: 'Warnings', stage: 'Stage', show: 'Kinds to show', script: 'A script (place unknown)',
     none: 'There are no errors or warnings.',
-    hint: 'The blocks marked “!” and the compile errors found while the project runs are listed here.',
+    hint: 'The blocks marked “!” or “⚠” and the compile errors found while the project runs are listed here.',
     filtered: 'There are none of the chosen kind.', more: (count: number) => `Show more (${count} left)`,
     gone: 'This block could not be shown.'
 };
