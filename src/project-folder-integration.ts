@@ -667,7 +667,8 @@ export function createProjectFolderIntegration(services: ProjectFolderIntegratio
                     if (!disposed && boundDirectory === directory && accepted) ensureProjectTab();
                 } else gitPanel?.clearRepository?.();
                 // Also without a repository, so that the pair panel leaves the folder that was closed.
-                await pair?.restore();
+                // Another Git command may still be changing the folder. The pair panel, a commit and a push read it again.
+                await pair?.restore().catch(error => {console.warn('Could not restore the pair work', error);});
             })();
         });
         let disposed = false;
