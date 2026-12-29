@@ -17,6 +17,7 @@ export interface PreparedProjectSave {
 
 interface ProjectSaveVM {
     runtime: {getTargetForStage(): unknown};
+    _saveProjectZip?(...args: unknown[]): {file(name: string): {async(type: 'string'): Promise<string>} | null};
     on(event: string, listener: () => void): unknown;
     removeListener(event: string, listener: () => void): unknown;
     saveProjectSb3?(): Promise<Blob>;
@@ -52,6 +53,34 @@ export interface ProjectSavePorts {
         Promise<PreparedProjectSave | undefined> | PreparedProjectSave | undefined;
     /** Take over the save shortcut. Without it the GUI's own shortcut stays. */
     saveFromMenu?(vm: any, storage: ProjectFileStorage, promptForTarget: boolean): void;
+    /** Called once a file is written or downloaded, with the project JSON it holds. It cannot fail the save. */
+    saved?(vm: any, projectJson: Promise<string>): void;
+}
+
+/**
+ * Runs a save and keeps the project JSON of the ZIP it makes. The VM makes the ZIP synchronously in each save, so this
+ * sees the file as every other part of the host left it.
+ */
+function readProjectJson<T>(vm: ProjectSaveVM, run: () => T, keep: (json: Promise<string>) => void): T {
+    const makeZip = vm._saveProjectZip;
+    if (!makeZip) return run();
+    const own = Object.getOwnPropertyDescriptor(vm, '_saveProjectZip');
+    Object.defineProperty(vm, '_saveProjectZip', {configurable: true, writable: true, value: function (...args: unknown[]) {
+        const zip = makeZip.apply(this, args);
+        try {
+            const json = zip.file('project.json')?.async('string');
+            // A save that fails later leaves this unread.
+            json?.catch(() => {});
+            if (json) keep(json);
+        } catch { /* The save goes on without it. */ }
+        return zip;
+    }});
+    try {
+        return run();
+    } finally {
+        if (own) Object.defineProperty(vm, '_saveProjectZip', own);
+        else Reflect.deleteProperty(vm, '_saveProjectZip');
+    }
 }
 
 const direct: SerializeRun = run => run();
@@ -83,7 +112,19 @@ const componentForWrite = (component: ProjectSaveComponent, openStream: () => an
  * project marked as changed when it was edited after it was read for the file, and discards a file that could not be completed.
  */
 export function connectProjectSave(component: ProjectSaveComponent, downloadBlob: (filename: string, content: Blob) => void,
-    {document = globalThis.document, prepare, saveFromMenu}: ProjectSavePorts = {}) {
+    {document = globalThis.document, prepare, saveFromMenu, saved}: ProjectSavePorts = {}) {
+    /** One save's project JSON: `read` runs the save, `written` hands the JSON on once the file is complete. */
+    const reportSaved = () => {
+        const {vm} = component.props;
+        let json: Promise<string> | undefined;
+        return {
+            read: <T>(run: () => T): T => saved ? readProjectJson(vm, run, value => { json = value; }) : run(),
+            written() {
+                if (!json) return;
+                try { saved!(vm, json); } catch (error) { console.warn('Could not report the saved project', error); }
+            }
+        };
+    };
     // Save the project that is open now, and mark it saved only if nobody edited it after it was read.
     const saveOpenProject = async (save: (current: () => boolean, finish: () => void, reading: () => void) => Promise<void>) => {
         const {vm} = component.props;
@@ -110,14 +151,16 @@ export function connectProjectSave(component: ProjectSaveComponent, downloadBlob
                 await prepare?.(component.props.vm, serialize, current, {kind: 'download', filename}) : undefined;
             assertCurrent(current);
             component.startedSaving();
+            const report = reportSaved();
             const content = await (prepared?.serialize ?? serialize)(() => {
                 reading();
-                return saveBlob(component.props);
+                return report.read(() => saveBlob(component.props));
             });
             prepared?.assertCurrent();
             assertCurrent(current);
             downloadBlob(filename, content);
             prepared?.commit();
+            report.written();
         });
 
     const write = async (handle: FileSystemFileHandle, serialize: SerializeRun = direct,
@@ -139,14 +182,16 @@ export function connectProjectSave(component: ProjectSaveComponent, downloadBlob
             }
         };
         try {
+            const report = reportSaved();
             const target = componentForWrite(component,
                 () => (prepared?.serialize ?? serialize)(() => {
                     reading();
-                    return openProjectStream(component.props);
+                    return report.read(() => openProjectStream(component.props));
                 }),
                 () => {
                     prepared?.commit();
                     finish();
+                    report.written();
                 });
             await withWaitCursor([document], () => target.saveToHandle({createWritable: async () => guarded}));
         } catch (error) {

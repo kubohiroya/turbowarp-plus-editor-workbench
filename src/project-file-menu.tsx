@@ -113,6 +113,8 @@ export default function ProjectFileMenu({locale, MenuItem, MenuSection, close, e
         extensions?: Action;
         /** Upgrade every extension the project uses to its newest compatible release. */
         upgradeExtensions?: Action;
+        /** Says where the saved project opens besides the editor, and why it does not elsewhere. */
+        openability?: Action;
         restore: Action;
         git?: React.ReactNode;
     };
@@ -155,6 +157,7 @@ export default function ProjectFileMenu({locale, MenuItem, MenuSection, close, e
         ['payloads', ja ? '組み込みデータ…' : 'Project Data…', e.payloads],
         ['extension', ja ? '機能拡張…' : 'Extensions…', e.extensions],
         ['extension-upgrade', ja ? '機能拡張をアップグレードする…' : 'Upgrade Extensions…', e.upgradeExtensions],
+        ['openability', ja ? 'この作品を開ける環境…' : 'Where This Project Opens…', e.openability],
         ['diagnostics', ja ? '作品の診断…' : 'Project Diagnostics…', e.diagnostics]
     ] as Entry[]).filter(([, , callback]) => callback);
     const externalYaml = e.externalYamlAction ?
