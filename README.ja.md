@@ -171,7 +171,7 @@ turbowarp-plus-editor の `packages/editor-ui` と `packages/editor-backpack` �
 | `./edit-menu` | 編集メニューのワークスペースの操作、復元、置換のショートカット |
 | `./panel-menu` | メニューバーの「パネル」メニュー。実行と確認のための表示（ステージ・変数・デバッグ・データ構造の観察）と、左の引出しの表示（スプライト一覧・プロジェクトフォルダ・Git 履歴・AI エージェント）やペアプログラミングを区切り、それぞれのサブメニューから、引出し・タブ・別ウィンドウ・表示しないの1つを選ぶ（`renderPanelMenu`）。項目は `src/panel-registry.ts` の `registerPanel(vm, entry)` で各機能が登録する |
 | `./pair-panel` | ペアプログラミングのパネル（`connectPairPanel`）。中身は `turbowarp-plus-editor-pair-programming` の `mountPairPanel` が描き、メニューバーの👥・アカウントのメニュー・コミット履歴からもここに開く |
-| `./chat-panel` | 離れた仲間と話すチャットのパネル（`connectChatPanel`）。会話・画面・接続は `turbowarp-plus-editor-chat` が持ち、ここは表示先、作品の場所を開く口、閉じている間の通知と「パネル」メニューの印をつなぐ。招待リンクで開いたページでは、引出しに自動で表示する。ホストは中継サーバーの URL を `relay` に渡し、`turbowarp-plus-editor-chat/styles.css` を読み込む |
+| `./chat-panel` | 離れた仲間と話すチャットのパネル（`connectChatPanel`）。会話・画面・接続は `turbowarp-plus-editor-chat` が持ち、ここは表示先、作品の場所を開く口、閉じている間の通知と「パネル」メニューの印をつなぐ。招待リンクで開いたページでは、引出しに自動で表示する。右上のアバターのメニューには「チャットの名前とアイコン」を加え、ログイン中の GitHub アカウントのアイコンをチャットに渡す。ホストは中継サーバーの URL を `relay` に渡し、`turbowarp-plus-editor-chat/styles.css` を読み込む |
 | `./variable-panel` | 選んだ変数とリストの値を、ステージとは別に表示する変数パネル（`connectVariablePanel`）。下の「変数パネル」を参照 |
 | `./code-menu` | メニューバーの「コード」メニュー。列をそろえる操作、一列に並べる操作、呼び出しやメッセージに沿った配置、ドラッグで調整する対話型配置、位置を変えない表示の切り替えと折りたたみ、ハットにつながっていないブロックと使われていない変数・リストの削除。操作はコードエリア（Code Views の `getDockedScriptLayout(vm)`）から `getCode` で受け取り、GUI の `MenuLabel` などのメニュー部品を受け取って描く（`renderCodeMenu`）。「重複コードの検索…」は `./duplicate-code` が `vm.runtime` ごとにつないだ口を開く |
 | `./duplicate-code` | 重複コードの検索。条件のダイアログ（一致の厳しさ・最小ブロック数・範囲・結果の表示先。表示先は次回の既定として覚える）、進捗、見つかった分を残すキャンセル、作品が変わった後の古い結果の表示、該当箇所への移動。エディタのタブが `DuplicateCodeHost` を置き、作品ごとに開く口をつなぐ。検索は project-model の `findDuplicateCode`。スタイルは `project-search.css` |
