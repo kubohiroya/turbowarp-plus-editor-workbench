@@ -207,3 +207,28 @@ test('in a tab strip the panel leaves its title, layout menu and close button to
     assert.equal(closed, 1);
     doc.defaultView.close();
 });
+
+test('on a phone a drawer is above the left drawer, which is always open there, but does not cover the run view', () => {
+    const doc = new JSDOM('<div data-plus-stage-frame></div>', {url: 'https://example.org/'}).window.document;
+    const win = doc.defaultView;
+    // The page is wider than the screen of a phone, and innerWidth is the width of the page.
+    Object.defineProperty(win, 'innerWidth', {value: 1024});
+    let screen = 390, stage = {left: 0, right: 0, width: 0, height: 0};
+    Object.defineProperty(doc.documentElement, 'clientWidth', {get: () => screen});
+    Object.defineProperty(win, 'innerHeight', {value: 2217});
+    Object.defineProperty(doc.documentElement, 'clientHeight', {value: 844});
+    doc.querySelector('[data-plus-stage-frame]').getBoundingClientRect = () => stage;
+    const content = doc.createElement('div');
+    const panel = createPanelHost({}, doc)({id: 'variables', title: 'Variables', japanese: false, content, avoidStage: true, onClose() {}});
+    panel.show('drawer');
+    const {style} = content.closest('aside');
+    const layer = () => { win.dispatchEvent(new win.Event('resize')); return style.zIndex; };
+    assert.deepEqual([layer(), style.width, style.right, style.bottom], ['130', '374px', '634px', '1373px']);
+    stage = {left: 100, right: 390, width: 290, height: 220};
+    assert.equal(layer(), '90', 'no room beside the run view');
+    screen = 844;
+    stage = {left: 0, right: 0, width: 0, height: 0};
+    assert.equal(layer(), '90', 'the left drawer does not reach it');
+    panel.dispose();
+    win.close();
+});
