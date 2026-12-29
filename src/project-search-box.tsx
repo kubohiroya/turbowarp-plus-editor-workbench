@@ -555,7 +555,7 @@ export type WorkspaceSearchNavigation = SearchNavigation & {
 
 // The menu survives a theme change, but Scratch recreates the workspace and its SVG.
 // Keep the selected ID first even after Enter closes the results panel.
-function trackSearchMatches(navigation: WorkspaceSearchNavigation, result: SearchResult,
+export function trackSearchMatches(navigation: WorkspaceSearchNavigation, result: SearchResult,
     matches: readonly SearchResult[], unmark: () => void) {
     if (!('block' in result)) return;
     const {target, block} = result;
