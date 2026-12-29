@@ -40,6 +40,9 @@ export function drawerPlacement(width: number, stage?: Pick<DOMRect, 'left' | 'r
     }
     return {right: 0, width: max, edge: 'right', besideStage: false};
 }
+/** Narrower than this, the left drawer is always open. A drawer has to be above it, or it would be partly hidden. */
+const phoneWidth = 600;
+const zIndex = {drawer: '90', aboveLeftDrawer: '130'};
 interface Panel {
     id: string;
     title: string;
@@ -267,7 +270,7 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
             } else {
                 const drawer = doc.createElement('aside');
                 drawer.dataset.panelDrawer = id;
-                drawer.style.cssText = 'position:fixed;inset:48px 0 0 auto;width:min(420px,96vw);z-index:90;box-shadow:-3px 2px 14px #132b4833;' +
+                drawer.style.cssText = `position:fixed;inset:48px 0 0 auto;width:min(420px,96vw);z-index:${zIndex.drawer};box-shadow:-3px 2px 14px #132b4833;` +
                     'color-scheme:var(--color-scheme,light);border-left:1px solid light-dark(#bcccdc,#444)';
                 doc.body.append(drawer);
                 const win = doc.defaultView;
@@ -280,14 +283,13 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
                     const {clientWidth, clientHeight} = doc.documentElement;
                     const width = Math.min(win.innerWidth, clientWidth || win.innerWidth);
                     const height = Math.min(win.innerHeight, clientHeight || win.innerHeight);
-                    if (sheet && width < 600) {
+                    if (sheet && width < phoneWidth) {
                         const tall = typeof sheet === 'function' && sheet() === 'tall';
                         const sheetHeight = tall ? Math.max(0, height - 88) : Math.min(330, Math.round(height * .45));
                         drawer.style.inset = `${height - sheetHeight}px auto auto 0`;
                         drawer.style.width = width + 'px';
                         drawer.style.height = sheetHeight + 'px';
-                        // Above the left drawer, which is always open at that width.
-                        drawer.style.zIndex = '130';
+                        drawer.style.zIndex = zIndex.aboveLeftDrawer;
                         if (edge !== 'bottom') {
                             releaseSlot?.();
                             edge = 'bottom';
@@ -297,7 +299,6 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
                     }
                     if (sheet) {
                         drawer.style.inset = '48px 0 0 auto';
-                        drawer.style.zIndex = '90';
                         drawer.style.height = '';
                     }
                     const nextStage = avoidStage ? doc.querySelector<HTMLElement>('[data-plus-stage-frame]') : null;
@@ -308,8 +309,11 @@ export function createPanelHost(vm: object, doc: Document, popup?: PanelPopup) {
                     }
                     const geometry = drawerPlacement(width, stage?.getBoundingClientRect());
                     drawer.style.right = win.innerWidth - width + geometry.right + 'px';
+                    drawer.style.bottom = win.innerHeight - height + 'px';
                     drawer.style.width = geometry.width + 'px';
                     besideStage = geometry.besideStage;
+                    // A drawer that has no room beside the stage stays where it was, so that it does not cover the run view.
+                    drawer.style.zIndex = width < phoneWidth && (besideStage || geometry.edge === 'right') ? zIndex.aboveLeftDrawer : zIndex.drawer;
                     drawer.dataset.besideStage = String(besideStage);
                     if (edge !== geometry.edge) {
                         releaseSlot?.();
