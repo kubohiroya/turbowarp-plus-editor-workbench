@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-plus-editor-workbench",
-  "version": "0.97.2",
+  "version": "0.98.0",
   "description": "The TurboWarp Plus Editor workbench: layout, dockable sprite tabs, stage, debugger tab and file menu",
   "type": "module",
   "license": "MPL-2.0",
@@ -63,6 +63,10 @@
     "./pair-panel": {
       "types": "./dist/pair-panel.d.ts",
       "default": "./dist/pair-panel.js"
+    },
+    "./chat-panel": {
+      "types": "./dist/chat-panel.d.ts",
+      "default": "./dist/chat-panel.js"
     },
     "./stale-page": {
       "types": "./dist/stale-page.d.ts",
@@ -383,7 +387,8 @@
     "esbuild": "0.25.12",
     "@kubohiroya/turbowarp-plus-editor-auth": "^0.5.4",
     "@kubohiroya/turbowarp-plus-editor-host": "^0.1.2",
-    "@kubohiroya/turbowarp-plus-editor-pair-programming": "^0.2.0"
+    "@kubohiroya/turbowarp-plus-editor-pair-programming": "^0.2.0",
+    "@kubohiroya/turbowarp-plus-editor-chat": "^0.1.0"
   },
   "repository": {
     "type": "git",
@@ -412,7 +417,8 @@
     "@kubohiroya/turbowarp-extension-security-dialog": ">=0.17.0 <0.19.0",
     "@kubohiroya/turbowarp-plus-editor-auth": "0.5.4",
     "@kubohiroya/turbowarp-plus-editor-host": "0.1.2",
-    "@kubohiroya/turbowarp-plus-editor-pair-programming": ">=0.2.0 <0.3.0"
+    "@kubohiroya/turbowarp-plus-editor-pair-programming": ">=0.2.0 <0.3.0",
+    "@kubohiroya/turbowarp-plus-editor-chat": ">=0.1.0 <0.2.0"
   },
   "peerDependenciesMeta": {
     "@kubohiroya/turbowarp-plus-editor-git": {
