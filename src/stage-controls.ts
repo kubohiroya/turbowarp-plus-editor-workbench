@@ -96,8 +96,10 @@ export const createStageControlsService = () => {
         /**
          * The debugger add-on's button. It is not shown: the debugger opens from the Panels menu, which
          * reads from this element whether the add-on has logs nobody has seen (`onDebuggerUnread`).
+         * The add-on puts it in the stage header each time that is drawn, and it is taken out again here.
          */
         setDebuggerButton (element: HTMLElement | null) {
+            element?.remove();
             if (debuggerButton === element) return;
             debuggerButton = element;
             notify();
@@ -129,11 +131,13 @@ export const createStageControlsService = () => {
         },
         /**
          * The stage recorder add-on's control. The add-on keeps the element and writes its state
-         * into the element's text; the view shows it as an icon and forwards clicks to it.
+         * into the element's text; the view shows it as an icon and forwards clicks to it. The add-on
+         * puts the element in the menu bar each time that is drawn, and it is taken out again here.
          * @param element The add-on's element, or null to remove the control.
          * @param idleText What the element reads while nothing is being recorded.
          */
         setRecordButton (element: HTMLElement | null, idleText = '') {
+            element?.remove();
             if (recordButton?.element === element && (!element || recordButton.idleText === idleText)) return;
             recordButton = element ? {element, idleText} : null;
             notify();

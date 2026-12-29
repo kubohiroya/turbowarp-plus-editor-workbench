@@ -233,3 +233,17 @@ test('opening the logs selects their tab and shows the debugger where it belongs
     openDebuggerLogs(vm);
     assert.equal(selected.length, 2, 'a detached debugger is left alone');
 });
+
+test('the project\'s VM gives the language when the add-on does not', async () => {
+    const {window} = new JSDOM('<!doctype html><html lang="en"><body></body></html>');
+    const {document} = window;
+    const vm = {getLocale: () => 'ja'};
+    const workspace = connectWorkspace(vm, document);
+    const debug = createDebugger(document);
+    const attached = attachDebuggerPanel(debug, {document, vm});
+    click(window, debug.button);
+    await settle();
+    assert.equal(workspace.panel()!.title, 'デバッガー');
+    attached.dispose();
+    workspace.disconnect();
+});
