@@ -11,6 +11,7 @@ import {panelViews} from './panel-icons.ts';
 import {getDocumentWorkspace} from './document-workspace.ts';
 import {assetImage, type CostumeAsset} from './costume-image.ts';
 import {registerPanel} from './panel-registry.ts';
+import {openScreenSheet, screenWidth} from './screen-sheet.ts';
 import type {ProjectScreenState} from './project-screen-state.ts';
 
 interface Variable {id: string; name: string; type: string; value: unknown}
@@ -38,7 +39,8 @@ export interface VariablePanelOptions {
     screenState?: Pick<ProjectScreenState, 'register'>;
     /**
      * Shows one list for editing inside a tab, such as `mountVariableTable` of
-     * `@kubohiroya/turbowarp-plus-editor-variable-table`. With it each list gets a button that opens that tab.
+     * `@kubohiroya/turbowarp-plus-editor-variable-table`. With it each list gets a button that opens that tab,
+     * or the same over the whole screen where a tab has no room.
      * Call `onGone` when the list no longer exists, which closes the tab.
      */
     mountList?(element: HTMLElement, list: {targetId: string; variableId: string; onGone(): void}): {dispose(): void};
@@ -73,6 +75,8 @@ const rowHeight = 24;
 const maxText = 2000;
 /** On narrower screens the drawer covers the list of variables, so checking one does not open it. */
 const wideScreen = 760;
+/** On narrower screens a tab beside the code would be out of view or cut off, so a list opens over the whole screen. */
+const tabScreen = 900;
 const slice = 'variablePanel';
 
 /** A value as the stage monitors write it. */
@@ -85,7 +89,7 @@ const text = (ja: boolean) => ja ? {
     title: panelViews.variables.ja, stage: 'ステージ（すべてのスプライト用）', remove: (name: string) => `「${name}」をパネルから外す`,
     move: (name: string) => `「${name}」を並べ替える（ドラッグ、または上下の矢印キー）`,
     toggle: (name: string) => `「${name}」の変数を表示`,
-    edit: (name: string) => `「${name}」をタブで編集`,
+    edit: (name: string) => `「${name}」をタブで編集`, editHere: (name: string) => `「${name}」を編集`, close: '閉じる',
     items: (count: number) => `${count}個`, noItems: '（空）',
     empty: 'まだ変数が選ばれていません。スプライトやステージの「プロパティ」で、[x] の列にチェックを付けると、ここに値が表示されます。',
     saved: 'この作品の変数の値は、メニューバーの「パネル」→「変数一覧」で見られます。',
@@ -94,7 +98,7 @@ const text = (ja: boolean) => ja ? {
     title: panelViews.variables.en, stage: 'Stage (for all sprites)', remove: (name: string) => `Remove ${name} from the panel`,
     move: (name: string) => `Reorder ${name} (drag, or the up and down arrow keys)`,
     toggle: (name: string) => `Show the variables of ${name}`,
-    edit: (name: string) => `Edit ${name} in a tab`,
+    edit: (name: string) => `Edit ${name} in a tab`, editHere: (name: string) => `Edit ${name}`, close: 'Close',
     items: (count: number) => count === 1 ? '1 item' : `${count} items`, noItems: '(empty)',
     empty: 'No variables are chosen yet. Check the [x] column in the “Properties” of a sprite or the stage to show its value here.',
     saved: 'See the values of this project’s variables from Panels → Variable list in the menu bar.',
@@ -314,14 +318,22 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
     /** A tab opens only where the workspace has tabs. */
     const canEdit = () => Boolean(mountList) && workspace.available;
     let host: ReturnType<ReturnType<typeof createPanelHost>> | undefined;
-    const editList = (target: Target, variable: Variable) => {
+    let closeSheet: (() => void) | undefined;
+    const editList = (target: Target, variable: Variable, opener: HTMLElement) => {
         const title = target.isStage ? variable.name : `${variable.name} (${target.getName()})`;
+        const mount = (element: HTMLElement, close: () => void) =>
+            mountList!(element, {targetId: target.id, variableId: variable.id, onGone: close});
+        if (screenWidth(doc) < tabScreen) {
+            closeSheet?.();
+            closeSheet = openScreenSheet(doc, {title, closeLabel: text(ja()).close, opener, mount});
+            return;
+        }
         workspace.open({
             reference: {providerId: 'variable-list', documentId: JSON.stringify([target.id, variable.id])},
             // The ids of the sprites change on the next load, so the tab is not restored.
             filename: variable.name, title, icon: panelViews.variables.icon, transient: true, area: 'variables',
             mount(element, close) {
-                const list = mountList!(element, {targetId: target.id, variableId: variable.id, onGone: close});
+                const list = mount(element, close);
                 return {requestClose: close, dispose: () => list.dispose()};
             }
         });
@@ -363,7 +375,7 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
             const edit = doc.createElement('button');
             edit.type = 'button';
             edit.className = 'tw-variable-panel__edit';
-            edit.title = labels.edit(variable.name);
+            edit.title = screenWidth(doc) < tabScreen ? labels.editHere(variable.name) : labels.edit(variable.name);
             edit.setAttribute('aria-label', edit.title);
             const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
             svg.setAttribute('viewBox', '0 0 16 16');
@@ -372,7 +384,7 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
             table.setAttribute('d', 'M2 3h12v10H2ZM2 6.5h12M2 9.8h12M6.5 3v10');
             svg.append(table);
             edit.append(svg);
-            edit.onclick = () => editList(target, variable);
+            edit.onclick = () => editList(target, variable, edit);
             remove.before(edit);
         }
         node.append(line);
@@ -542,7 +554,7 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
                 if (target) collapsed.add(target.id);
             }
             if (saved.open === true && chosen.size) {
-                if (doc.defaultView.innerWidth >= wideScreen) open();
+                if (screenWidth(doc) >= wideScreen) open();
                 else dismissNotice = showPanelNotice(doc, text(ja()).saved, ja());
             }
             notify();
@@ -561,7 +573,7 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
             }
             runtime.emitProjectChanged?.();
             if (shown && !mode()) {
-                if (doc.defaultView.innerWidth >= wideScreen) open();
+                if (screenWidth(doc) >= wideScreen) open();
                 else dismissNotice = showPanelNotice(doc, text(ja()).added, ja());
             }
             notify();
@@ -589,6 +601,7 @@ export function connectVariablePanel(vm: VM, doc: Document, {popup, decorate, ge
         },
         dispose() {
             watch(false);
+            closeSheet?.();
             dismissNotice?.();
             stopSaving?.();
             unregister();

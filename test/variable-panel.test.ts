@@ -250,3 +250,40 @@ test('a list opens in a tab for editing, where the host gives an editor and the 
     plain.panel.dispose();
     window.close();
 });
+
+test('on a narrow screen a list opens over the whole screen, and closing it leads back to the panel', async () => {
+    const mounted: any[] = [];
+    let disposed = 0;
+    // The page is wider than a phone's screen, and innerWidth is the width of the page.
+    const {document, vm, panel} = setup(1024, {mountList(element, list) {
+        mounted.push({element, ...list});
+        return {dispose: () => disposed++};
+    }});
+    Object.defineProperty(document.documentElement, 'clientWidth', {value: 390});
+    const requests: unknown[] = [];
+    const disconnect = getDocumentWorkspace(vm).connect(request => requests.push(request));
+    panel.setShown('stage', 'l', true);
+    assert.equal(panel.mode(), null, 'the panel would cover the list of variables');
+    panel.show('drawer');
+    const edit = document.querySelector<HTMLButtonElement>('.tw-variable-panel__edit')!;
+    assert.equal(edit.title, '「記録」を編集');
+    const sheets = () => [...document.querySelectorAll<HTMLElement>('[data-screen-sheet]')];
+    edit.click();
+    assert.equal(requests.length, 0);
+    assert.equal(sheets()[0].getAttribute('aria-label'), '記録');
+    assert.equal(sheets()[0].style.width, '390px');
+    assert.ok(sheets()[0].contains(mounted[0].element));
+    const close = [...sheets()[0].querySelectorAll('button')].find(button => button.textContent === '閉じる')!;
+    assert.equal(document.activeElement, close);
+    close.click();
+    assert.deepEqual([sheets().length, disposed], [0, 1]);
+    assert.equal(document.activeElement, edit);
+    assert.equal(panel.mode(), 'drawer');
+    edit.click();
+    mounted[1].onGone();
+    assert.deepEqual([sheets().length, disposed], [0, 2], 'the list is gone');
+    edit.click();
+    panel.dispose();
+    assert.deepEqual([sheets().length, disposed], [0, 3]);
+    disconnect();
+});
