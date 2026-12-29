@@ -40,6 +40,10 @@ export const paletteIcon = line('<path d="M8 1.8C4.4 1.8 1.6 4.5 1.6 8s2.8 6.2 6
 export const pairIcon = line('<circle cx="5.5" cy="5" r="2.4"/><path d="M1.2 13.5c0-2.6 1.8-4.3 4.3-4.3s4.3 1.7 4.3 4.3"/>' +
     '<path d="M10.2 2.8a2.4 2.4 0 0 1 0 4.4M11.8 9.6c1.8.5 3 2 3 3.9"/>');
 
+/** A speech bubble with lines of text, for the chat. */
+export const chatIcon = line('<path d="M3.2 2.5h9.6a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H7.4L4.2 14v-2.5h-1A1.5 1.5 0 0 1 1.7 10V4a1.5 1.5 0 0 1 1.5-1.5Z"/>' +
+    '<path d="M4.8 5.6h6.4M4.8 8.4h4"/>');
+
 /** The name and icon of each view that runs or checks a project: the same in the Panels menu, its tab and its heading. */
 export const panelViews = {
     stage: {ja: '実行画面', en: 'Run view', icon: stageIcon},
@@ -47,10 +51,11 @@ export const panelViews = {
     debugger: {ja: 'デバッガー', en: 'Debugger', icon: debuggerIcon},
     'data-inspector': {ja: 'データ構造の観察', en: 'Data Structure Inspector', icon: inspectorIcon},
     'block-palette': {ja: 'ブロックパレットエディタ', en: 'Block palette editor', icon: paletteIcon},
-    'pair-programming': {ja: 'ペアプログラミング', en: 'Pair programming', icon: pairIcon}
+    'pair-programming': {ja: 'ペアプログラミング', en: 'Pair programming', icon: pairIcon},
+    chat: {ja: 'チャット', en: 'Chat', icon: chatIcon}
 } as const;
 
-const accented = new Set([variablesIcon, inspectorIcon, paletteIcon, pairIcon, ...Object.values(drawerIcons)]);
+const accented = new Set([variablesIcon, inspectorIcon, paletteIcon, pairIcon, chatIcon, ...Object.values(drawerIcons)]);
 
 const empty = image('');
 
