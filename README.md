@@ -209,7 +209,7 @@ The search box in the menu bar (`./project-search`) searches the whole project a
 
 ### Errors and warnings panel
 
-`connectProblemsPanel` (`./problems-panel`) adds **Errors and warnings** to the Panels menu. It lists, by sprite, the blocks marked “!” (`readConversionNotes` of Code Views), the blocks that Named Functions 0.27.0 or later warns about (its `block-notes/v1` port on the runtime), and the compile errors the VM reported while the project ran. Choosing a row opens the sprite and centers and marks the block. A compile error found while the panel is closed puts a dot on the Panels menu. The VM reports an error only once until the code changes, so an error stays until the code of its sprite changes or another project is opened, not until the next green flag. Debugger logs and extension load failures (Project Diagnostics) are not included. The host passes the `Msg` of Scratch Blocks as `getMessages`.
+`connectProblemsPanel` (`./problems-panel`) adds **Errors and warnings** to the Panels menu. It lists, by sprite, the blocks marked “!” (`readConversionNotes` of Code Views), the blocks that Named Functions 0.28.0 or later warns about (its `block-notes/v1` port on the runtime), and the compile errors the VM reported while the project ran. Choosing a row opens the sprite and centers and marks the block. A compile error found while the panel is closed puts a dot on the Panels menu. The VM reports an error only once until the code changes, so an error stays until the code of its sprite changes or another project is opened, not until the next green flag. Debugger logs and extension load failures (Project Diagnostics) are not included. The host passes the `Msg` of Scratch Blocks as `getMessages`.
 
 ### Project Properties and Diagnostics
 
