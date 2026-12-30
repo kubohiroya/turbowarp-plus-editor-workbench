@@ -19,12 +19,13 @@ const bundleOf = (version: string) =>
 const dataUrl = (source: string) => `data:application/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const versions = ['1.0.0', '1.1.0', '2.0.0'];
 
-function published(version: string, execution: 'sandboxed' | 'unsandboxed' = 'sandboxed') {
+type Published = 'sandboxed' | 'unsandboxed' | 'optional';
+function published(version: string, execution: Published = 'sandboxed') {
     const bytes = encode(bundleOf(version));
     const apiBytes = encode(JSON.stringify({id, formatVersion: 1,
         blocks: [{opcode: 'go', blockType: 'COMMAND', arguments: []}], menus: []}));
     return {
-        distribution: {formatVersion: 1, id, package: packageName, version, name: 'Sample', description: 'Sample',
+        distribution: {formatVersion: execution === 'optional' ? 3 : 1, id, package: packageName, version, name: 'Sample', description: 'Sample',
             license: 'MIT', execution, resources: {schemaVersion: 1, resources: []},
             bundle: {file: 'sample.js', size: bytes.length, sha256: hex(bytes)},
             api: {file: 'extension-manifest.json', size: apiBytes.length, sha256: hex(apiBytes)}},
@@ -58,7 +59,7 @@ async function readBack(bytes: Uint8Array) {
 }
 
 interface HostOptions {
-    execution?: 'sandboxed' | 'unsandboxed';
+    execution?: Published;
     /** IDs the page has loaded; their new code must open in a new page. */
     pageLoaded?: string[];
     /** What opening a new page returns; leave out for a host that cannot open one. */
@@ -274,6 +275,44 @@ test('the screen asks to confirm a wider execution mode before the row can be up
     const {archive, project} = await readBack(context.loaded[0]);
     const [after] = await listProjectExtensions(archive, project);
     assert.equal(after.execution, 'unsandboxed');
+});
+
+test('the screen asks for the mode of a release that runs both ways, and preselects neither', async t => {
+    for (const mode of ['sandboxed', 'unsandboxed']) {
+        const screen = await open(t, await legacySb3(), {execution: 'optional'});
+        const {row, select, upgrade, until, dom, context, document} = screen;
+        const box = () => row(id)?.querySelector('[data-extension-execution-choice]');
+        assert.equal(box(), null, 'nothing to choose before the source is known');
+        const confirm = row(id)!.querySelector<HTMLInputElement>('[data-extension-confirm]')!;
+        confirm.checked = true;
+        confirm.dispatchEvent(new dom.window.Event('change'));
+        await until(() => Boolean(box()));
+        const radios = () => [...box()!.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+        assert.deepEqual(radios().map(input => [input.value, input.checked]), [['sandboxed', false], ['unsandboxed', false]]);
+        assert.equal(select(id)!.disabled, true);
+        assert.match(row(id)!.querySelector('[data-extension-blocked]')!.textContent!, /Choose the execution mode/);
+        assert.equal(row(id)!.querySelector('[data-code="EXECUTION_UNRECORDED"]'), null, 'the box says it instead');
+
+        const radio = radios().find(input => input.value === mode)!;
+        radio.focus();
+        radio.click();
+        await until(() => select(id)?.disabled === false);
+        assert.equal(radios().find(input => input.checked)!.value, mode, 'the choice stays shown and can be changed');
+        assert.equal((document.activeElement as HTMLInputElement).value, mode, 'the keyboard stays on the choice');
+        assert.equal(upgrade.disabled, false);
+
+        screen.submit();
+        await until(() => screen.closed === 1);
+        assert.deepEqual(context.planned.at(-1), {confirmedSuggestions: [id], allowExecutionChange: [],
+            execution: {[id]: mode}, only: [id]});
+        const {archive, project} = await readBack(context.loaded[0]);
+        assert.equal((await listProjectExtensions(archive, project))[0].execution, mode);
+
+        // The project records the mode now, so checking it again asks nothing and keeps it.
+        const again = await host(context.loaded[0], {execution: 'optional'}).updates().planUpgrades();
+        assert.equal(again.upgrades[0].needsExecutionChoice, false);
+        assert.equal(again.upgrades[0].step.to.execution, mode);
+    }
 });
 
 test('new code for an extension the page has loaded opens in a new page and leaves this one as it is', async () => {

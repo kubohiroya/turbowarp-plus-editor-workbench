@@ -9,6 +9,7 @@
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {showProjectLoadFailure} from '../project-load-failure.js';
 import {showNotice} from '../project-notice.js';
+import {executionChoice, type ExecutionMode} from './execution-choice.js';
 import {extensionSettingsButtons, unlistedExtensionSettings, type ExtensionSettings} from '../extension-settings.js';
 import {removeExtensionRows, renderExtensionRows, type ExtensionRowView} from './extension-rows.js';
 import {changesCode, stepRuntime} from './extension-updates.js';
@@ -120,6 +121,8 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         format: HTMLSelectElement;
         url: HTMLInputElement;
         allowances: Map<Allowance, HTMLInputElement>;
+        /** Asked only for a release that runs both ways when the project records no mode. */
+        execution?: {box: HTMLFieldSetElement; mode?: ExecutionMode};
         result: HTMLElement;
     }
     const rows: Row[] = [];
@@ -140,7 +143,8 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             .map(([name]) => [name, true]));
         if (version === undefined && !reference && format === row.extension.format && url === undefined) return undefined;
         return {...(version ? {version} : {}), ...(reference ? {reference} : {}),
-            ...(format !== row.extension.format ? {format} : {}), ...(url ? {url} : {}), ...allowances};
+            ...(format !== row.extension.format ? {format} : {}), ...(url ? {url} : {}), ...allowances,
+            ...(row.execution?.mode ? {execution: row.execution.mode} : {})};
     };
     const requests = () => Object.fromEntries(rows.flatMap(row => {
         const value = request(row);
@@ -149,7 +153,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
     const setBusy = (value: boolean) => {
         busy = value;
         for (const row of rows) for (const input of [row.version, row.exact, row.reference, row.format, row.url,
-            ...row.allowances.values()]) input.disabled = value;
+            ...row.allowances.values(), ...(row.execution?.box.querySelectorAll('input') ?? [])]) input.disabled = value;
         check.disabled = value || !rows.length;
         if (value) apply.disabled = true;
     };
@@ -164,10 +168,12 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         result.append(make('p', (to.sha256 ? `SHA-256 ${to.sha256}` : label('SHA-256 不明', 'Unknown SHA-256')) + (to.url ? ` · ${to.url}` : '') + ` · ${sourceText(to.source)}`));
         const fromRuntime = stepRuntime(from);
         const toRuntime = stepRuntime(to);
+        // The toolchain reports unrecorded code as sandboxed; the person was asked because that is not known.
+        const chosen = row.execution?.mode !== undefined;
         const executionChanged = fromRuntime.execution !== undefined && toRuntime.execution !== undefined &&
-            fromRuntime.execution !== toRuntime.execution;
+            (chosen || fromRuntime.execution !== toRuntime.execution);
         if (executionChanged) result.append(make('p',
-            `${label('実行モード', 'Execution mode')} · ${executionText(fromRuntime.execution)} → ${executionText(toRuntime.execution)}`));
+            `${label('実行モード', 'Execution mode')} · ${chosen ? label('記録なし', 'Not recorded') : executionText(fromRuntime.execution)} → ${executionText(toRuntime.execution)}`));
         let runtimeChanged = executionChanged;
         for (const [field, title] of [
             ['dependencies', label('依存拡張', 'Extension dependencies')],
@@ -184,10 +190,19 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             'Execution permission for the updated extension is checked when the project reloads.')));
         const diagnostics = make('ul');
         for (const item of step.diagnostics) {
+            if (item.code === 'EXECUTION_UNRECORDED') continue; // Asked below, in the person's language.
             diagnostics.append(make('li', `${severities[item.severity]}: ${item.message}`, {'data-severity': item.severity,
                 'data-code': item.code}));
         }
-        if (step.diagnostics.length) result.append(diagnostics);
+        if (diagnostics.childElementCount) result.append(diagnostics);
+        if (step.diagnostics.some(item => item.code === 'EXECUTION_UNRECORDED') && !row.execution) {
+            const execution: NonNullable<Row['execution']> = {box: executionChoice(document, locale, step.id, undefined, mode => {
+                execution.mode = mode;
+                invalidate();
+            })};
+            row.execution = execution;
+            result.parentElement!.insertBefore(execution.box, result);
+        }
         for (const item of step.diagnostics) {
             const name = acceptable[item.code as keyof typeof acceptable];
             if (!name || item.severity !== 'error' || row.allowances.has(name)) continue;
@@ -259,6 +274,8 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             const edit = () => {
                 for (const allowance of row.allowances.values()) allowance.parentElement?.remove();
                 row.allowances.clear();
+                row.execution?.box.remove();
+                delete row.execution;
                 sync();
                 invalidate();
             };
@@ -313,7 +330,9 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             }
             plan = result;
             const reload = result.steps.some(step => step.change !== 'none');
-            status.textContent = result.blocked ?
+            status.textContent = result.steps.some(step => step.diagnostics.some(item => item.code === 'EXECUTION_UNRECORDED')) ?
+                label('実行モードを選んで、もう一度「変更内容を確認」を押してください。', 'Choose the execution mode, then check the changes again.') :
+                result.blocked ?
                 label('適用できない変更があります。内容を確かめてください。', 'Some changes cannot be applied. Review them.') :
                 updates.opensInNewPage(result.steps) ?
                     label('適用すると、変更した作品を新しいタブで開きます。このタブの作品は元のままです。新しいタブの作品は未保存です。',

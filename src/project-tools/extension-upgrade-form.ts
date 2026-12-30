@@ -7,11 +7,13 @@
  * Which release is compatible, and what blocks a step, belong to `@kubohiroya/sb3-toolchain`'s
  * `planProjectExtensionUpgrades`. This screen shows that plan, lets the person leave rows out and
  * confirm where code of unknown source says it comes from and when a release asks to run with
- * wider permissions (unsandboxed or with new capabilities), plans again with only the rows left
+ * wider permissions (unsandboxed or with new capabilities), choose how to run a release that works
+ * both sandboxed and unsandboxed when the project does not record it, plans again with only the rows left
  * selected (a plan with any blocked step cannot be applied), and applies it through the same path
  * as the extensions screen.
  */
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
+import {executionChoice, type ExecutionMode} from './execution-choice.js';
 import {applyExtensionPlan} from './extension-update-form.js';
 import type {ProjectExtension, ProjectExtensionUpgrade, ProjectExtensionUpgradePlan, createExtensionUpdates}
     from './extension-updates.js';
@@ -71,6 +73,8 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
     const confirmed = new Set<string>();
     /** IDs whose wider execution mode or new capabilities the person confirmed. */
     const executionConfirmed = new Set<string>();
+    /** The mode the person chose for a release that runs both ways, by ID. */
+    const executionChosen = new Map<string, ExecutionMode>();
     /** IDs the person unticked; kept when the list is planned again. */
     const deselected = new Set<string>();
     let shown: ProjectExtensionUpgradePlan | undefined;
@@ -169,7 +173,10 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
             box.append(allowLabel);
             row.append(box);
         }
-        const diagnostics = step.diagnostics.filter(note => !(note.code === 'SOURCE_SUGGESTED' && suggestion) &&
+        if (item.needsExecutionChoice || executionChosen.has(item.id)) row.append(executionChoice(document, locale, item.id,
+            executionChosen.get(item.id), mode => { executionChosen.set(item.id, mode); void plan(); }));
+        const diagnostics = step.diagnostics.filter(note => note.code !== 'EXECUTION_UNRECORDED' &&
+             !(note.code === 'SOURCE_SUGGESTED' && suggestion) &&
             !(executionCodes.has(note.code) && row.querySelector('[data-extension-execution]')));
         if (diagnostics.length) {
             const notes = make('ul');
@@ -179,6 +186,8 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
         }
         if (item.blockedBy.length) row.append(make('p', item.needsConfirmation ?
             label('取得元を確認するまでアップグレードできません。', 'Confirm the source to upgrade this extension.') :
+            item.needsExecutionChoice ?
+                label('実行モードを選ぶまでアップグレードできません。', 'Choose the execution mode to upgrade this extension.') :
             item.needsExecutionConfirmation ?
                 label('実行条件の変更を確認するまでアップグレードできません。', 'Confirm the change in how it runs to upgrade this extension.') :
                 label('この機能拡張はアップグレードできません。', 'This extension cannot be upgraded.'), {'data-extension-blocked': ''}));
@@ -198,11 +207,14 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
     };
 
     /** What the person confirmed so far; only these IDs are ever passed on. */
-    const choices = () => ({confirmedSuggestions: [...confirmed], allowExecutionChange: [...executionConfirmed]});
+    const choices = () => ({confirmedSuggestions: [...confirmed], allowExecutionChange: [...executionConfirmed],
+        ...(executionChosen.size ? {execution: Object.fromEntries(executionChosen)} : {})});
 
     /** Plan every extension, with the suggestions confirmed so far. */
     async function plan() {
         if (busy) return;
+        // Planning draws the list again; keep the keyboard on the control that asked for it.
+        const focused = list.contains(document.activeElement) ? document.activeElement!.id : '';
         setBusy(true);
         status.textContent = label('互換性のある公開版を確認中…', 'Looking for compatible releases…');
         try {
@@ -211,7 +223,10 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
         } catch (error) {
             if (!controller.signal.aborted) status.textContent = (error as Error).message;
         } finally {
-            if (!controller.signal.aborted) setBusy(false);
+            if (!controller.signal.aborted) {
+                setBusy(false);
+                if (focused) document.getElementById(focused)?.focus();
+            }
         }
     }
     void plan();

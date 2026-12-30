@@ -39,6 +39,8 @@ export interface ExtensionUpgradeChoices {
      * not granted: the Extension Loader still asks before running the new code.
      */
     allowExecutionChange?: readonly string[];
+    /** The mode the person chose, by ID, for releases that run both sandboxed and unsandboxed. */
+    execution?: Readonly<Record<string, ProjectExtension['execution']>>;
     /** Plan only these IDs; by default every extension the project uses. */
     only?: readonly string[];
 }
@@ -237,6 +239,7 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
                 format: 'remote-cacheable',
                 ...(choices.confirmedSuggestions ? {confirmedSuggestions: [...choices.confirmedSuggestions]} : {}),
                 ...(choices.allowExecutionChange ? {allowExecutionChange: [...choices.allowExecutionChange]} : {}),
+                ...(choices.execution ? {execution: {...choices.execution}} : {}),
                 ...(choices.only ? {only: [...choices.only]} : {})});
             assertSameProject();
             planned = {plan: result.plan,
