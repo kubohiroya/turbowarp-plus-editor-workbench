@@ -198,6 +198,7 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
     function close(restoreFocus = false) {
         if (!openedIn) return;
         openedIn.removeEventListener('pointerdown', dismiss, true);
+        openedIn.defaultView?.removeEventListener('resize', position);
         openedIn = undefined;
         if (topLayer && popup.matches(':popover-open')) popup.hidePopover();
         popup.remove();
@@ -209,6 +210,22 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
     function dismiss(event: PointerEvent) {
         const node = event.target as Node;
         if (!trigger.contains(node) && !popup.contains(node)) close();
+    }
+
+    function reveal(item: Element) {
+        if (popup.scrollHeight > popup.clientHeight) item.scrollIntoView({block: 'nearest'});
+    }
+
+    function position() {
+        if (!openedIn) return;
+        const anchor = trigger.getBoundingClientRect();
+        const viewport = openedIn.documentElement;
+        const {width, height} = popup.getBoundingClientRect();
+        popup.style.left = Math.max(4, Math.min(anchor.right - width, viewport.clientWidth - width - 4)) + 'px';
+        popup.style.top = (anchor.bottom + height + 8 <= viewport.clientHeight ? anchor.bottom + 4 :
+            Math.max(4, anchor.top - height - 4)) + 'px';
+        const focused = openedIn.activeElement;
+        if (focused && popup.contains(focused)) reveal(focused);
     }
 
     function open(last = false) {
@@ -232,12 +249,8 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
         } else {
             openedIn.body.append(popup);
         }
-        const anchor = trigger.getBoundingClientRect();
-        const viewport = openedIn.documentElement;
-        const {width, height} = popup.getBoundingClientRect();
-        popup.style.left = Math.max(4, Math.min(anchor.right - width, viewport.clientWidth - width - 4)) + 'px';
-        popup.style.top = (anchor.bottom + height + 8 <= viewport.clientHeight ? anchor.bottom + 4 :
-            Math.max(4, anchor.top - height - 4)) + 'px';
+        position();
+        openedIn.defaultView?.addEventListener('resize', position);
         trigger.setAttribute('aria-expanded', 'true');
         openedIn.addEventListener('pointerdown', dismiss, true);
         const enabled = enabledButtons();
@@ -250,6 +263,7 @@ export function createSpriteLayoutMenu(document: Document, locale: string, comma
         event.preventDefault();
         open(event.key === 'ArrowUp');
     });
+    popup.addEventListener('focusin', event => reveal(event.target as Element));
     popup.addEventListener('focusout', event => {
         if (!popup.contains(event.relatedTarget as Node)) close();
     });
