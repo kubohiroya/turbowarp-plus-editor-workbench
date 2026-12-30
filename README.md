@@ -207,6 +207,10 @@ The search box in the menu bar (`./project-search`) searches the whole project a
 - **Replace selected match** replaces the highlighted result with the text in **Replace with** (**Replace in preview** for YAML text, which stages the change in the YAML preview). It reports when the match is stale, the name is already used, the value is not accepted or the result cannot be replaced.
 - From a variable or list, a variable search lists where it is used, with the buttons Read and Write and **Return to all search results**.
 
+### Server program panel
+
+`connectServerCompilerPanel` (`./server-compiler-panel`) adds **Server program** to the Panels menu, which converts the project into a program for a server. The host passes what it shows as `mountCompiler` (`mountServerCompiler` of `turbowarp-plus-editor-server-compiler`), so this package does not depend on the compiler. The panel stays mounted while another drawer hides it, which keeps the result, and is removed when closed. “Show the block” opens the sprite and centers and marks the block, as the project search does. Order in the menu: 45.
+
 ### Errors and warnings panel
 
 `connectProblemsPanel` (`./problems-panel`) adds **Errors and warnings** to the Panels menu. It lists, by sprite, the blocks marked “!” (`readConversionNotes` of Code Views), the blocks that Named Functions 0.28.0 or later warns about (its `block-notes/v1` port on the runtime), and the compile errors the VM reported while the project ran. Choosing a row opens the sprite and centers and marks the block. A compile error found while the panel is closed puts a dot on the Panels menu. The VM reports an error only once until the code changes, so an error stays until the code of its sprite changes or another project is opened, not until the next green flag. Debugger logs and extension load failures (Project Diagnostics) are not included. The host passes the `Msg` of Scratch Blocks as `getMessages`.
