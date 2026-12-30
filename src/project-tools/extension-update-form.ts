@@ -3,8 +3,8 @@
  * The extensions screen: each extension the project uses, the version and form to change it to,
  * and what checking that change found (turbowarp-plus-editor#901, stage 3).
  *
- * Opening the screen, checking and changing a choice never change the project. Only Apply does,
- * and only with the plan the last check showed; editing any choice afterwards asks for a new check.
+ * Only Apply changes the project. Changing versions or stored forms also requires a checked
+ * plan. The palette checkbox alone needs no download, approval or project reload.
  */
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {showProjectLoadFailure} from '../project-load-failure.js';
@@ -34,7 +34,8 @@ const acceptable = {
 type Allowance = typeof acceptable[keyof typeof acceptable];
 
 export function renderExtensionUpdateForm(document: Document, locale: string, close: () => void, updates: Updates,
-    {add, settings = []}: {add?: () => void; settings?: readonly ExtensionSettings[]} = {}) {
+    {add, settings = [], inclusion}: {add?: () => void; settings?: readonly ExtensionSettings[];
+        inclusion?: {current?: boolean; apply(value: boolean): void}} = {}) {
     const ja = locale.startsWith('ja');
     const label = (jp: string, en: string) => ja ? jp : en;
     const make = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, text?: string, attributes: Record<string, string> = {}) => {
@@ -73,6 +74,27 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
 
     const controller = new AbortController();
     const form = make('form', undefined, {'data-testid': 'project-extension-updates'});
+    const include = make('input', undefined, {type: 'checkbox', 'data-testid': 'include-unused-extensions',
+        'aria-describedby': 'include-unused-extensions-help'});
+    if (inclusion) {
+        include.indeterminate = typeof inclusion.current !== 'boolean';
+        include.checked = inclusion.current === true;
+        const choice = make('label');
+        choice.append(include, label(' ブロックを使用していない機能拡張も作品に含める',
+            ' Include extensions whose blocks are not used in the project'));
+        const help = make('p', undefined, {id: 'include-unused-extensions-help'});
+        const explain = () => {
+            help.textContent = (include.indeterminate ? label('未指定です。変更するまで従来の保存方法を使います。',
+                'Unset. The previous save behavior applies until you change this setting. ') : '') +
+                label('オンにすると、パレットに追加しただけの機能拡張も保存され、作品を開き直したときに復元されます。',
+                    'When checked, extensions added only to the palette are saved and restored when you reopen the project.');
+        };
+        explain();
+        include.onchange = () => { explain(); refreshApply(); };
+        form.append(choice, help);
+    }
+    const changedInclusion = () => inclusion && !include.indeterminate && inclusion.current !== include.checked ?
+        include.checked : undefined;
     form.append(make('p', label(
         '使用中の機能拡張の版と保存形式を変更できます。「変更内容を確認」で取得と検査を行い、「適用」で編集中の作品を変更します。',
         'Change the version and stored form of the extensions this project uses. Check the changes to fetch and verify them, then apply them to the open project.')));
@@ -130,7 +152,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
     let busy = false;
     const invalidate = () => {
         plan = undefined;
-        apply.disabled = true;
+        refreshApply();
         for (const row of rows) row.result.replaceChildren();
         status.textContent = '';
     };
@@ -150,12 +172,19 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         const value = request(row);
         return value ? [[row.extension.id, value]] : [];
     }));
+    function refreshApply() {
+        const needsCheck = !plan && Object.keys(requests()).length > 0;
+        const changesExtensions = plan?.steps.some(step => step.change !== 'none');
+        apply.disabled = busy || needsCheck || Boolean(plan?.blocked) ||
+            (!changesExtensions && changedInclusion() === undefined);
+    }
     const setBusy = (value: boolean) => {
         busy = value;
         for (const row of rows) for (const input of [row.version, row.exact, row.reference, row.format, row.url,
             ...row.allowances.values(), ...(row.execution?.box.querySelectorAll('input') ?? [])]) input.disabled = value;
         check.disabled = value || !rows.length;
-        if (value) apply.disabled = true;
+        include.disabled = value;
+        refreshApply();
     };
 
     const renderStep = (row: Row, step: ProjectExtensionPlanStep) => {
@@ -349,20 +378,25 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         } finally {
             if (!controller.signal.aborted) {
                 setBusy(false);
-                apply.disabled = !plan || plan.blocked || plan.steps.every(step => step.change === 'none');
             }
         }
     };
 
     form.onsubmit = async event => {
         event.preventDefault();
-        if (busy || apply.disabled || !plan) return;
+        if (busy || apply.disabled) return;
+        const pending = changedInclusion();
+        if (!plan || plan.steps.every(step => step.change === 'none')) {
+            if (pending !== undefined) inclusion.apply(pending);
+            close();
+            return;
+        }
         const current = plan;
         setBusy(true);
         status.textContent = label('適用中…', 'Applying…');
         try {
             const message = await applyExtensionPlan(document, locale, updates, current, form, close,
-                () => controller.signal.aborted);
+                () => controller.signal.aborted, pending);
             if (message !== undefined) {
                 invalidate();
                 status.textContent = message;
@@ -380,13 +414,13 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
  * when the change failed and the screen is still open; `undefined` when there is nothing to show.
  */
 export async function applyExtensionPlan(document: Document, locale: string, updates: Updates,
-    plan: ProjectExtensionPlan, form: HTMLElement, close: () => void, aborted: () => boolean): Promise<string | undefined> {
+    plan: ProjectExtensionPlan, form: HTMLElement, close: () => void, aborted: () => boolean, includeUnusedExtensions?: boolean): Promise<string | undefined> {
     const label = (jp: string, en: string) => locale.startsWith('ja') ? jp : en;
     try {
         // Applying reloads the project, and a reload closes this dialog. Closing it must not
         // cancel the Loader half way through its own load: the original could then not be
         // restored either. So the change runs to the end once it starts, whatever the dialog does.
-        const applied = await updates.apply(plan);
+        const applied = await updates.apply(plan, undefined, includeUnusedExtensions);
         if (form.isConnected) close();
         if (applied === 'new-page') showNotice(document, label(
             '更新した作品を新しいタブで開きます。新しいコードは同じページでは読み込めないためです。このタブの作品は元のままです。',

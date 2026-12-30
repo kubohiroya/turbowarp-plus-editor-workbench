@@ -296,3 +296,26 @@ test('out-of-order stream completion keeps the newest successful save date', asy
     newer.emit('end'); older.emit('end');
     assert.equal(f.service.snapshot().updatedAt, '2026-11-05T00:00:00Z');
 });
+
+test('new projects explicitly opt out and old projects retain an absent extension setting until edited', async () => {
+    const fresh = fixture(true);
+    await fresh.vm.loadProject({targets: []});
+    assert.equal(fresh.service.snapshot().includeUnusedExtensions, false);
+    assert.equal(JSON.parse(fresh.vm.toJSON())[key].includeUnusedExtensions, false);
+    assert.equal(fresh.service.apply({includeUnusedExtensions: false}), false);
+
+    const old = fixture();
+    for (const project of [{targets: []}, {targets: [], [key]: data()}]) {
+        await old.vm.loadProject(project);
+        assert.equal(old.service.snapshot().includeUnusedExtensions, undefined);
+        old.service.apply({description: 'Edit an unrelated property'});
+        assert.equal(Object.hasOwn(JSON.parse(old.vm.toJSON())[key], 'includeUnusedExtensions'), false);
+        assert.equal(old.service.apply({includeUnusedExtensions: false}), true);
+        assert.equal(JSON.parse(old.vm.toJSON())[key].includeUnusedExtensions, false);
+        assert.equal(old.service.apply({includeUnusedExtensions: true}), true);
+        const bytes = await old.vm.saveProjectSb3();
+        await old.vm.loadProject(bytes);
+        assert.equal(old.service.snapshot().includeUnusedExtensions, true);
+        assert.equal(old.service.apply({includeUnusedExtensions: true}), false);
+    }
+});
