@@ -8,6 +8,8 @@ import {panelViews} from './panel-icons.ts';
 import {panelEntries, registerPanel} from './panel-registry.ts';
 import {getDocumentWorkspace} from './document-workspace.ts';
 
+export {currentCatalogCategory, requestCatalogCategory, editorLibraryItems} from './editor-extensions.ts';
+
 export interface PalettePanelOptions {
     /** Draws the editor for the code in use in `mount`. `editing` tells whether palettes are arranged or only used. */
     mountPalette(mount: HTMLElement, options: {locale: string; editing: boolean; onEditing(editing: boolean): void}):
@@ -137,3 +139,5 @@ export const paletteCategoryIcons = (artwork: Readonly<Record<string, string>>) 
     lists: artwork['icons/list_icon.svg'],
     myBlocks: artwork['icons/block_icon.svg']
 });
+
+export {createPaletteExtensionLoader} from './palette-extensions.ts';

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 /** The host's own tab in one of the GUI's libraries: a tag whose page the host draws, and which can hold the library open. */
 import React from 'react';
+import {currentCatalogCategory, requestCatalogCategory, editorLibraryItems} from './editor-extensions.ts';
 import {childrenOf, replace, withChildren, type Element} from './gui-elements.js';
 
 /** What the GUI's library is given for the host's tab. Without `customTag`, the library only reports its pressed tag. */
@@ -24,6 +25,14 @@ const isTag = ({props}: Element) => typeof props.tag === 'string' && 'intlLabel'
 /** Give the library the host's tab. The library binds its handlers when it is made, so the ones here are the ones it uses. */
 export function extendLibrary (LibraryComponent: new (props: any) => React.Component<any, any>) {
     return class extends (LibraryComponent as new (props: any) => Library) {
+        constructor(props: any) {
+            super(props);
+            if (props.customTag && currentCatalogCategory()) this.state = {...this.state, selectedTag: props.customTag};
+        }
+        componentWillUnmount() {
+            if (this.props.customTag) requestCatalogCategory();
+            super.componentWillUnmount?.();
+        }
         handleClose () {
             if (!this.props.busy) super.handleClose();
         }
@@ -78,8 +87,19 @@ export function extendExtensionLibrary (ExtensionLibrary: new (props: any) => Re
         renderTab = (filterQuery: string) => tab.render(filterQuery, this.props, this.setBusy);
         render () {
             const library = super.render() as Element;
+            const {vm, intl, onCategorySelected} = this.props;
+            const items = editorLibraryItems(vm, intl?.locale);
+            const extra = items.length && library.props.data ? {
+                data: [...items, ...library.props.data],
+                onItemSelected: item => {
+                    const local = items.find(entry => entry.extensionId === item.extensionId);
+                    if (!local) return library.props.onItemSelected(item);
+                    local.activate();
+                    onCategorySelected(item.extensionId);
+                }
+            } : {};
             return React.cloneElement(library, {
-                busy: this.state.busy ?? false,
+                ...extra, busy: this.state.busy ?? false,
                 customClasses: tab.classes,
                 customTag: tab.tagProps.tag,
                 renderCustomContent: this.renderTab,
