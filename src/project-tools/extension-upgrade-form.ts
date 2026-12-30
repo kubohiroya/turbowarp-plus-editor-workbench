@@ -114,7 +114,9 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
         if (suggestion) {
             // Code of unknown source names where it says it comes from. It is used only once the person confirms it.
             const box = make('fieldset', undefined, {'data-extension-suggestion': ''});
-            box.append(make('legend', label('コード冒頭に書かれた取得元の候補', 'Source named in the code header')));
+            box.append(make('legend', suggestion.basis === 'address' ?
+                label('読み込み元のアドレスが示す取得元の候補', 'Source named by the address it is loaded from') :
+                label('コード冒頭に書かれた取得元の候補', 'Source named in the code header')));
             const facts = make('dl');
             for (const [name, value] of [
                 ['ID', item.id],

@@ -8,15 +8,19 @@ import type {ProjectArchive, ProjectExtension} from '@kubohiroya/sb3-toolchain/p
 
 const headerBytes = 64 * 1024;
 
-/** The leading text of the code a project carries; nothing for an extension it only refers to. */
-function leadingCode(archive: ProjectArchive, project: Record<string, unknown>, id: string): string | undefined {
+/** The leading text of the code a project carries, or that was read from its ordinary address. */
+function leadingCode(archive: ProjectArchive, project: Record<string, unknown>, id: string,
+    fetched: ReadonlyMap<string, Uint8Array>): string | undefined {
     const source = discoverManifest(project)?.extensions.find(spec => spec.id === id)?.source;
     if (source?.type === 'embedded-file') {
         const bytes = archive[source.path];
         return bytes && new TextDecoder().decode(bytes.subarray(0, headerBytes));
     }
     const url = (project.extensionURLs as Record<string, unknown> | undefined)?.[id];
-    return typeof url === 'string' && url.startsWith('data:') ? decodeExtensionDataURL(url) : undefined;
+    if (typeof url !== 'string') return undefined;
+    if (url.startsWith('data:')) return decodeExtensionDataURL(url);
+    const bytes = fetched.get(url);
+    return bytes && new TextDecoder().decode(bytes.subarray(0, headerBytes));
 }
 
 /**
@@ -24,10 +28,12 @@ function leadingCode(archive: ProjectArchive, project: Record<string, unknown>, 
  * describes something else, and its resource declaration is left to the catalog.
  */
 export function carriedMetadata(archive: ProjectArchive, project: Record<string, unknown>,
-    {id, version}: ProjectExtension): ExtensionMetadata {
+    {id, version: pinned, suggestedReference}: ProjectExtension, fetched: ReadonlyMap<string, Uint8Array> = new Map()): ExtensionMetadata {
+    // The page loads an ordinary address as it is, so the version in it is the one in use.
+    const version = pinned ?? (suggestedReference?.basis === 'address' ? suggestedReference.version : undefined);
     const recorded = {id, ...(version ? {version} : {})};
     try {
-        const {resourceDeclaration: _claim, ...header} = parseExtensionMetadata(leadingCode(archive, project, id) ?? '');
+        const {resourceDeclaration: _claim, ...header} = parseExtensionMetadata(leadingCode(archive, project, id, fetched) ?? '');
         if (header.id !== undefined && header.id !== id) return recorded;
         if (header.banner !== undefined && !/^(?:https:|data:image\/)/i.test(header.banner)) delete header.banner;
         return {...header, ...recorded};
@@ -54,6 +60,8 @@ export async function catalogMetadata(catalog: PreviewCatalog, extensions: reado
         return found;
     }
     for (const {id, sha256} of extensions) {
+        // Code that could not be read is not known to be the listed one.
+        if (!sha256) continue;
         const entry = findCatalogEntry(entries, {key: id, ids: [id], metadata: {}, source: {kind: 'embedded-file', sha256}});
         if (entry) found.set(id, {...entry.metadata, ...(icons[id] ? {banner: icons[id]} : {})});
     }

@@ -13,7 +13,7 @@ import {extensionSettingsButtons, unlistedExtensionSettings, type ExtensionSetti
 import {removeExtensionRows, renderExtensionRows, type ExtensionRowView} from './extension-rows.js';
 import {changesCode, stepRuntime} from './extension-updates.js';
 import type {ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanStep, ProjectExtensionRequest,
-    createExtensionUpdates} from './extension-updates.js';
+    ListedExtension, createExtensionUpdates} from './extension-updates.js';
 
 type Updates = ReturnType<typeof createExtensionUpdates>;
 type Format = ProjectExtension['format'];
@@ -113,7 +113,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
     form.append(review, status, actions);
 
     interface Row {
-        extension: ProjectExtension;
+        extension: ListedExtension;
         version: HTMLSelectElement;
         exact: HTMLInputElement;
         reference: HTMLInputElement;
@@ -156,12 +156,12 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
 
     const renderStep = (row: Row, step: ProjectExtensionPlanStep) => {
         const {from, to} = step;
-        const versions = `${from.version ?? label('版不明', 'unknown version')} → ${to.version ?? label('版不明', 'unknown version')}`;
+        const versions = `${from.version ?? row.extension.metadata?.version ?? label('版不明', 'unknown version')} → ${to.version ?? label('版不明', 'unknown version')}`;
         const summary = step.change === 'none' ? label('変更なし', 'No change') :
             `${versions} · ${formatLabels[from.format]} → ${formatLabels[to.format]}`;
         const result = row.result;
         result.replaceChildren(make('p', summary));
-        result.append(make('p', `SHA-256 ${to.sha256}` + (to.url ? ` · ${to.url}` : '') + ` · ${sourceText(to.source)}`));
+        result.append(make('p', (to.sha256 ? `SHA-256 ${to.sha256}` : label('SHA-256 不明', 'Unknown SHA-256')) + (to.url ? ` · ${to.url}` : '') + ` · ${sourceText(to.source)}`));
         const fromRuntime = stepRuntime(from);
         const toRuntime = stepRuntime(to);
         const executionChanged = fromRuntime.execution !== undefined && toRuntime.execution !== undefined &&
@@ -202,15 +202,17 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
     // Accepting a warning changes the request, so it needs a new check, but the boxes stay.
     function invalidateKeepingAllowances() { invalidate(); }
 
-    void updates.list().then(extensions => {
+    void updates.list(controller.signal).then(extensions => {
         if (controller.signal.aborted) return;
         status.textContent = extensions.length || settings.length ? '' : label('使用中の機能拡張はありません。', 'No extensions in use.');
         for (const extension of extensions) {
             const item = make('div');
+            const unpinned = extension.diagnostics.some(note => note.code === 'UNPINNED_URL');
             views.push({id: extension.id, controls: item,
                 metadata: extension.metadata ?? {id: extension.id, version: extension.version},
-                details: metadata => [formatLabels[extension.format], ...(metadata.version ? [] : [label('版不明', 'Unknown version')]),
-                    sourceText(extension.source), `SHA-256 ${extension.sha256.slice(0, 12)}…`].join(' · ')});
+                details: metadata => [unpinned ? label('HTTPS から取得（内容の固定なし）', 'Fetched from HTTPS, content not pinned') : formatLabels[extension.format], ...(metadata.version ? [] : [label('版不明', 'Unknown version')]),
+                    sourceText(extension.source), extension.sha256 ? `SHA-256 ${extension.sha256.slice(0, 12)}…` :
+                        label('コードを取得できませんでした', 'The code could not be read')].join(' · ')});
             const own = settings.filter(entry => entry.settingsFor === extension.id);
             if (own.length) item.append(extensionSettingsButtons(document, locale, close, own));
             if (extension.diagnostics.length) {
@@ -260,6 +262,12 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
                 sync();
                 invalidate();
             };
+            const address = extension.suggestedReference?.basis === 'address' ? extension.suggestedReference.reference : undefined;
+            if (address) version.addEventListener('change', () => {
+                // The project already loads this address; offer the source it names, visibly and editable.
+                if (version.value !== 'keep' && !reference.value) reference.value = address;
+                else if (version.value === 'keep' && reference.value === address) reference.value = '';
+            });
             for (const input of [version, exact, reference, format, url]) {
                 input.addEventListener('input', edit);
                 input.addEventListener('change', edit);

@@ -195,11 +195,20 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
          */
         opensInNewPage,
         /** Every extension the project uses, as its own records describe it. */
-        async list(): Promise<readonly ListedExtension[]> {
+        async list(signal?: AbortSignal): Promise<readonly ListedExtension[]> {
             assertSameProject();
             const {archive, project} = await readSb3(host.zip, await host.snapshot());
-            return (await listProjectExtensions(archive, project)).map(extension =>
-                ({...extension, metadata: carriedMetadata(archive, project, extension)}));
+            // Extensions loaded from an ordinary address: their code is read from there, and kept to describe them.
+            const fetched = new Map<string, Uint8Array>();
+            const fetchBytes = host.fetch ?? globalThis.fetch;
+            const extensions = await listProjectExtensions(archive, project, {...(signal ? {signal} : {}),
+                fetch: async (input, init) => {
+                    const response = await fetchBytes(input, init);
+                    if (response.ok) fetched.set(String(input), new Uint8Array(await response.clone().arrayBuffer()));
+                    return response;
+                }});
+            assertSameProject();
+            return extensions.map(extension => ({...extension, metadata: carriedMetadata(archive, project, extension, fetched)}));
         },
         /** What the host's catalog says about the extensions it lists with exactly this code. */
         async describe(extensions: readonly ProjectExtension[], signal: AbortSignal) {
