@@ -430,22 +430,26 @@ test('the reload that applying starts closes the screen without cancelling the c
         }});
     let current = await legacySb3();
     let loads = 0;
-    const view = renderExtensionUpdateForm(document as any, 'en', () => {}, updates);
+    const view = renderExtensionUpdateForm(document as any, 'en', () => {}, updates,
+        {inclusion: {current: false, apply() { assert.fail('The candidate owns both changes'); }}});
     document.body.append(view.element);
     const until = async (condition: () => boolean) => {
         for (let attempt = 0; attempt < 200 && !condition(); attempt++) await new Promise(resolve => setTimeout(resolve, 5));
         assert.ok(condition());
     };
     await until(() => document.querySelector(`[data-extension-id="${id}"]`) !== null);
+    view.element.querySelector<HTMLInputElement>('[data-testid="include-unused-extensions"]')!.click();
     const format = document.getElementById(`extension-format-${id}`) as HTMLSelectElement;
     format.value = 'embedded-file';
     format.dispatchEvent(new dom.window.Event('change'));
     const apply = [...document.querySelectorAll('button')].find(item => item.textContent === 'Apply')!;
+    assert.equal(apply.disabled, true);
     [...document.querySelectorAll('button')].find(item => item.textContent === 'Check Changes')!.click();
     await until(() => !apply.disabled);
     (view.element as HTMLFormElement).requestSubmit();
     await until(() => loads === 1);
     const {archive, project} = await readBack(current);
+    assert.equal(project.turboWarpPlusProject.includeUnusedExtensions, true);
     assert.equal((await listProjectExtensions(archive, project))[0].format, 'embedded-file');
 });
 
@@ -608,4 +612,34 @@ test('another build of an extension is replaced only when the address of the cod
     await until(() => !button('Apply').disabled);
     assert.equal(note()!.getAttribute('data-severity'), 'warning');
     assert.equal(loaded.length, 0);
+});
+
+test('the palette setting works without extension rows and keeps the legacy state until Apply', async t => {
+    const dom = openPage();
+    t.after(() => dom.window.close());
+    const {document} = dom.window;
+    const applied: boolean[] = [];
+    for (const current of [undefined, false, true]) {
+        const view = renderExtensionUpdateForm(document, 'ja', () => {}, {list: async () => []} as any,
+            {inclusion: {current, apply(value) { applied.push(value); }}});
+        document.body.append(view.element);
+        await Promise.resolve();
+        const input = view.element.querySelector<HTMLInputElement>('[data-testid="include-unused-extensions"]')!;
+        const submit = view.element.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+        assert.equal(input.indeterminate, current === undefined);
+        assert.equal(input.checked, current === true);
+        assert.equal(submit.disabled, true);
+        assert.match(view.element.textContent, /パレットに追加しただけ/);
+        const before = applied.length;
+        input.click();
+        if (current === undefined) input.click();
+        assert.equal(input.indeterminate, false);
+        assert.equal(submit.disabled, false);
+        assert.equal(applied.length, before);
+        submit.click();
+        assert.equal(applied.length, before + 1);
+        view.dispose();
+        view.element.remove();
+    }
+    assert.deepEqual(applied, [false, true, false]);
 });

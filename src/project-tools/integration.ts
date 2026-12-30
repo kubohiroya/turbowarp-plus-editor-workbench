@@ -375,11 +375,26 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         }
     }
 
+    function extensionInclusion(tools) {
+        if (!tools.propertiesEnabled) return;
+        const properties = tools.properties;
+        const value = properties.snapshot();
+        if (value.readOnly || value.loading) return;
+        const sequence = properties.loadState().sequence;
+        return {
+            current: value.includeUnusedExtensions,
+            apply(includeUnusedExtensions: boolean) {
+                if (properties.loadState().sequence !== sequence) return;
+                properties.apply({includeUnusedExtensions});
+            }
+        };
+    }
+
     /** One opening of the extensions screen, over the project open now. */
     function extensionUpdates(vm, tools, authoring) {
         return createExtensionUpdates({
             authoring,
-            snapshot: () => withProjectSerialization(vm, {preview: true}, () => vm.saveProjectSb3('arraybuffer')),
+            snapshot: () => withProjectSerialization(vm, {preview: true, extensionSnapshot: true}, () => vm.saveProjectSb3('arraybuffer')),
             collectPendingEdits: flushPendingSurfaceEdits,
             zip: JSZip,
             catalog: extensionCatalog,
@@ -406,7 +421,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                 }} : undefined,
                 changeFormats: authoring ? () => tools.dialogs.showView(ja ? '機能拡張' : 'Extensions', locale,
                     (document, close) => renderExtensionUpdateForm(document, locale, close, extensionUpdates(vm, tools, authoring),
-                        {add, settings: getStageControls(vm).extensionSettings()})) : undefined
+                        {add, inclusion: extensionInclusion(tools), settings: getStageControls(vm).extensionSettings()})) : undefined
             }));
     };
 
@@ -595,7 +610,8 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         const extensionSettings = () => getStageControls(vm).extensionSettings();
         const openExtensions = () => dialogs.showView(label('機能拡張', 'Extensions'), locale, (document, close) => {
             // Versions and stored forms follow the rules the sb3-toolchain CLI uses (#901).
-            if (authoring) return renderExtensionUpdateForm(document, locale, close, extensionUpdates(vm, tools, authoring), {add, settings: extensionSettings()});
+            if (authoring) return renderExtensionUpdateForm(document, locale, close, extensionUpdates(vm, tools, authoring),
+                {add, inclusion: extensionInclusion(tools), settings: extensionSettings()});
             let saved = new Map<string, ExtensionSpec>();
             return renderExtensionsForm(document, locale, close, add, {
                 settings: extensionSettings(),
@@ -728,7 +744,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
                     {offerSb3Formats: tools.offerSb3Formats, openExtensions: authoring ? () => tools.dialogs.showView(
                         locale.startsWith('ja') ? '機能拡張' : 'Extensions', locale, (document, close) =>
                             renderExtensionUpdateForm(document, locale, close, extensionUpdates(vm, tools, authoring),
-                                {settings: getStageControls(vm).extensionSettings()})) : undefined});
+                                {inclusion: extensionInclusion(tools), settings: getStageControls(vm).extensionSettings()})) : undefined});
             } else if (type === 'openability') {
                 void openOpenability(vm, tools, locale);
             } else if (type === 'payloads') {

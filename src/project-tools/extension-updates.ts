@@ -17,6 +17,7 @@ import type {ProjectArchive, ProjectExtension, ProjectExtensionPlan, ProjectExte
     ProjectExtensionPlanStep, ProjectExtensionRequest, ProjectExtensionUpgrade, ProjectExtensionUpgradePlan}
     from '@kubohiroya/sb3-toolchain/project-extensions';
 import {listPublishedExtensionVersions, resolvePublishedExtension} from '@kubohiroya/sb3-toolchain/web-distribution';
+import {PROJECT_INFO_KEY} from './project-info-key.js';
 import {discoverManifest} from '@kubohiroya/turbowarp-extension-loader';
 import type {ExtensionMetadata, PreviewCatalog} from '@kubohiroya/turbowarp-extension-security-dialog';
 import {matchesDigest, readCachedCode, type CachedCode, type ExtensionFile} from './extension-files.js';
@@ -289,7 +290,7 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
          * Apply the plan last made. The project is planned again as it is now, with the versions
          * already resolved, and must promise exactly the same steps; otherwise nothing changes.
          */
-        async apply(plan: ProjectExtensionPlan, signal?: AbortSignal) {
+        async apply(plan: ProjectExtensionPlan, signal?: AbortSignal, includeUnusedExtensions?: boolean) {
             if (!planned || planned.plan !== plan) {
                 throw new ExtensionUpdateError('Check the changes again before applying them.', 'PLAN_STALE');
             }
@@ -315,7 +316,10 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
                 }
                 const result = await applyProjectExtensionUpdate(archive, project, now,
                     {...(host.fetch ? {fetch: host.fetch} : {}), ...(signal ? {signal} : {})});
-                return {projectBytes: await writeSb3(host.zip, result.archive, result.project),
+                // Only change the candidate. The original is the rollback snapshot and may remain open.
+                const output = includeUnusedExtensions === undefined ? result.project : {...result.project,
+                    [PROJECT_INFO_KEY]: {schemaVersion: 1, ...result.project[PROJECT_INFO_KEY] as object, includeUnusedExtensions}};
+                return {projectBytes: await writeSb3(host.zip, result.archive, output),
                     manifest: discoverManifest(result.project)};
             };
             // The changed project opens in a new page instead, and this one keeps the original.

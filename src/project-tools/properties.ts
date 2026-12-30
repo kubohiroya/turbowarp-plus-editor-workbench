@@ -12,6 +12,7 @@ export interface ProjectArchive {
 }
 export interface ProjectPropertiesPorts {
     beginProjectArchiveRead(vm: object, input: unknown): {read: {original?: ProjectArchive}; invoke<T>(run: () => T): T} | undefined;
+    withProjectSerialization?<T>(vm: object, options: {includeUnusedExtensions: boolean}, run: () => T): T;
     projectSerializationOptions(vm: object): {preview?: boolean; title?: string; deferCommit?(commit: () => void): void} | undefined;
 }
 export {PROJECT_INFO_KEY};
@@ -87,7 +88,7 @@ interface LoadState {
     code?: string;
     message?: string;
 }
-export function createProjectProperties({beginProjectArchiveRead, projectSerializationOptions}: ProjectPropertiesPorts) {
+export function createProjectProperties({beginProjectArchiveRead, projectSerializationOptions, withProjectSerialization}: ProjectPropertiesPorts) {
 return function installProjectProperties(vm, {
     projectState = {}, now = () => new Date().toISOString(), metadataEnabled = true, runProjectLoad, shareArchives = false
 }: {projectState?: ProjectState; now?: () => string; metadataEnabled?: boolean;
@@ -120,12 +121,17 @@ return function installProjectProperties(vm, {
         return value;
     };
     const enabled = (key: typeof stageFlags[number]) => info?.schemaVersion === 1 && info[key] === true;
+    const serialize = (value, args = []) => {
+        const run = () => originals.toJSON.apply(vm, args);
+        return withProjectSerialization && value?.schemaVersion === 1 && typeof value.includeUnusedExtensions === 'boolean' ?
+            withProjectSerialization(vm, {includeUnusedExtensions: value.includeUnusedExtensions}, run) : run();
+    };
     const fingerprint = () => {
-        const json = JSON.parse(originals.toJSON.call(vm));
+        const json = JSON.parse(serialize(info));
         delete json[PROJECT_INFO_KEY];
         delete json.meta;
         const value = current();
-        return JSON.stringify([json, fields.map(key => value[key]), value.sb3Format, stageFlags.map(enabled)]);
+        return JSON.stringify([json, fields.map(key => value[key]), value.sb3Format, value.includeUnusedExtensions, stageFlags.map(enabled)]);
     };
     const commit = receipt => {
         if (disposed || receipt.generation !== generation || receipt.serial < lastCommittedSave) return;
@@ -189,6 +195,9 @@ return function installProjectProperties(vm, {
                     if (disposed) return result;
                     if (metadataEnabled) {
                         info = projectInfo(loaded) || (isNew ? {...empty(), createdAt: now()} : null);
+                        if (isNew && info?.schemaVersion === 1 && typeof info.includeUnusedExtensions !== 'boolean') {
+                            info.includeUnusedExtensions = false;
+                        }
                         if (info?.schemaVersion === 1 && info.title) projectState.setTitle?.(info.title);
                         baseline = fingerprint();
                     }
@@ -211,9 +220,9 @@ return function installProjectProperties(vm, {
             });
         },
         toJSON(...args) {
-            const raw = originals.toJSON.apply(vm, args);
-            if (args[0]) return raw;
+            if (args[0]) return originals.toJSON.apply(vm, args);
             const value = transaction ? transaction.info : info?.schemaVersion === 1 ? current() : info;
+            const raw = serialize(value, args);
             if (!value) return raw;
             // Converting a document serializes an unchanged project many times in a row.
             const properties = JSON.stringify(value);
@@ -242,7 +251,10 @@ return function installProjectProperties(vm, {
         const formatChanged = sb3Format !== undefined && sb3Format !== previous.sb3Format;
         const metadataChanged = fields.some(key => next[key] !== previous[key]);
         const changedFlags = stageFlags.filter(key => typeof draft[key] === 'boolean' && draft[key] !== enabled(key));
-        if (!formatChanged && !metadataChanged && !changedFlags.length) return false;
+        const inclusionChanged = typeof draft.includeUnusedExtensions === 'boolean' &&
+            draft.includeUnusedExtensions !== previous.includeUnusedExtensions;
+        if (!formatChanged && !metadataChanged && !changedFlags.length && !inclusionChanged) return false;
+        if (inclusionChanged) next.includeUnusedExtensions = draft.includeUnusedExtensions;
         for (const key of changedFlags) {
             if (draft[key]) next[key] = true;
             else delete next[key];
