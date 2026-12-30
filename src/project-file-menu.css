@@ -405,3 +405,115 @@ li:has(> .tw-project-file-menu__submenu) {
         padding: 0 10px;
     }
 }
+
+/* What the extension screens add to the security dialog's row. */
+.tw-workbench-dialog .tw-plus-dialog__body .tw-extension-facts {
+    margin: 2px 0 0;
+    font-size: .8em;
+    overflow-wrap: anywhere;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .twextsec-row p {
+    margin: 2px 0 0;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .tw-extension-upgrade {
+    display: grid;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .tw-extension-upgrade fieldset {
+    margin: 0;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .tw-extension-upgrade [data-extension-versions] {
+    font-weight: bold;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .tw-extension-details {
+    font-size: .85em;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .tw-extension-modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+}
+
+/* A long question stays beside its box instead of dropping under it. */
+.tw-workbench-dialog .tw-plus-dialog__body .tw-extension-upgrade label {
+    display: block;
+    margin-block: 0;
+    padding-inline-start: 1.75rem;
+    text-indent: -1.75rem;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .tw-extension-upgrade label > input {
+    margin: 0 .5rem 0 0;
+    width: 1rem;
+}
+
+/* The picture is an icon here, and the checkbox stands beside the name, so neither holds a column open. */
+.tw-workbench-dialog .tw-plus-dialog__body .twextsec-row,
+.tw-workbench-dialog .tw-plus-dialog__body .twextsec-row[data-picking="true"] {
+    grid-template-columns: 64px minmax(0, 1fr);
+    min-height: 80px;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .twextsec-row :is(.twextsec-preview, .twextsec-preview-pick) {
+    width: 64px;
+    height: 64px;
+    margin: 0;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .twextsec-row .twextsec-preview img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .twextsec-row > .twextsec-head {
+    min-height: 0;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .twextsec-row > .twextsec-head > .twextsec-pick {
+    margin: 0;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .twextsec-row .twextsec-pick input[type="checkbox"] {
+    position: static;
+    transform: none;
+}
+
+/* What an extension says about itself opens with the button above it. */
+.tw-workbench-dialog .tw-plus-dialog__body .twextsec-row[data-extension-folded="true"] >
+    :is(.twextsec-about, .twextsec-claim, .twextsec-resource-status, .twextsec-resources) {
+    display: none;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body button.tw-extension-more:not(.tw-plus-dialog-actions > button) {
+    justify-self: start;
+    margin-top: 2px;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    font-size: .85em;
+    text-align: start;
+}
+
+.tw-extension-more::before { content: '▸ '; }
+.tw-extension-more[aria-expanded="true"]::before { content: '▾ '; }
+
+/* The questions take the whole width of the row, under the picture and the description. */
+.tw-workbench-dialog .tw-plus-dialog__body .twextsec-row > .tw-extension-controls {
+    grid-column: 1 / -1;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .tw-extension-details > summary {
+    display: list-item;
+}
+
+.tw-workbench-dialog .tw-plus-dialog__body .tw-extension-details > ul {
+    margin: 4px 0;
+}

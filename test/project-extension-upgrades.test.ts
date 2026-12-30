@@ -3,19 +3,23 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {test} from 'node:test';
 import JSZip from '@turbowarp/jszip';
+import {IDBFactory} from 'fake-indexeddb';
 import {JSDOM} from 'jsdom';
+import {createIndexedDBContentCache} from '@kubohiroya/turbowarp-extension-loader/indexeddb-cache';
 import {listProjectExtensions} from '@kubohiroya/sb3-toolchain/project-extensions';
+import {fileFacts, readCachedCode} from '../dist/project-tools/extension-files.js';
 import {createExtensionUpdates} from '../dist/project-tools/extension-updates.js';
 import {renderExtensionUpgradeForm} from '../dist/project-tools/extension-upgrade-form.js';
 
 const id = 'sample';
 const other = 'other';
+const icon = 'data:image/svg+xml;base64,PHN2Zy8+';
 const packageName = '@outside-editor/sample';
 const hex = (value: Uint8Array) => createHash('sha256').update(value).digest('hex');
 const encode = (value: string) => new TextEncoder().encode(value);
 /** Code whose header names its ID, version and package, as Kamishibai's build stamps it. */
 const bundleOf = (version: string) =>
-    `// Name: Sample\n// ID: sample\n// Version: ${version}\n// Package: ${packageName}\n// License: MIT\n\n// extension ${version}\n`;
+    `// Name: Sample\n// ID: sample\n// Version: ${version}\n// Package: ${packageName}\n// License: MIT\n\n// extension ${version}\nconst info = {id: 'sample', blockIconURI: '${icon}'};\n`;
 const dataUrl = (source: string) => `data:application/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const versions = ['1.0.0', '1.1.0', '2.0.0'];
 
@@ -86,9 +90,11 @@ function host(initial: Uint8Array, {execution = 'sandboxed', pageLoaded, newPage
         return new Response(bundleOf(version), {status: 200, headers: {'content-type': 'application/javascript'}});
     }) as typeof fetch;
     const planned: unknown[] = [];
+    const ports: {cachedCode: (digests: readonly string[]) => Promise<ReadonlyMap<string, {bytes: number; storedAt: number}>>} =
+        {cachedCode: async () => new Map()};
     const updates = () => {
         const session = createExtensionUpdates({
-            authoring, zip: JSZip as any, snapshot: async () => current, projectKey: () => 1, fetch: fetchImpl,
+            authoring, zip: JSZip as any, snapshot: async () => current, projectKey: () => 1, fetch: fetchImpl, cachedCode: digests => ports.cachedCode(digests),
             ...(pageLoaded ? {loadedExtensions: () => pageLoaded} : {}),
             ...(newPage === undefined ? {} : {openInNewPage: (file: File) => { opened.push(file); return newPage; }}),
             fileName: () => 'legacy',
@@ -108,7 +114,7 @@ function host(initial: Uint8Array, {execution = 'sandboxed', pageLoaded, newPage
         };
         return session;
     };
-    return {updates, listed, resolved, loaded, planned, opened};
+    return Object.assign(ports, {updates, listed, resolved, loaded, planned, opened});
 }
 
 test('a header suggestion is used only once confirmed, then plans the newest compatible release', async () => {
@@ -142,14 +148,20 @@ test('a header suggestion is used only once confirmed, then plans the newest com
     assert.deepEqual(after.source, {kind: 'npm', package: packageName, version: '1.1.0'});
 });
 
-async function open(t, project: Uint8Array, options: HostOptions = {}) {
+/** A page of its own; React reads the global window while it draws the extension rows. */
+function page() {
     const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
-    t.after(() => dom.window.close());
+    Object.defineProperty(globalThis, 'window', {value: dom.window, configurable: true, writable: true});
+    return dom;
+}
+
+async function open(t, project: Uint8Array, options: HostOptions = {}) {
+    const dom = page();
     const {document} = dom.window;
     const context = host(project, options);
     let closed = 0;
     const view = renderExtensionUpgradeForm(document as any, 'en', () => { closed++; }, context.updates());
-    t.after(() => view.dispose());
+    t.after(() => { view.dispose(); dom.window.close(); });
     document.body.append(view.element);
     const until = async (condition: () => boolean) => {
         for (let attempt = 0; attempt < 400 && !condition(); attempt++) await new Promise(resolve => setTimeout(resolve, 5));
@@ -157,8 +169,8 @@ async function open(t, project: Uint8Array, options: HostOptions = {}) {
     };
     const upgrade = [...document.querySelectorAll('button')].find(item => item.textContent === 'Upgrade')!;
     const row = (name: string) => document.querySelector<HTMLElement>(`[data-extension-id="${name}"]`);
-    const select = (name: string) => row(name)?.querySelector<HTMLInputElement>('[data-extension-select]');
-    await until(() => row(id) !== null);
+    const select = (name: string) => row(name)?.querySelector<HTMLInputElement>('.twextsec-pick input');
+    await until(() => Boolean(row(id)?.querySelector('.tw-extension-upgrade')));
     return {dom, document, context, upgrade, row, select, until, get closed() { return closed; },
         submit: () => (view.element as HTMLFormElement).requestSubmit()};
 }
@@ -166,8 +178,20 @@ async function open(t, project: Uint8Array, options: HostOptions = {}) {
 test('the screen shows the candidate source and gates the row on its confirmation', async t => {
     const screen = await open(t, await legacySb3());
     const {row, select, upgrade, until, dom} = screen;
+    // The row is the one every list of extensions uses: name, ID, version, license and picture.
+    await until(() => /Sample/.test(row(id)!.querySelector('.twextsec-head')!.textContent!));
+    assert.match(row(id)!.querySelector('.twextsec-head')!.textContent!, /sample.*1\.0\.0/);
+    const more = row(id)!.querySelector<HTMLButtonElement>('.tw-extension-more')!;
+    assert.equal(more.getAttribute('aria-expanded'), 'false', 'what it says about itself starts folded');
+    assert.equal(row(id)!.dataset.extensionFolded, 'true');
+    assert.equal(row(id)!.querySelector('[data-extension-facts]'), null);
+    more.click();
+    assert.equal(more.getAttribute('aria-expanded'), 'true');
+    assert.equal(row(id)!.dataset.extensionFolded, 'false');
+    assert.match(row(id)!.querySelector('[data-extension-facts]')!.textContent!, /License: MIT/);
+    assert.ok(row(id)!.querySelector('.twextsec-preview-pick'));
+    await until(() => /File size: 2\d\d B$/.test(row(id)!.querySelector('[data-extension-file]')?.textContent ?? ''));
     const suggestion = row(id)!.querySelector('[data-extension-suggestion]')!;
-    assert.match(suggestion.textContent!, /sample/);
     assert.match(suggestion.textContent!, /1\.0\.0/);
     assert.match(suggestion.textContent!, new RegExp(packageName));
     assert.equal(select(id)!.disabled, true);
@@ -182,14 +206,17 @@ test('the screen shows the candidate source and gates the row on its confirmatio
     assert.equal(select(id)!.checked, true, 'an upgradable row starts selected');
     assert.equal(upgrade.disabled, false);
     assert.equal(row(id)!.querySelector('[data-extension-versions]')!.textContent, '1.0.0 → 1.1.0');
-    assert.ok(row(id)!.querySelector('[data-code="NEWER_MAJOR_AVAILABLE"]'), 'a newer major is shown, not chosen');
+    assert.match(row(id)!.querySelector('[data-extension-sizes]')!.textContent!, /^File size: 2\d\d B → 2\d\d B$/);
+    assert.ok(row(id)!.querySelector('details:not([open]) [data-code="NEWER_MAJOR_AVAILABLE"]'), 'a newer major is told in the details, not chosen');
     assert.equal(row(id)!.querySelector<HTMLInputElement>('[data-extension-confirm]')!.checked, true);
     assert.deepEqual(screen.context.planned.at(-1), {confirmedSuggestions: [id], allowExecutionChange: []});
 
     // Unticking the row leaves nothing to upgrade.
-    select(id)!.checked = false;
-    select(id)!.dispatchEvent(new dom.window.Event('change'));
+    select(id)!.click();
+    assert.equal(select(id)!.checked, false);
     assert.equal(upgrade.disabled, true);
+    select(id)!.click();
+    assert.equal(upgrade.disabled, false, 'and ticking it again brings it back');
     assert.equal(screen.context.loaded.length, 0, 'showing and choosing never change the project');
 });
 
@@ -198,7 +225,7 @@ test('upgrading plans again with only the selected, unblocked rows and applies t
     const {row, select, upgrade, until, dom, context, document} = screen;
     // Other names no source, so it stays blocked and can never be selected.
     assert.equal(select(other)!.disabled, true);
-    assert.ok(row(other)!.querySelector('[data-code="INSTALLED_VERSION_UNKNOWN"]'));
+    assert.ok(row(other)!.querySelector('[data-extension-reason="INSTALLED_VERSION_UNKNOWN"]'), 'what stops it is not folded away');
     const confirm = row(id)!.querySelector<HTMLInputElement>('[data-extension-confirm]')!;
     confirm.checked = true;
     confirm.dispatchEvent(new dom.window.Event('change'));
@@ -255,10 +282,10 @@ test('the screen asks to confirm a wider execution mode before the row can be up
     confirm.dispatchEvent(new dom.window.Event('change'));
     await until(() => row(id)?.querySelector('[data-extension-execution]') !== null);
     const box = row(id)!.querySelector('[data-extension-execution]')!;
-    assert.ok(box.querySelector('[data-code="EXECUTION_WIDENED"]'), 'the change is named while the row is blocked');
+    assert.match(box.textContent!, /runs unsandboxed/, 'the change is named while the row is blocked');
     assert.equal(select(id)!.disabled, true);
     assert.equal(upgrade.disabled, true);
-    assert.match(row(id)!.querySelector('[data-extension-blocked]')!.textContent!, /how it runs/);
+    assert.match(row(id)!.querySelector('[data-extension-blocked]')!.textContent!, /Allow the change/);
 
     const allow = box.querySelector<HTMLInputElement>('[data-extension-execution-confirm]')!;
     allow.checked = true;
@@ -266,7 +293,7 @@ test('the screen asks to confirm a wider execution mode before the row can be up
     await until(() => select(id)?.disabled === false);
     assert.equal(row(id)!.querySelector<HTMLInputElement>('[data-extension-execution-confirm]')!.checked, true,
         'the confirmation stays shown once given');
-    assert.match(row(id)!.querySelector('[data-extension-execution]')!.textContent!, /Sandboxed → Unsandboxed/);
+    assert.match(row(id)!.querySelector('[data-extension-execution]')!.textContent!, /runs unsandboxed/);
     assert.equal(upgrade.disabled, false);
 
     screen.submit();
@@ -375,13 +402,17 @@ test('the screen closes and says the upgraded project opens in a new tab', async
 });
 
 test('Japanese strings follow the locale', async t => {
-    const dom = new JSDOM('<!doctype html><body></body>', {url: 'https://workbench.test'});
-    t.after(() => dom.window.close());
+    const dom = page();
     const context = host(await legacySb3());
     const view = renderExtensionUpgradeForm(dom.window.document as any, 'ja', () => {}, context.updates());
-    t.after(() => view.dispose());
+    t.after(() => { view.dispose(); dom.window.close(); });
     assert.ok([...view.element.querySelectorAll('button')].some(item => item.textContent === 'アップグレード'));
     assert.match(view.element.textContent!, /機能拡張ローダー/);
+    dom.window.document.body.append(view.element as any);
+    for (let n = 0; n < 400 && !view.element.querySelector('[data-extension-confirm]'); n++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.match(view.element.querySelector('[data-extension-suggestion]')!.textContent!, /取得元は @outside-editor\/sample 1\.0\.0 で正しい/);
+    view.element.querySelector<HTMLButtonElement>('.tw-extension-more')!.click();
+    assert.match(view.element.querySelector('[data-extension-facts]')!.textContent!, /ライセンス: MIT/);
 });
 
 /** An SB3 that loads Sample from an ordinary jsDelivr address, as TurboWarp saves it. */
@@ -396,9 +427,9 @@ async function addressSb3(version = '1.0.0', file = 'sample.js') {
 test('an extension loaded from an ordinary address is upgraded once its source is confirmed', async t => {
     const {row, upgrade, until, submit, context, select} = await open(t, await addressSb3());
     const box = row(id)!.querySelector('[data-extension-suggestion]')!;
-    assert.match(box.querySelector('legend')!.textContent!, /address/);
     assert.match(box.textContent!, /1\.0\.0/);
     assert.equal(upgrade.disabled, true);
+    assert.ok(row(id)!.querySelector('.tw-extension-details'));
     const confirm = box.querySelector<HTMLInputElement>('[data-extension-confirm]')!;
     confirm.checked = true;
     confirm.onchange!(undefined as any);
@@ -416,9 +447,46 @@ test('a project that uses another build of an extension is not upgraded to the o
     const confirm = row(id)!.querySelector<HTMLInputElement>('[data-extension-confirm]')!;
     confirm.checked = true;
     confirm.onchange!(undefined as any);
-    await until(() => row(id)!.querySelector('[data-code=VARIANT_REPLACED]') !== null);
-    assert.match(row(id)!.querySelector('[data-code=VARIANT_REPLACED]')!.textContent!, /sample\.startup-flags\.js/);
+    await until(() => row(id)!.querySelector('[data-extension-reason=VARIANT_REPLACED]') !== null);
+    assert.match(row(id)!.querySelector('[data-extension-reason=VARIANT_REPLACED]')!.textContent!, /sample\.startup-flags\.js/);
     assert.match(row(id)!.querySelector('[data-extension-blocked]')!.textContent!, /cannot be upgraded/);
     assert.notEqual(select(id)?.checked, true);
     assert.equal(upgrade.disabled, true);
+});
+
+test('a row says when the browser stored its copy of a referenced extension, not when it was last used', async t => {
+    const first = host(await legacySb3());
+    const updates = first.updates();
+    await updates.apply((await updates.planUpgrades({confirmedSuggestions: [id]})).plan);
+    const stored = Date.UTC(2026, 11, 1, 3, 4);
+    let time = stored;
+    const indexedDB = new IDBFactory();
+    const openCache = () => createIndexedDBContentCache({indexedDB, now: () => time});
+    const session = () => host(first.loaded[0]);
+    const signal = new AbortController().signal;
+    const read = async () => {
+        const context = session();
+        context.cachedCode = digests => readCachedCode(digests, openCache);
+        const current = context.updates();
+        return (await current.files(await current.list(), signal)).get(id)!;
+    };
+    const bytes = encode(bundleOf('1.1.0'));
+    const {metadata, ...missing} = await read();
+    assert.deepEqual(missing, {bytes: bytes.length, storedAt: null}, 'a reference may have no copy here');
+
+    // The project holds only a reference; the name and license come from the code it names.
+    assert.deepEqual([metadata?.name, metadata?.license, metadata?.version, metadata?.icon],
+        ['Sample', 'MIT', '1.1.0', icon]);
+
+    const cache = openCache();
+    await cache.put(hex(bytes), bytes);
+    time += 86_400_000;
+    assert.ok(await cache.get(hex(bytes)));
+    await cache.close();
+    const file = await read();
+    assert.equal(file.storedAt, stored, 'reading the copy does not move its time');
+    assert.equal(file.metadata?.name, 'Sample');
+    assert.match(fileFacts(file, 'ja'), /^ファイルサイズ: 2\d\d B · キャッシュ日時: 2026\/12\/01 /);
+    assert.match(fileFacts({bytes: 1536, storedAt: null}, 'ja'), /^ファイルサイズ: 1\.5 KB · キャッシュ日時: なし/);
+    assert.equal(fileFacts({}, 'ja'), 'ファイルサイズ: 不明');
 });

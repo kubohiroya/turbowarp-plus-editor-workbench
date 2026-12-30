@@ -13,12 +13,14 @@ export function executionChoice(document: Document, locale: string, id: string, 
     const box = document.createElement('fieldset');
     box.setAttribute('data-extension-execution-choice', '');
     const legend = document.createElement('legend');
-    legend.textContent = label('実行モードの選択', 'Choose the execution mode');
+    legend.textContent = label('実行モード', 'Execution mode');
     const note = document.createElement('p');
     note.textContent = label(
-        'この機能拡張はサンドボックスの内でも外でも動きますが、どちらで使っていたかが作品に記録されていません。サンドボックス外でだけ使える機能があります。これまで外で使っていた作品では「サンドボックス外」を選んでください。実行の許可は、作品を読み込むときに改めて確認します。',
-        'This extension runs both sandboxed and unsandboxed, and the project does not record which one it used. Some features work only unsandboxed. If the project has been running it unsandboxed, choose Unsandboxed. Permission is asked again when the project loads.');
-    box.append(legend, note);
+        '作品にどちらで動かすかの記録がありません。サンドボックス外でだけ使える機能があるため、これまで外で使っていた作品では「サンドボックス外」を選んでください。',
+        'The project does not record which one it used. Some features work only unsandboxed, so choose Unsandboxed if the project has been running it that way.');
+    const modes = document.createElement('div');
+    modes.className = 'tw-extension-modes';
+    box.append(legend, note, modes);
     for (const [mode, text] of [
         ['sandboxed', label('サンドボックス内', 'Sandboxed')],
         ['unsandboxed', label('サンドボックス外', 'Unsandboxed')]
@@ -33,9 +35,7 @@ export function executionChoice(document: Document, locale: string, id: string, 
         const row = document.createElement('label');
         row.htmlFor = input.id;
         row.append(input, ` ${text}`);
-        const line = document.createElement('div');
-        line.append(row);
-        box.append(line);
+        modes.append(row);
     }
     return box;
 }

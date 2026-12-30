@@ -11,11 +11,18 @@
  * both sandboxed and unsandboxed when the project does not record it, plans again with only the rows left
  * selected (a plan with any blocked step cannot be applied), and applies it through the same path
  * as the extensions screen.
+ *
+ * Each extension is drawn with the row every list of extensions uses. Under it come only the
+ * version change, what the person has to answer and what stops it; the rest is folded away.
  */
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
+import {fileFacts, sizeChange, type ExtensionFile} from './extension-files.js';
 import {executionChoice, type ExecutionMode} from './execution-choice.js';
+import {diagnosticElement, diagnosticText, failureText, foldedList} from './extension-diagnostics.js';
 import {applyExtensionPlan} from './extension-update-form.js';
-import type {ProjectExtension, ProjectExtensionUpgrade, ProjectExtensionUpgradePlan, createExtensionUpdates}
+import {removeExtensionRows, renderExtensionRows} from './extension-rows.js';
+import type {ExtensionMetadata} from '@kubohiroya/turbowarp-extension-security-dialog';
+import type {ListedExtension, ProjectExtension, ProjectExtensionUpgrade, ProjectExtensionUpgradePlan, createExtensionUpdates}
     from './extension-updates.js';
 
 type Updates = ReturnType<typeof createExtensionUpdates>;
@@ -23,9 +30,6 @@ type Updates = ReturnType<typeof createExtensionUpdates>;
 /** Whether the person can select a row: it changes something and nothing blocks it. */
 export const isUpgradable = (item: ProjectExtensionUpgrade) =>
     item.blockedBy.length === 0 && item.step.change !== 'none';
-
-/** Diagnostics a person can clear by confirming the change in how the extension runs. */
-const executionCodes = new Set(['EXECUTION_WIDENED', 'CAPABILITIES_CHANGED']);
 
 /** What a row promises: the code and where it is loaded from. A re-plan must promise the same. */
 const promise = (item: ProjectExtensionUpgrade) =>
@@ -41,7 +45,6 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
         for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
         return node;
     };
-    const severities = {error: label('エラー', 'Error'), warning: label('警告', 'Warning'), info: label('情報', 'Info')};
     const sourceText = (source: ProjectExtension['source']) =>
         source.kind === 'npm' ? `npm ${source.package}@${source.version}` :
             source.kind === 'github' ? `GitHub ${source.repository} ${source.tag}` :
@@ -51,23 +54,26 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
     const controller = new AbortController();
     const form = make('form', undefined, {'data-testid': 'project-extension-upgrades'});
     form.append(make('p', label(
-        '作品が埋め込んでいる、または依存している機能拡張を、それぞれ互換性のある最新の公開版へまとめて更新します。更新後は公開元から機能拡張ローダーが読み込む形式（HTTPS から取得・キャッシュ可）で保存します。',
-        'Upgrade every extension this project embeds or depends on to its newest compatible published release, in one pass. Each is then stored as a reference the Extension Loader fetches from its published source (HTTPS, caching allowed).')));
-    const notes = make('ul');
-    for (const text of [
+        '互換性のある最新の公開版へ、選んだ機能拡張をまとめて更新します。',
+        'Upgrade the selected extensions to their newest compatible published releases.')));
+    form.append(foldedList(document, label('更新のしくみ', 'How upgrading works'), [
         label('互換性は版番号（^ の範囲）で判断します。新しいメジャー版があっても自動では移りません。',
             'Compatibility follows the version number (the ^ range). A newer major version is reported but never chosen.'),
+        label('更新後は、公開元から機能拡張ローダーが読み込む形式（HTTPS から取得・キャッシュ可）で保存します。',
+            'Each is then stored as a reference the Extension Loader fetches from its published source (HTTPS, caching allowed).'),
         label('新しいコードは、作品を読み込み直すときに機能拡張ローダーが改めて実行の許可を確認します。',
             'The Extension Loader asks again for permission to run the new code when the project reloads.')
-    ]) notes.append(make('li', text));
-    form.append(notes);
-    const list = make('ul', undefined, {'data-extension-list': ''});
+    ].map(text => make('li', text))));
+    // The look of the rows is the security dialog's, which styles them inside its own review element.
+    const review = make('div', undefined, {class: 'twextsec-review'});
+    const list = make('ul', undefined, {'data-extension-list': '', class: 'twextsec-rows'});
+    review.append(list);
     const status = make('p', label('互換性のある公開版を確認中…', 'Looking for compatible releases…'), {role: 'status'});
     const cancel = make('button', label('キャンセル', 'Cancel'), {type: 'button'});
     cancel.onclick = close;
     const upgrade = make('button', label('アップグレード', 'Upgrade'), {type: 'submit'});
     upgrade.disabled = true;
-    form.append(list, status, dialogActions(document, dialogAction(cancel, 'cancel'), dialogAction(upgrade, 'confirm')));
+    form.append(review, status, dialogActions(document, dialogAction(cancel, 'cancel'), dialogAction(upgrade, 'confirm')));
 
     /** IDs whose suggested source the person confirmed. */
     const confirmed = new Set<string>();
@@ -79,126 +85,124 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
     const deselected = new Set<string>();
     let shown: ProjectExtensionUpgradePlan | undefined;
     let busy = false;
+    /** The extensions of the project, shown while the releases are looked up. */
+    let extensions: readonly ListedExtension[] = [];
+    let described: ReadonlyMap<string, ExtensionMetadata> = new Map();
+    let files: ReadonlyMap<string, ExtensionFile> = new Map();
+    let controls = new Map<string, HTMLElement>();
+    const draw = () => {
+        const upgrades = new Map(shown?.upgrades.map(item => [item.id, item]));
+        const listed = new Map(extensions.map(item => [item.id, item]));
+        renderExtensionRows(list, locale, [...new Set([...listed.keys(), ...upgrades.keys()])].map(id => {
+            const item = upgrades.get(id);
+            const current = listed.get(id) ?? item!.current;
+            const known = described.get(id);
+            if (!controls.has(id)) controls.set(id, make('div'));
+            const file = files.get(id);
+            return {id, listed: known !== undefined, ...(file ? {file: fileFacts(file, locale)} : {}),
+                metadata: {...(listed.get(id)?.metadata ?? {id, version: current.version}), ...file?.metadata, ...known},
+                details: metadata => [...(metadata.version ? [] : [unknownVersion]), sourceText(current.source)].join(' · '),
+                pick: {checked: item !== undefined && isUpgradable(item) && !deselected.has(id),
+                    disabled: busy || !item || !isUpgradable(item),
+                    onToggle: () => {
+                        if (!deselected.delete(id)) deselected.add(id);
+                        upgrade.disabled = busy || !selectedIds().length;
+                        draw();
+                    }},
+                controls: controls.get(id)!};
+        }));
+    };
     const selectedIds = () => shown ? shown.upgrades.filter(item => isUpgradable(item) && !deselected.has(item.id))
         .map(item => item.id) : [];
     const setBusy = (value: boolean) => {
         busy = value;
-        for (const input of list.querySelectorAll('input')) input.disabled = value || input.hasAttribute('data-unavailable');
+        for (const element of controls.values()) for (const input of element.querySelectorAll('input')) input.disabled = value;
+        draw();
         upgrade.disabled = value || !selectedIds().length;
     };
 
-    const renderRow = (item: ProjectExtensionUpgrade) => {
-        const {current, step} = item;
-        const row = make('li', undefined, {'data-extension-id': item.id});
-        const select = make('input', undefined, {type: 'checkbox', 'data-extension-select': ''});
-        select.id = `extension-upgrade-${item.id}`;
-        const upgradable = isUpgradable(item);
-        select.checked = upgradable && !deselected.has(item.id);
-        if (!upgradable) select.setAttribute('data-unavailable', '');
-        select.disabled = !upgradable;
-        select.onchange = () => {
-            if (select.checked) deselected.delete(item.id); else deselected.add(item.id);
-            upgrade.disabled = busy || !selectedIds().length;
-        };
-        const title = make('label', undefined, {for: select.id});
-        title.append(select, ` ${item.id}`);
-        row.append(make('h3'));
-        row.firstElementChild!.append(title);
-        // A confirmed header suggestion is what the installed version is taken from.
-        const from = step.from.version ?? current.version ??
-            (item.needsConfirmation ? undefined : current.suggestedReference?.version) ?? unknownVersion;
-        const to = step.to.version ?? unknownVersion;
-        const summary = step.change === 'none' ? `${from} · ${label('変更なし', 'No change')}` :
-            step.change === 'version' || step.change === 'version-and-format' ? `${from} → ${to}` :
-                `${from} → ${to} · ${label('保存形式のみ変更', 'Stored form only')}`;
-        row.append(make('p', summary, {'data-extension-versions': ''}));
-        row.append(make('p', `${sourceText(current.source)} → ${sourceText(step.to.source)}`));
-
-        const suggestion = current.suggestedReference;
-        if (suggestion) {
-            // Code of unknown source names where it says it comes from. It is used only once the person confirms it.
-            const box = make('fieldset', undefined, {'data-extension-suggestion': ''});
-            box.append(make('legend', suggestion.basis === 'address' ?
-                label('読み込み元のアドレスが示す取得元の候補', 'Source named by the address it is loaded from') :
-                label('コード冒頭に書かれた取得元の候補', 'Source named in the code header')));
-            const facts = make('dl');
-            for (const [name, value] of [
-                ['ID', item.id],
-                [label('版', 'Version'), suggestion.version ?? unknownVersion],
-                ...(suggestion.package ? [[label('npm パッケージ', 'npm package'), suggestion.package]] : []),
-                ...(suggestion.repository ? [[label('リポジトリ', 'Repository'), suggestion.repository]] : [])
-            ]) facts.append(make('dt', name), make('dd', value));
-            box.append(facts);
-            const confirm = make('input', undefined, {type: 'checkbox', 'data-extension-confirm': ''});
-            confirm.id = `extension-upgrade-confirm-${item.id}`;
-            confirm.checked = confirmed.has(item.id);
-            confirm.onchange = () => {
-                if (confirm.checked) confirmed.add(item.id); else confirmed.delete(item.id);
-                void plan();
-            };
-            const confirmLabel = make('label', undefined, {for: confirm.id});
-            confirmLabel.append(confirm, ` ${label(
-                'この取得元と版がこの機能拡張のものであることを確認しました',
-                'I confirm this source and version belong to this extension')}`);
-            box.append(confirmLabel);
-            row.append(box);
-        }
-        if (item.needsExecutionConfirmation || executionConfirmed.has(item.id)) {
-            // A wider execution mode is requested only for an ID the person confirmed; the Loader still asks.
-            const box = make('fieldset', undefined, {'data-extension-execution': ''});
-            box.append(make('legend', label('実行条件の変更', 'Change in how it runs')));
-            // While the step is blocked its target still shows the current runtime; the diagnostics name the change.
-            const changes = make('ul');
-            for (const note of step.diagnostics.filter(note => executionCodes.has(note.code)))
-                changes.append(make('li', note.message, {'data-code': note.code}));
-            if (!item.needsExecutionConfirmation) {
-                const executionText = (value: string) => value === 'unsandboxed' ?
-                    label('サンドボックス外', 'Unsandboxed') : label('サンドボックス内', 'Sandboxed');
-                changes.append(make('li', `${label('実行', 'Execution')}: ${executionText(step.from.execution)} → ${executionText(step.to.execution)}`));
-                const added = step.to.capabilities.filter(name => !step.from.capabilities.includes(name));
-                if (added.length) changes.append(make('li', `${label('追加される権限', 'New capabilities')}: ${added.join(', ')}`));
-            }
-            box.append(changes);
-            const allow = make('input', undefined, {type: 'checkbox', 'data-extension-execution-confirm': ''});
-            allow.id = `extension-upgrade-execution-${item.id}`;
-            allow.checked = executionConfirmed.has(item.id);
-            allow.onchange = () => {
-                if (allow.checked) executionConfirmed.add(item.id); else executionConfirmed.delete(item.id);
-                void plan();
-            };
-            const allowLabel = make('label', undefined, {for: allow.id});
-            allowLabel.append(allow, ` ${label(
-                'この実行条件での更新を求めます（作品を読み込むときに、機能拡張ローダーが改めて許可を確認します）',
-                'Request this change (the Extension Loader still asks for permission when the project loads)')}`);
-            box.append(allowLabel);
-            row.append(box);
-        }
-        if (item.needsExecutionChoice || executionChosen.has(item.id)) row.append(executionChoice(document, locale, item.id,
-            executionChosen.get(item.id), mode => { executionChosen.set(item.id, mode); void plan(); }));
-        const diagnostics = step.diagnostics.filter(note => note.code !== 'EXECUTION_UNRECORDED' &&
-             !(note.code === 'SOURCE_SUGGESTED' && suggestion) &&
-            !(executionCodes.has(note.code) && row.querySelector('[data-extension-execution]')));
-        if (diagnostics.length) {
-            const notes = make('ul');
-            for (const note of diagnostics) notes.append(make('li', `${severities[note.severity]}: ${note.message}`,
-                {'data-severity': note.severity, 'data-code': note.code}));
-            row.append(notes);
-        }
-        if (item.blockedBy.length) row.append(make('p', item.needsConfirmation ?
-            label('取得元を確認するまでアップグレードできません。', 'Confirm the source to upgrade this extension.') :
-            item.needsExecutionChoice ?
-                label('実行モードを選ぶまでアップグレードできません。', 'Choose the execution mode to upgrade this extension.') :
-            item.needsExecutionConfirmation ?
-                label('実行条件の変更を確認するまでアップグレードできません。', 'Confirm the change in how it runs to upgrade this extension.') :
-                label('この機能拡張はアップグレードできません。', 'This extension cannot be upgraded.'), {'data-extension-blocked': ''}));
+    const question = (type: string, id: string, checked: boolean, text: string, change: (checked: boolean) => void) => {
+        const input = make('input', undefined, {type: 'checkbox', [type]: ''});
+        input.id = `${type}-${id}`;
+        input.checked = checked;
+        input.onchange = () => { change(input.checked); void plan(); };
+        const row = make('label', undefined, {for: input.id});
+        row.append(input, ` ${text}`);
         return row;
     };
 
+    /** What this screen adds under an extension's row. */
+    const renderControls = (item: ProjectExtensionUpgrade) => {
+        const {current, step} = item;
+        const box = make('div', undefined, {class: 'tw-extension-upgrade'});
+        const suggestion = current.suggestedReference;
+        // A confirmed header suggestion is what the installed version is taken from.
+        const from = step.from.version ?? current.version ?? suggestion?.version ?? unknownVersion;
+        const to = step.to.version ?? unknownVersion;
+        if (step.change !== 'none') box.append(make('p', step.change === 'version' || step.change === 'version-and-format' ?
+            `${from} → ${to}` : `${from} · ${label('保存形式のみ変更', 'Stored form only')}`, {'data-extension-versions': ''}));
+        // The row says where the code in use comes from; this is where the new code does.
+        if (step.to.source.kind !== 'unknown' && step.change !== 'none') box.append(make('p',
+            `${label('更新後の取得元', 'New source')}: ${sourceText(step.to.source)}`, {class: 'tw-extension-facts'}));
+        if (step.change === 'none' && !item.blockedBy.length) box.append(make('p', label('更新はありません', 'No upgrade available'),
+            {'data-extension-versions': ''}));
+
+        const sizes = step.to.sha256 === step.from.sha256 ? undefined : sizeChange(
+            files.get(item.id)?.bytes ?? extensions.find(({id}) => id === item.id)?.bytes, updates.publishedBytes(step.to.sha256), locale);
+        if (sizes) box.append(make('p', sizes, {'data-extension-sizes': '', class: 'tw-extension-facts'}));
+
+        // Code of unknown source names where it says it comes from. It is used only once the person confirms it.
+        if (suggestion) {
+            const name = `${suggestion.package ?? suggestion.repository ?? suggestion.reference} ${suggestion.version ?? unknownVersion}`;
+            const row = question('data-extension-confirm', item.id, confirmed.has(item.id),
+                label(`取得元は ${name} で正しい`, `The source is ${name}`),
+                checked => { if (checked) confirmed.add(item.id); else confirmed.delete(item.id); });
+            row.setAttribute('data-extension-suggestion', '');
+            box.append(row);
+        }
+        // A wider execution mode is requested only for an ID the person confirmed; the Loader still asks.
+        if (item.needsExecutionConfirmation || executionConfirmed.has(item.id)) {
+            const widened = step.diagnostics.some(note => note.code === 'EXECUTION_WIDENED');
+            const added = step.diagnostics.filter(note => note.code === 'CAPABILITIES_CHANGED').map(note => diagnosticText(note, locale));
+            const row = make('div', undefined, {'data-extension-execution': ''});
+            for (const message of added) row.append(make('p', message, {'data-code': 'CAPABILITIES_CHANGED'}));
+            row.append(question('data-extension-execution-confirm', item.id, executionConfirmed.has(item.id), widened ?
+                label('サンドボックス外で動く版への更新を認める', 'Allow a release that runs unsandboxed') :
+                label('追加される権限での更新を認める', 'Allow the new capabilities'),
+            checked => { if (checked) executionConfirmed.add(item.id); else executionConfirmed.delete(item.id); }));
+            box.append(row);
+        }
+        if (item.needsExecutionChoice || executionChosen.has(item.id)) box.append(executionChoice(document, locale, item.id,
+            executionChosen.get(item.id), mode => { executionChosen.set(item.id, mode); void plan(); }));
+
+        const asked = item.needsConfirmation || item.needsExecutionConfirmation || item.needsExecutionChoice;
+        if (item.blockedBy.length) box.append(make('p', item.needsConfirmation ?
+            label('取得元を確認すると、更新先を調べます。', 'Confirm the source to look for a release.') :
+            item.needsExecutionChoice ? label('実行モードを選ぶと更新できます。', 'Choose the execution mode to upgrade.') :
+                item.needsExecutionConfirmation ? label('更新を認めると選べます。', 'Allow the change to upgrade.') :
+                    label('この機能拡張はアップグレードできません。', 'This extension cannot be upgraded.'),
+        {'data-extension-blocked': ''}));
+        // Losing part of an extension is said openly even when it does not stop the upgrade.
+        const open = step.diagnostics.filter(note => note.code === 'VARIANT_REPLACED' || (note.severity === 'error' && !asked));
+        for (const note of open) box.append(make('p', diagnosticText(note, locale),
+            {'data-extension-reason': note.code}));
+        const rest = step.diagnostics.filter(note => note.code !== 'EXECUTION_UNRECORDED' && !open.includes(note));
+        if (rest.length) box.append(foldedList(document, label(`詳細（${rest.length}件）`, `Details (${rest.length})`),
+            rest.map(note => diagnosticElement(document, note, locale))));
+        return box;
+    };
+
+    const drawControls = (result: ProjectExtensionUpgradePlan) => {
+        controls = new Map(result.upgrades.map(item => [item.id, renderControls(item)]));
+        draw();
+    };
     const render = (result: ProjectExtensionUpgradePlan) => {
         shown = result;
-        list.replaceChildren(...result.upgrades.map(renderRow));
+        drawControls(result);
         status.textContent = !result.upgrades.length ? label('使用中の機能拡張はありません。', 'No extensions in use.') :
-            !result.upgrades.some(isUpgradable) ? label('アップグレードできる機能拡張はありません。', 'No extension can be upgraded.') :
+            !result.upgrades.some(isUpgradable) ? result.upgrades.some(item =>
+                item.needsConfirmation || item.needsExecutionConfirmation || item.needsExecutionChoice) ?
+                label('確認が必要な機能拡張があります。各項目に答えると更新できます。', 'Some extensions need your answer before they can be upgraded.') : label('アップグレードできる機能拡張はありません。', 'No extension can be upgraded.') :
                 updates.opensInNewPage(result.upgrades.filter(isUpgradable).map(item => item.step)) ?
                     label('アップグレードすると、更新した作品を新しいタブで開きます。このタブの作品は元のままです。新しいタブの作品は未保存です。',
                         'Upgrading opens the upgraded project in a new tab; the project in this tab stays as it is. The new tab\'s project is unsaved.') :
@@ -221,7 +225,7 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
             const result = await updates.planUpgrades(choices(), controller.signal);
             if (!controller.signal.aborted) render(result);
         } catch (error) {
-            if (!controller.signal.aborted) status.textContent = (error as Error).message;
+            if (!controller.signal.aborted) status.textContent = failureText(error, locale);
         } finally {
             if (!controller.signal.aborted) {
                 setBusy(false);
@@ -230,6 +234,25 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
         }
     }
     void plan();
+    // Names and pictures come from the code and the host's catalog, and neither holds the plan up.
+    void updates.list(controller.signal).then(async found => {
+        if (controller.signal.aborted) return;
+        extensions = found;
+        draw();
+        await Promise.all([
+            updates.describe(found, controller.signal).then(value => {
+                described = value;
+                if (!controller.signal.aborted) draw();
+            }),
+            updates.files(found, controller.signal).then(value => {
+                files = value;
+                if (controller.signal.aborted) return;
+                draw();
+                // A size change shown as unknown can be said now; a plan under way draws it itself.
+                if (shown && !busy && !list.contains(document.activeElement)) drawControls(shown);
+            })
+        ]);
+    }).catch(() => { /* The plan reports what is wrong with the project. */ });
 
     form.onsubmit = async event => {
         event.preventDefault();
@@ -255,11 +278,11 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
                 () => controller.signal.aborted);
             if (message !== undefined) status.textContent = message;
         } catch (error) {
-            if (!controller.signal.aborted && form.isConnected) status.textContent = (error as Error).message;
+            if (!controller.signal.aborted && form.isConnected) status.textContent = failureText(error, locale);
         } finally {
             if (!controller.signal.aborted && form.isConnected && busy) setBusy(false);
         }
     };
 
-    return {element: form, dispose() { controller.abort(); }};
+    return {element: form, dispose() { controller.abort(); removeExtensionRows(list); }};
 }
