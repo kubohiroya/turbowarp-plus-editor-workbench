@@ -24,13 +24,13 @@ function openPage(url = 'https://workbench.test') {
 }
 
 /** A verified npm publication, as the toolchain's resolver returns it. */
-function published(version: string) {
+function published(version: string, execution: 'sandboxed' | 'optional' = 'sandboxed') {
     const bytes = encode(bundleOf(version));
     const apiBytes = encode(JSON.stringify({id, formatVersion: 1,
         blocks: [{opcode: 'go', blockType: 'COMMAND', arguments: []}], menus: []}));
     return {
-        distribution: {formatVersion: 1, id, package: packageName, version, name: 'Sample', description: 'Sample',
-            license: 'MIT', execution: 'sandboxed', resources: {schemaVersion: 1, resources: []},
+        distribution: {formatVersion: execution === 'optional' ? 3 : 1, id, package: packageName, version, name: 'Sample', description: 'Sample',
+            license: 'MIT', execution, resources: {schemaVersion: 1, resources: []},
             bundle: {file: 'sample.js', size: bytes.length, sha256: hex(bytes)},
             api: {file: 'extension-manifest.json', size: apiBytes.length, sha256: hex(apiBytes)}},
         source: {provider: 'npm', package: packageName, version, integrity: `sha512-${'A'.repeat(86)}==`},
@@ -70,7 +70,7 @@ async function readBack(bytes: Uint8Array) {
     return {archive, project};
 }
 
-function host(initial: Uint8Array, pageLoaded?: string[]) {
+function host(initial: Uint8Array, pageLoaded?: string[], execution?: 'optional') {
     let current = initial;
     const opened: File[] = [];
     let key = 1;
@@ -84,7 +84,7 @@ function host(initial: Uint8Array, pageLoaded?: string[]) {
         resolve: async reference => {
             resolved.push(reference);
             const version = reference.slice(reference.lastIndexOf('@') + 1);
-            return published(version === 'latest' ? '1.1.0' : version);
+            return published(version === 'latest' ? '1.1.0' : version, execution);
         }
     });
     return {updates, authoring, resolved, loaded, opened,
@@ -296,6 +296,52 @@ test('the screen says new code for a loaded extension opens in a new tab, not a 
             assert.doesNotMatch(status, /new tab/);
         }
     }
+});
+
+test('the screen asks for the mode of a release that runs both ways when the project records none', async t => {
+    const dom = openPage();
+    t.after(() => dom.window.close());
+    const {document} = dom.window;
+    const context = host(await legacySb3(), undefined, 'optional');
+    const view = renderExtensionUpdateForm(document as any, 'en', () => {}, context.updates());
+    t.after(() => view.dispose());
+    document.body.append(view.element);
+    const until = async (condition: () => boolean) => {
+        for (let attempt = 0; attempt < 200 && !condition(); attempt++) await new Promise(resolve => setTimeout(resolve, 5));
+        assert.ok(condition());
+    };
+    const button = (text: string) => [...document.querySelectorAll('button')].find(item => item.textContent === text)!;
+    const status = () => document.querySelector('[role="status"]')!.textContent!;
+    const check = button('Check Changes');
+    const apply = button('Apply');
+    const radios = () => [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    await until(() => !check.disabled);
+    const version = document.getElementById(`extension-version-${id}`) as HTMLSelectElement;
+    const reference = document.getElementById(`extension-reference-${id}`) as HTMLInputElement;
+    version.value = 'latest';
+    version.dispatchEvent(new dom.window.Event('change'));
+    reference.value = packageName;
+    reference.dispatchEvent(new dom.window.Event('input'));
+    check.click();
+    await until(() => radios().length === 2 && !check.disabled);
+    assert.deepEqual(radios().map(input => input.checked), [false, false]);
+    assert.match(status(), /Choose the execution mode/);
+    assert.equal(apply.disabled, true);
+
+    radios().find(input => input.value === 'unsandboxed')!.click();
+    assert.equal(apply.disabled, true, 'a choice is checked before it is applied');
+    check.click();
+    await until(() => !apply.disabled);
+    assert.match(document.querySelector('[data-extension-plan]')!.textContent!, /Execution mode · Not recorded → Unsandboxed/);
+    (view.element as unknown as HTMLFormElement).requestSubmit();
+    await until(() => context.loaded.length === 1);
+    const {archive, project} = await readBack(context.loaded[0].bytes);
+    assert.equal((await listProjectExtensions(archive, project))[0].execution, 'unsandboxed');
+
+    // Another version may not run both ways, so editing the request takes the question back.
+    version.value = 'keep';
+    version.dispatchEvent(new dom.window.Event('change'));
+    assert.equal(radios().length, 0);
 });
 
 test('the screen shows execution conditions for an update with unchanged code', async t => {

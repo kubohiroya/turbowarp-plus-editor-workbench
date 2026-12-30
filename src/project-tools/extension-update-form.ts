@@ -9,6 +9,9 @@
 import {dialogAction, dialogActions} from '@kubohiroya/turbowarp-plus-editor-windows';
 import {showProjectLoadFailure} from '../project-load-failure.js';
 import {showNotice} from '../project-notice.js';
+import {diagnosticList, failureText, foldedList} from './extension-diagnostics.js';
+import {fileFacts, sizeChange, type ExtensionFile} from './extension-files.js';
+import {executionChoice, type ExecutionMode} from './execution-choice.js';
 import {extensionSettingsButtons, unlistedExtensionSettings, type ExtensionSettings} from '../extension-settings.js';
 import {removeExtensionRows, renderExtensionRows, type ExtensionRowView} from './extension-rows.js';
 import {changesCode, stepRuntime} from './extension-updates.js';
@@ -53,7 +56,6 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         'embedded-file': label('SB3 内のファイル', 'File in the SB3'),
         'embedded-data': label('作品 JSON 内のデータ', 'Data in the project JSON')
     };
-    const severities = {error: label('エラー', 'Error'), warning: label('警告', 'Warning'), info: label('情報', 'Info')};
     const allowanceLabels: Record<Allowance, string> = {
         allowBreakingApi: label('互換性のない変更を承知で進める', 'Proceed despite the incompatible changes'),
         allowExecutionChange: label('より広い実行条件を要求する（実行の許可は作品の再読み込み時に確認します）',
@@ -74,21 +76,20 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
     form.append(make('p', label(
         '使用中の機能拡張の版と保存形式を変更できます。「変更内容を確認」で取得と検査を行い、「適用」で編集中の作品を変更します。',
         'Change the version and stored form of the extensions this project uses. Check the changes to fetch and verify them, then apply them to the open project.')));
-    const notes = make('ul');
-    for (const text of [
+    form.append(foldedList(document, label('保存形式について', 'About stored forms'), [
         label('HTTPS からの取得は、作品を初めて開くときに配信元へ接続します。キャッシュは常に残るとは限らず、オフラインで開けることは保証されません。',
             'A reference is fetched from its address the first time the project is opened. A cached copy may not be kept, so opening offline is not guaranteed.'),
         label('埋め込むと SB3 が大きくなります。埋め込んでも、拡張機能自体が使う外部サービスや Plus 固有の機能への依存はなくなりません。',
             'Embedding makes the SB3 larger. It does not remove what the extension itself depends on, such as external services or Plus features.'),
         label('標準の TurboWarp は Plus マニフェストを読みません。取得元・版・実行モードの記録は Plus でだけ使われます。',
             'Standard TurboWarp does not read the Plus manifest; the recorded source, version and execution mode are used by Plus only.')
-    ]) notes.append(make('li', text));
-    form.append(notes);
+    ].map(text => make('li', text))));
     // The look of the rows is the security dialog's, which styles them inside its own review element.
     const review = make('div', undefined, {class: 'twextsec-review'});
     const list = make('ul', undefined, {'data-extension-list': '', class: 'twextsec-rows'});
     review.append(list);
     let views: ExtensionRowView[] = [];
+    let files: ReadonlyMap<string, ExtensionFile> = new Map();
     const draw = () => renderExtensionRows(list, locale, views);
     /** Settings of extensions the project does not list, so that none becomes unreachable. */
     const unlisted = (listed: readonly string[]) => unlistedExtensionSettings(settings, listed).map(([id, own]) =>
@@ -120,6 +121,8 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         format: HTMLSelectElement;
         url: HTMLInputElement;
         allowances: Map<Allowance, HTMLInputElement>;
+        /** Asked only for a release that runs both ways when the project records no mode. */
+        execution?: {box: HTMLFieldSetElement; mode?: ExecutionMode};
         result: HTMLElement;
     }
     const rows: Row[] = [];
@@ -140,7 +143,8 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             .map(([name]) => [name, true]));
         if (version === undefined && !reference && format === row.extension.format && url === undefined) return undefined;
         return {...(version ? {version} : {}), ...(reference ? {reference} : {}),
-            ...(format !== row.extension.format ? {format} : {}), ...(url ? {url} : {}), ...allowances};
+            ...(format !== row.extension.format ? {format} : {}), ...(url ? {url} : {}), ...allowances,
+            ...(row.execution?.mode ? {execution: row.execution.mode} : {})};
     };
     const requests = () => Object.fromEntries(rows.flatMap(row => {
         const value = request(row);
@@ -149,7 +153,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
     const setBusy = (value: boolean) => {
         busy = value;
         for (const row of rows) for (const input of [row.version, row.exact, row.reference, row.format, row.url,
-            ...row.allowances.values()]) input.disabled = value;
+            ...row.allowances.values(), ...(row.execution?.box.querySelectorAll('input') ?? [])]) input.disabled = value;
         check.disabled = value || !rows.length;
         if (value) apply.disabled = true;
     };
@@ -158,16 +162,21 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         const {from, to} = step;
         const versions = `${from.version ?? row.extension.metadata?.version ?? label('版不明', 'unknown version')} → ${to.version ?? label('版不明', 'unknown version')}`;
         const summary = step.change === 'none' ? label('変更なし', 'No change') :
-            `${versions} · ${formatLabels[from.format]} → ${formatLabels[to.format]}`;
+            `${versions} · ${from.format === to.format ? '' : `${formatLabels[from.format]} → `}${formatLabels[to.format]}`;
         const result = row.result;
         result.replaceChildren(make('p', summary));
-        result.append(make('p', (to.sha256 ? `SHA-256 ${to.sha256}` : label('SHA-256 不明', 'Unknown SHA-256')) + (to.url ? ` · ${to.url}` : '') + ` · ${sourceText(to.source)}`));
+        const sizes = changesCode(step) ? sizeChange(files.get(step.id)?.bytes ?? row.extension.bytes,
+            updates.publishedBytes(to.sha256), locale) : undefined;
+        if (sizes) result.append(make('p', sizes, {'data-extension-sizes': '', class: 'tw-extension-facts'}));
+        result.append(make('p', (to.sha256 ? `SHA-256 ${to.sha256}` : label('SHA-256 不明', 'Unknown SHA-256')) + (to.url ? ` · ${to.url}` : '') + ` · ${sourceText(to.source)}`, {class: 'tw-extension-facts'}));
         const fromRuntime = stepRuntime(from);
         const toRuntime = stepRuntime(to);
+        // The toolchain reports unrecorded code as sandboxed; the person was asked because that is not known.
+        const chosen = row.execution?.mode !== undefined;
         const executionChanged = fromRuntime.execution !== undefined && toRuntime.execution !== undefined &&
-            fromRuntime.execution !== toRuntime.execution;
+            (chosen || fromRuntime.execution !== toRuntime.execution);
         if (executionChanged) result.append(make('p',
-            `${label('実行モード', 'Execution mode')} · ${executionText(fromRuntime.execution)} → ${executionText(toRuntime.execution)}`));
+            `${label('実行モード', 'Execution mode')} · ${chosen ? label('記録なし', 'Not recorded') : executionText(fromRuntime.execution)} → ${executionText(toRuntime.execution)}`));
         let runtimeChanged = executionChanged;
         for (const [field, title] of [
             ['dependencies', label('依存拡張', 'Extension dependencies')],
@@ -182,12 +191,16 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         if (changesCode(step) || runtimeChanged) result.append(make('p', label(
             '更新後の拡張を実行できるか、作品を読み込み直すときに確認します。',
             'Execution permission for the updated extension is checked when the project reloads.')));
-        const diagnostics = make('ul');
-        for (const item of step.diagnostics) {
-            diagnostics.append(make('li', `${severities[item.severity]}: ${item.message}`, {'data-severity': item.severity,
-                'data-code': item.code}));
+        // An unrecorded mode is asked below instead.
+        result.append(...diagnosticList(document, step.diagnostics.filter(note => note.code !== 'EXECUTION_UNRECORDED'), locale));
+        if (step.diagnostics.some(item => item.code === 'EXECUTION_UNRECORDED') && !row.execution) {
+            const execution: NonNullable<Row['execution']> = {box: executionChoice(document, locale, step.id, undefined, mode => {
+                execution.mode = mode;
+                invalidate();
+            })};
+            row.execution = execution;
+            result.parentElement!.insertBefore(execution.box, result);
         }
-        if (step.diagnostics.length) result.append(diagnostics);
         for (const item of step.diagnostics) {
             const name = acceptable[item.code as keyof typeof acceptable];
             if (!name || item.severity !== 'error' || row.allowances.has(name)) continue;
@@ -215,12 +228,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
                         label('コードを取得できませんでした', 'The code could not be read')].join(' · ')});
             const own = settings.filter(entry => entry.settingsFor === extension.id);
             if (own.length) item.append(extensionSettingsButtons(document, locale, close, own));
-            if (extension.diagnostics.length) {
-                const notes = make('ul');
-                for (const note of extension.diagnostics) notes.append(make('li', `${severities[note.severity]}: ${note.message}`,
-                    {'data-severity': note.severity, 'data-code': note.code}));
-                item.append(notes);
-            }
+            item.append(...diagnosticList(document, extension.diagnostics, locale));
             const id = (name: string) => `extension-${name}-${extension.id}`;
             const field = (title: string, control: HTMLElement, name: string) => {
                 control.id = id(name);
@@ -259,6 +267,8 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             const edit = () => {
                 for (const allowance of row.allowances.values()) allowance.parentElement?.remove();
                 row.allowances.clear();
+                row.execution?.box.remove();
+                delete row.execution;
                 sync();
                 invalidate();
             };
@@ -278,6 +288,16 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         views.push(...unlisted(extensions.map(extension => extension.id)));
         draw();
         check.disabled = !rows.length;
+        void updates.files?.(extensions, controller.signal).then(found => {
+            if (controller.signal.aborted) return;
+            files = found;
+            views = views.map(view => {
+                const file = found.get(view.id);
+                return file ? {...view, file: fileFacts(file, locale),
+                    metadata: {...view.metadata, ...file.metadata, ...(view.listed ? view.metadata : {})}} : view;
+            });
+            draw();
+        });
         // The catalog may be slow or unavailable, so the rows never wait for it.
         void updates.describe?.(extensions, controller.signal).then(found => {
             if (controller.signal.aborted || !found.size) return;
@@ -291,7 +311,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
         if (controller.signal.aborted) return;
         views = unlisted([]);
         draw();
-        status.textContent = error.message;
+        status.textContent = failureText(error, locale);
     });
 
     check.onclick = async () => {
@@ -313,7 +333,9 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             }
             plan = result;
             const reload = result.steps.some(step => step.change !== 'none');
-            status.textContent = result.blocked ?
+            status.textContent = result.steps.some(step => step.diagnostics.some(item => item.code === 'EXECUTION_UNRECORDED')) ?
+                label('実行モードを選んで、もう一度「変更内容を確認」を押してください。', 'Choose the execution mode, then check the changes again.') :
+                result.blocked ?
                 label('適用できない変更があります。内容を確かめてください。', 'Some changes cannot be applied. Review them.') :
                 updates.opensInNewPage(result.steps) ?
                     label('適用すると、変更した作品を新しいタブで開きます。このタブの作品は元のままです。新しいタブの作品は未保存です。',
@@ -323,7 +345,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
                     label('適用後の作品は未保存です。保存は通常の保存操作で行います。',
                         'The project is unsaved after applying. Save it as usual.')].filter(Boolean).join(' ');
         } catch (error) {
-            if (!controller.signal.aborted) status.textContent = error.message;
+            if (!controller.signal.aborted) status.textContent = failureText(error, locale);
         } finally {
             if (!controller.signal.aborted) {
                 setBusy(false);
@@ -396,6 +418,7 @@ export async function applyExtensionPlan(document: Document, locale: string, upd
             code === 'PROJECT_REPLACED' ? label(
                 '別の作品が開かれました。この画面を開き直してください。',
                 'Another project was opened. Open this screen again.') :
-                `${label('適用できませんでした。作品は元のままです。', 'Could not apply the changes; the project is unchanged.')} ${(error as Error)?.message ?? ''}`;
+                locale.startsWith('ja') ? (console.error(error), '適用できませんでした。作品は元のままです。') :
+                    `Could not apply the changes; the project is unchanged. ${(error as Error)?.message ?? ''}`;
     }
 }

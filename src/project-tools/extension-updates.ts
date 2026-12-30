@@ -19,13 +19,14 @@ import type {ProjectArchive, ProjectExtension, ProjectExtensionPlan, ProjectExte
 import {listPublishedExtensionVersions, resolvePublishedExtension} from '@kubohiroya/sb3-toolchain/web-distribution';
 import {discoverManifest} from '@kubohiroya/turbowarp-extension-loader';
 import type {ExtensionMetadata, PreviewCatalog} from '@kubohiroya/turbowarp-extension-security-dialog';
-import {carriedMetadata, catalogMetadata} from './extension-descriptions.js';
+import {matchesDigest, readCachedCode, type CachedCode, type ExtensionFile} from './extension-files.js';
+import {codeMetadata, carriedMetadata, catalogMetadata} from './extension-descriptions.js';
 
 export type {ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanStep, ProjectExtensionRequest,
     ProjectExtensionUpgrade, ProjectExtensionUpgradePlan};
 
 /** An extension of the project, with what its own code says about it. */
-export type ListedExtension = ProjectExtension & {readonly metadata?: ExtensionMetadata};
+export type ListedExtension = ProjectExtension & {readonly metadata?: ExtensionMetadata; readonly bytes?: number};
 
 type Resolve = NonNullable<ProjectExtensionPlanOptions['resolve']>;
 type ListVersions = NonNullable<ProjectExtensionPlanOptions['listVersions']>;
@@ -39,6 +40,8 @@ export interface ExtensionUpgradeChoices {
      * not granted: the Extension Loader still asks before running the new code.
      */
     allowExecutionChange?: readonly string[];
+    /** The mode the person chose, by ID, for releases that run both sandboxed and unsandboxed. */
+    execution?: Readonly<Record<string, ProjectExtension['execution']>>;
     /** Plan only these IDs; by default every extension the project uses. */
     only?: readonly string[];
 }
@@ -79,6 +82,8 @@ export interface ExtensionUpdateHost {
     fetch?: typeof fetch;
     /** The host's extension catalog, for the names and pictures of the extensions it lists. */
     catalog?: PreviewCatalog;
+    /** What this browser keeps a copy of, by SHA-256; by default the Extension Loader's own cache. */
+    cachedCode?(digests: readonly string[]): Promise<ReadonlyMap<string, CachedCode>>;
     /** IDs of the extensions this page has loaded. TurboWarp cannot unload one or load other code under its ID. */
     loadedExtensions?(): Iterable<string>;
     /**
@@ -122,6 +127,12 @@ async function writeSb3(Zip: ZipConstructor, archive: ProjectArchive, project: R
     return zip.generateAsync({type: 'uint8array', compression: 'DEFLATE'});
 }
 
+/** The size of the code a project holds, or that was read from its ordinary address. */
+function codeSize({byteLength, url}: ProjectExtension, fetched: ReadonlyMap<string, Uint8Array>): {bytes?: number} {
+    const bytes = byteLength ?? (url === undefined ? undefined : fetched.get(url)?.byteLength);
+    return bytes === undefined ? {} : {bytes};
+}
+
 const sourceKey = (source: ProjectExtensionPlanStep['to']['source']) => JSON.stringify(source);
 type RuntimeEndpoint = ProjectExtensionPlanStep['from'] & {
     readonly execution?: ProjectExtensionPlanStep['to']['execution'];
@@ -148,6 +159,8 @@ export const changesCode = (step: ProjectExtensionPlanStep) => step.to.sha256 !=
 export function createExtensionUpdates(host: ExtensionUpdateHost) {
     const key = host.projectKey();
     const resolved = new Map<string, ReturnType<Resolve>>();
+    /** Sizes of the published code resolved so far, by SHA-256. */
+    const published = new Map<string, number>();
     const resolve: Resolve = host.resolve ?? ((reference, options) =>
         resolvePublishedExtension(reference, {...options, ...(host.fetch ? {fetchImpl: host.fetch} : {})}));
     const cachedResolve: Resolve = (reference, options) => {
@@ -155,6 +168,7 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
         if (!pending) {
             pending = resolve(reference, options);
             resolved.set(reference, pending);
+            pending.then(({distribution: {bundle}}) => { published.set(bundle.sha256, bundle.size); }, () => {});
             // A failed or cancelled resolution may be tried again.
             pending.catch(() => { if (resolved.get(reference) === pending) resolved.delete(reference); });
         }
@@ -208,12 +222,39 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
                     return response;
                 }});
             assertSameProject();
-            return extensions.map(extension => ({...extension, metadata: carriedMetadata(archive, project, extension, fetched)}));
+            return Promise.all(extensions.map(async extension => ({...extension,
+                metadata: await carriedMetadata(archive, project, extension, fetched), ...codeSize(extension, fetched)})));
         },
         /** What the host's catalog says about the extensions it lists with exactly this code. */
         async describe(extensions: readonly ProjectExtension[], signal: AbortSignal) {
             return host.catalog ? catalogMetadata(host.catalog, extensions, signal) : new Map<string, ExtensionMetadata>();
         },
+        /**
+         * The size of each extension's code, when its copy was stored for a form that may be cached,
+         * and what referenced code says about itself: the project holds nothing to read that from.
+         */
+        async files(extensions: readonly ListedExtension[], signal: AbortSignal): Promise<ReadonlyMap<string, ExtensionFile>> {
+            // An ordinary address is the page's to load, so the Loader keeps no copy of it.
+            const cacheable = (extension: ListedExtension) => extension.format === 'remote-cacheable' &&
+                !extension.diagnostics.some(note => note.code === 'UNPINNED_URL');
+            const digests = extensions.filter(cacheable).flatMap(({sha256}) => sha256 ? [sha256] : []);
+            const cached = digests.length ? await (host.cachedCode ?? readCachedCode)(digests).catch(() => undefined) : undefined;
+            const fetchBytes = host.fetch ?? globalThis.fetch;
+            return new Map(await Promise.all(extensions.map(async ({id, sha256, url, bytes, ...extension}) => {
+                const copy = sha256 ? cached?.get(sha256) : undefined;
+                const stored = cached && sha256 && digests.includes(sha256) ? {storedAt: copy?.storedAt ?? null} : {};
+                if (bytes !== undefined || !url) return [id, {...(bytes === undefined ? {} : {bytes}), ...stored}] as const;
+                const code = copy?.code ?? await fetchBytes(url, {signal, credentials: 'omit'})
+                    .then(async response => response.ok ? new Uint8Array(await response.arrayBuffer()) : undefined)
+                    .catch(() => undefined);
+                // Other bytes than the project names say nothing about the extension it uses.
+                if (!code || !sha256 || !await matchesDigest(code, sha256)) return [id, {...(copy ? {bytes: copy.bytes} : {}), ...stored}] as const;
+                return [id, {bytes: code.byteLength, ...stored, metadata: {...await codeMetadata(code, id), id,
+                    ...(extension.version ? {version: extension.version} : {})}}] as const;
+            })));
+        },
+        /** The size of code a plan installs, once its release was resolved. */
+        publishedBytes: (sha256: string | undefined) => sha256 === undefined ? undefined : published.get(sha256),
         /** Resolve and check a change without touching the project. */
         async plan(requests: Record<string, ProjectExtensionRequest>, signal?: AbortSignal) {
             assertSameProject();
@@ -237,6 +278,7 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
                 format: 'remote-cacheable',
                 ...(choices.confirmedSuggestions ? {confirmedSuggestions: [...choices.confirmedSuggestions]} : {}),
                 ...(choices.allowExecutionChange ? {allowExecutionChange: [...choices.allowExecutionChange]} : {}),
+                ...(choices.execution ? {execution: {...choices.execution}} : {}),
                 ...(choices.only ? {only: [...choices.only]} : {})});
             assertSameProject();
             planned = {plan: result.plan,
