@@ -438,6 +438,7 @@
     }
   },
   "overrides": {
-    "@kubohiroya/turbowarp-extension-loader": "$@kubohiroya/turbowarp-extension-loader"
+    "@kubohiroya/turbowarp-extension-loader": "$@kubohiroya/turbowarp-extension-loader",
+    "@kubohiroya/turbowarp-extension-security-dialog": "$@kubohiroya/turbowarp-extension-security-dialog"
   }
 }
