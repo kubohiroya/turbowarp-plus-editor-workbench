@@ -344,3 +344,30 @@ test('Japanese strings follow the locale', async t => {
     assert.ok([...view.element.querySelectorAll('button')].some(item => item.textContent === 'アップグレード'));
     assert.match(view.element.textContent!, /機能拡張ローダー/);
 });
+
+/** An SB3 that loads Sample from an ordinary jsDelivr address, as TurboWarp saves it. */
+async function addressSb3(version = '1.0.0') {
+    const zip = new JSZip();
+    zip.file('project.json', JSON.stringify({targets: [{isStage: true, name: 'Stage',
+        blocks: {a: {opcode: 'sample_go', topLevel: true}}, variables: {}, costumes: []}], meta: {semver: '3.0.0'},
+    extensions: [id], extensionURLs: {[id]: `https://cdn.jsdelivr.net/npm/${packageName}@${version}/dist/sample.js`}}));
+    return zip.generateAsync({type: 'uint8array'});
+}
+
+test('an extension loaded from an ordinary address is upgraded once its source is confirmed', async t => {
+    const {row, upgrade, until, submit, context, select} = await open(t, await addressSb3());
+    const box = row(id)!.querySelector('[data-extension-suggestion]')!;
+    assert.match(box.querySelector('legend')!.textContent!, /address/);
+    assert.match(box.textContent!, /1\.0\.0/);
+    assert.equal(upgrade.disabled, true);
+    const confirm = box.querySelector<HTMLInputElement>('[data-extension-confirm]')!;
+    confirm.checked = true;
+    confirm.onchange!(undefined as any);
+    await until(() => select(id)?.checked === true && !upgrade.disabled);
+    assert.match(row(id)!.textContent!, /1\.0\.0 → 1\.1\.0/);
+    submit();
+    await until(() => context.loaded.length === 1);
+    const {archive, project} = await readBack(context.loaded[0]);
+    assert.deepEqual(project.extensionURLs, {});
+    assert.equal((await listProjectExtensions(archive, project))[0].version, '1.1.0');
+});

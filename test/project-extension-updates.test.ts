@@ -481,3 +481,63 @@ test('Project Properties opens the extensions screen when the host offers it', a
     dialogs.showProperties('en', {uri: 'https://example.test/a.sb3', apply: async () => {}});
     assert.equal(document.querySelector('[data-testid="project-properties-extensions"]'), null);
 });
+
+/** Opens the extensions screen on a project that loads Sample from an ordinary address. */
+async function openAddress(t, url: string) {
+    const dom = openPage();
+    t.after(() => dom.window.close());
+    const zip = new JSZip();
+    zip.file('project.json', JSON.stringify({targets: [], meta: {semver: '3.0.0'}, extensions: [id], extensionURLs: {[id]: url}}));
+    const project = await zip.generateAsync({type: 'uint8array'});
+    const loaded: Uint8Array[] = [];
+    const updates = createExtensionUpdates({
+        authoring: fakeAuthoring(bytes => { loaded.push(bytes); }), zip: JSZip as any, snapshot: async () => project, projectKey: () => 1,
+        fetch: (async (address: string) => {
+            const version = /@(\d+\.\d+\.\d+)\//u.exec(address)?.[1];
+            return version ? new Response(bundleOf(version)) : new Response('', {status: 404});
+        }) as typeof fetch,
+        resolve: async reference => published(reference.endsWith('@latest') ? '1.1.0' : reference.slice(reference.lastIndexOf('@') + 1))
+    });
+    const {document} = dom.window;
+    const view = renderExtensionUpdateForm(document as any, 'en', () => {}, updates);
+    t.after(() => view.dispose());
+    document.body.append(view.element);
+    const until = async (condition: () => boolean) => {
+        for (let attempt = 0; attempt < 400 && !condition(); attempt++) await new Promise(resolve => setTimeout(resolve, 5));
+        assert.ok(condition());
+    };
+    await until(() => document.querySelector(`#extension-version-${id}`) !== null);
+    const button = (name: string) => [...document.querySelectorAll('button')].find(item => item.textContent === name)!;
+    return {dom, document, view, loaded, until, button};
+}
+
+test('an extension loaded from an ordinary address is listed, described and updated', async t => {
+    const {dom, document, loaded, until, button, view} = await openAddress(t,
+        `https://cdn.jsdelivr.net/npm/${packageName}@1.0.0/dist/sample.js`);
+    const text = document.body.textContent!;
+    assert.doesNotMatch(text, /No extensions in use/);
+    assert.match(text, /Sample/, 'the name comes from the code at the address');
+    assert.match(text, /1\.0\.0/, 'the version comes from the address');
+    assert.match(text, /content not pinned/);
+    const version = document.querySelector<HTMLSelectElement>(`#extension-version-${id}`)!;
+    const reference = document.querySelector<HTMLInputElement>(`#extension-reference-${id}`)!;
+    const choose = (value: string) => { version.value = value; version.dispatchEvent(new dom.window.Event('change')); };
+    choose('latest');
+    assert.equal(reference.value, packageName, 'the source the address names is filled in');
+    choose('keep');
+    assert.equal(reference.value, '');
+    choose('latest');
+    button('Check Changes').click();
+    await until(() => !button('Apply').disabled);
+    assert.match(document.querySelector('[data-extension-plan]')!.textContent!, /1\.0\.0 → 1\.1\.0/);
+    (view.element as HTMLFormElement).requestSubmit();
+    await until(() => loaded.length === 1);
+    const {archive, project} = await readBack(loaded[0]);
+    assert.equal((await listProjectExtensions(archive, project))[0].version, '1.1.0');
+});
+
+test('an extension whose address cannot be read is still listed', async t => {
+    const {document} = await openAddress(t, 'https://example.test/gone.js');
+    assert.match(document.body.textContent!, /The code could not be read/);
+    assert.match(document.body.textContent!, /Unknown version/);
+});
