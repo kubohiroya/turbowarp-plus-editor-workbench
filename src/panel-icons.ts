@@ -47,6 +47,10 @@ export const chatIcon = line('<path d="M3.2 2.5h9.6a1.5 1.5 0 0 1 1.5 1.5v6a1.5 
 /** An exclamation mark in a triangle, for the errors and warnings. */
 export const problemsIcon = line('<path d="M8 2 14.6 13.6H1.4Z"/><path d="M8 6.4v3.4M8 11.7v.1"/>');
 
+/** A cloud over a server, for converting the project into a program for a server. */
+export const serverCompilerIcon = line('<path d="M4.5 7.5a2.7 2.7 0 0 1 .3-5.4 3.6 3.6 0 0 1 6.8 1 2.3 2.3 0 0 1 0 4.4Z"/>' +
+    '<rect x="2.5" y="10" width="11" height="4.2" rx="1"/><path d="M5 12.1h.01M8 12.1h3"/>');
+
 /** The name and icon of each view that runs or checks a project: the same in the Panels menu, its tab and its heading. */
 export const panelViews = {
     stage: {ja: '実行画面', en: 'Run view', icon: stageIcon},
@@ -54,12 +58,13 @@ export const panelViews = {
     debugger: {ja: 'デバッガー', en: 'Debugger', icon: debuggerIcon},
     problems: {ja: 'エラー・警告', en: 'Errors and warnings', icon: problemsIcon},
     'data-inspector': {ja: 'データ構造の観察', en: 'Data Structure Inspector', icon: inspectorIcon},
+    'server-compiler': {ja: 'サーバー用プログラム', en: 'Server program', icon: serverCompilerIcon},
     'block-palette': {ja: 'ブロックパレットエディタ', en: 'Block palette editor', icon: paletteIcon},
     'pair-programming': {ja: 'ペアプログラミング', en: 'Pair programming', icon: pairIcon},
     chat: {ja: 'チャット', en: 'Chat', icon: chatIcon}
 } as const;
 
-const accented = new Set([variablesIcon, inspectorIcon, paletteIcon, pairIcon, chatIcon, problemsIcon, ...Object.values(drawerIcons)]);
+const accented = new Set([variablesIcon, inspectorIcon, paletteIcon, pairIcon, chatIcon, problemsIcon, serverCompilerIcon, ...Object.values(drawerIcons)]);
 
 const empty = image('');
 
