@@ -24,7 +24,11 @@
     z-index: 1000;
     inset: auto;
     box-sizing: border-box;
+    /* Measure labels independently of the space left beside the trigger. */
+    width: max-content;
     max-width: calc(100vw - 8px);
+    max-height: calc(100vh - 8px);
+    overflow: auto;
     margin: 0;
     padding: 4px;
     color: var(--text-primary, #263247);

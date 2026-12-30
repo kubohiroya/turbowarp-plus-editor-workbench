@@ -10,6 +10,17 @@ const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
     import {createRoot} from 'react-dom/client';
     import {createPortal, flushSync} from 'react-dom';
     import {useSpriteTabs, useDockviewStage} from './dist/sprite-tabs.js';
+    import {createSpriteLayoutMenu} from './dist/sprite-layout-menu.js';
+    window.mountMenu = () => {
+        const noop = () => {};
+        const menu = createSpriteLayoutMenu(document, 'ja', {
+            splitRight: noop, splitBelow: noop, close: noop, canClose: () => true,
+            toggleMaximize: noop, toggleFullscreen: noop, openPanel: noop,
+            openPalette: () => document.body.dataset.opened = 'palette',
+            verticalTabs: () => false, setVerticalTabs: noop
+        });
+        document.querySelector('main').append(menu.element);
+    };
     import {createStageDisplayMenu} from './dist/stage-display-menu.js';
     import {createPanelHost} from './dist/panel-host.js';
     import styles from './src/editor.css';
@@ -127,4 +138,37 @@ test('a run view or panel in a tab has one layout button and one close button', 
     await expect(stageButton).toHaveCount(1);
     await page.evaluate(() => (window as any).dispose());
     assert.deepEqual(errors, []);
+});
+
+test('the Japanese layout menu fits after resizing and scrolls to keyboard focus', async t => {
+    const browser = await chromium.launch({headless: true});
+    t.after(() => browser.close());
+    const page = await browser.newPage({viewport: {width: 1360, height: 900}});
+    await page.setContent('<main style="position:fixed;right:8px;top:48px"></main>');
+    await page.addStyleTag({content: bundle.outputFiles.find(file => file.path.endsWith('.css'))!.text});
+    await page.addScriptTag({content: bundle.outputFiles.find(file => file.path.endsWith('.js'))!.text});
+    await page.evaluate(() => (window as any).mountMenu());
+    const trigger = page.getByRole('button', {name: '編集パネルのレイアウト'});
+    const menu = page.locator('.tw-plus-sprite-layout-menu-popup');
+    const palette = menu.getByText('ブロックパレットを別画面で開く');
+    await trigger.click();
+    await expect(palette).toBeInViewport({ratio: 1});
+    await page.setViewportSize({width: 320, height: 170});
+    await expect(menu).toBeInViewport({ratio: 1});
+    await page.keyboard.press('End');
+    const last = menu.getByText('タブを垂直に並べて表示');
+    await expect(last).toBeFocused();
+    await expect(last).toBeInViewport({ratio: 1});
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await trigger.press('ArrowUp');
+    await expect(last).toBeInViewport({ratio: 1});
+    await page.keyboard.press('Home');
+    await expect(menu.getByText('パネルを横に分割')).toBeInViewport({ratio: 1});
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({width: 1024, height: 768});
+    await trigger.click();
+    await expect(palette).toBeInViewport({ratio: 1});
+    await palette.click();
+    await expect(page.locator('body')).toHaveAttribute('data-opened', 'palette');
 });
