@@ -4,6 +4,8 @@ import {defaults, fittedSize, logicalSize, orientation, readSettings, sameSize, 
 import {stageBlocks, STAGE_ID} from './stage-blocks.ts';
 import {backdropLayer} from './stage-backdrop.ts';
 export {STAGE_ID};
+import {editorExtensions} from './editor-extensions.ts';
+export {editorExtensions};
 
 const registrations = new WeakMap<object, ReturnType<typeof controller>>();
 export const stageController = (vm: object) => registrations.get(vm);
@@ -115,7 +117,10 @@ function controller(vm, locale: () => string) {
     r.on('PROJECT_LOADED', load);
     r.on('STAGE_SIZE_CHANGED', changed);
     r.on('AFTER_EXECUTE', paint);
-    vm.extensionManager.addBuiltinExtension(STAGE_ID, stageBlocks(size, () => language()));
+    const extensions = editorExtensions(vm);
+    const blocks = stageBlocks(size, () => language());
+    if (extensions) extensions.offer(STAGE_ID, blocks);
+    else vm.extensionManager.addBuiltinExtension(STAGE_ID, blocks);
     if (r.getTargetForStage?.()) load();
     return {
         settings, size, apply, configured: () => Boolean(base),
@@ -139,7 +144,7 @@ function controller(vm, locale: () => string) {
             language = () => locale;
             const manager = vm.extensionManager;
             if (manager.isExtensionLoaded(STAGE_ID)) await manager.refreshBlocks?.(STAGE_ID);
-            else await manager.loadExtensionURL(STAGE_ID);
+            else if (!extensions) await manager.loadExtensionURL(STAGE_ID);
         }
     };
 }

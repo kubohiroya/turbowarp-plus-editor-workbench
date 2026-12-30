@@ -26,7 +26,7 @@ import {readTargetFunctions} from '@kubohiroya/turbowarp-plus-editor-sprite-pane
 import type {SpriteAssetKind, SpriteAssetPreviewData, SpriteAssetSelection} from './sprite-tabs.js';
 import type {WorkspaceProjectIdentity} from './sprite-tabs.js';
 import type {WorkspaceWelcomeBrand} from './workspace-welcome.js';
-import {parseExtensionCatalog} from '@kubohiroya/turbowarp-extension-security-dialog';
+import {loadCatalogGroups} from './palette-extensions.ts';
 import {attachFunctionCallMenu, BackCodeWindows, CodePaneCostumeThumbnail, createCodePaneAdapter, createFunction, mountProcedureEditor, readHatScripts, readScriptRelationGraph, SpriteCodeProvider, useCodeWindows} from '@kubohiroya/turbowarp-plus-editor-code-views/sprite-code-windows';
 import {openPaletteWindow, paletteCategoryIcons} from './palette-panel.js';
 
@@ -65,26 +65,8 @@ export interface EditorTabPorts {
 export function createEditorTabLayout({welcomeBrand, desktopCodeEnabled, openDesktopCode, styles, desktopProjectKey, desktopWorkspaceLayoutStore, dockviewMultiViewEnabled, dockviewSpriteTabsEnabled, layoutFlags, WindowLayoutContext, isProjectLoading, loadedProjectTitle, projectScreenState, subscribeProjectLoad, projectFolderDirectory, StageDisplayMenuContext, TargetSwitchContext, openDetachedBlockPalette, categoryArtwork, decorateSurface, plusCatalog, loadPlusExtensions, beginPlusReview, canLoadPlusExtension, attachBackpackDrop, attachCodePreviewMinimap, attachCodeNavigation, getScratchBlocks, assetTransferPort, readOpenedFile, popupURL, connectEditorTabs}: EditorTabPorts) {
     const codeTab = 0;
 
-    /**
-     * Add named-functions from this distribution's catalog, dependencies first. A listed URL is what this
-     * distribution trusts, so it loads unsandboxed as it does from the extension library. The mode has to
-     * be given through the same review bookkeeping: the GUI's own `getSandboxMode` sandboxes any URL it
-     * is not told about, and named-functions refuses to run sandboxed.
-     */
-    async function loadNamedFunctions(vm) {
-        const {catalog} = await plusCatalog.read(AbortSignal.timeout(15000));
-        const entries = new Map(parseExtensionCatalog(catalog).map(entry => [entry.id, entry]));
-        const order = [];
-        const visit = id => {
-            const entry = entries.get(id);
-            if (!entry || order.includes(entry)) return;
-            entry.dependencies.forEach(visit);
-            order.push(entry);
-        };
-        visit('kubohiroyanamedfunctions');
-        await loadPlusExtensions(vm, order, new Map(order.map(entry => [entry.url, 'unsandboxed'])),
-            {beginReview: beginPlusReview, canLoad: canLoadPlusExtension});
-    }
+    const loadNamedFunctions = vm => loadCatalogGroups(vm, ['kubohiroyanamedfunctions'],
+        {plusCatalog, loadPlusExtensions, beginPlusReview, canLoadPlusExtension});
     const soundsTab = 2;
     const categoryIcons = paletteCategoryIcons(categoryArtwork);
 
