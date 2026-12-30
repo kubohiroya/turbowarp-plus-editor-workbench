@@ -346,11 +346,11 @@ test('Japanese strings follow the locale', async t => {
 });
 
 /** An SB3 that loads Sample from an ordinary jsDelivr address, as TurboWarp saves it. */
-async function addressSb3(version = '1.0.0') {
+async function addressSb3(version = '1.0.0', file = 'sample.js') {
     const zip = new JSZip();
     zip.file('project.json', JSON.stringify({targets: [{isStage: true, name: 'Stage',
         blocks: {a: {opcode: 'sample_go', topLevel: true}}, variables: {}, costumes: []}], meta: {semver: '3.0.0'},
-    extensions: [id], extensionURLs: {[id]: `https://cdn.jsdelivr.net/npm/${packageName}@${version}/dist/sample.js`}}));
+    extensions: [id], extensionURLs: {[id]: `https://cdn.jsdelivr.net/npm/${packageName}@${version}/dist/${file}`}}));
     return zip.generateAsync({type: 'uint8array'});
 }
 
@@ -370,4 +370,16 @@ test('an extension loaded from an ordinary address is upgraded once its source i
     const {archive, project} = await readBack(context.loaded[0]);
     assert.deepEqual(project.extensionURLs, {});
     assert.equal((await listProjectExtensions(archive, project))[0].version, '1.1.0');
+});
+
+test('a project that uses another build of an extension is not upgraded to the ordinary one', async t => {
+    const {row, upgrade, until, select} = await open(t, await addressSb3('1.0.0', 'sample.startup-flags.js'));
+    const confirm = row(id)!.querySelector<HTMLInputElement>('[data-extension-confirm]')!;
+    confirm.checked = true;
+    confirm.onchange!(undefined as any);
+    await until(() => row(id)!.querySelector('[data-code=VARIANT_REPLACED]') !== null);
+    assert.match(row(id)!.querySelector('[data-code=VARIANT_REPLACED]')!.textContent!, /sample\.startup-flags\.js/);
+    assert.match(row(id)!.querySelector('[data-extension-blocked]')!.textContent!, /cannot be upgraded/);
+    assert.notEqual(select(id)?.checked, true);
+    assert.equal(upgrade.disabled, true);
 });

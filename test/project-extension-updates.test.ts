@@ -541,3 +541,25 @@ test('an extension whose address cannot be read is still listed', async t => {
     assert.match(document.body.textContent!, /The code could not be read/);
     assert.match(document.body.textContent!, /Unknown version/);
 });
+
+test('another build of an extension is replaced only when the address of the code to install is given', async t => {
+    const {dom, document, loaded, until, button} = await openAddress(t,
+        `https://cdn.jsdelivr.net/npm/${packageName}@1.0.0/dist/sample.startup-flags.js`);
+    const version = document.querySelector<HTMLSelectElement>(`#extension-version-${id}`)!;
+    version.value = 'latest';
+    version.dispatchEvent(new dom.window.Event('change'));
+    const plan = () => document.querySelector('[data-extension-plan]')!;
+    const note = () => plan().querySelector('[data-code=VARIANT_REPLACED]');
+    button('Check Changes').click();
+    await until(() => note() !== null);
+    assert.equal(note()!.getAttribute('data-severity'), 'error');
+    assert.match(note()!.textContent!, /sample\.startup-flags\.js/, 'the file in use is named');
+    assert.equal(button('Apply').disabled, true);
+    const url = document.querySelector<HTMLInputElement>(`#extension-url-${id}`)!;
+    url.value = `https://cdn.jsdelivr.net/npm/${packageName}@1.1.0/dist/sample.js`;
+    url.dispatchEvent(new dom.window.Event('input'));
+    button('Check Changes').click();
+    await until(() => !button('Apply').disabled);
+    assert.equal(note()!.getAttribute('data-severity'), 'warning');
+    assert.equal(loaded.length, 0);
+});
