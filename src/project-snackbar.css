@@ -80,6 +80,6 @@
 }
 
 /* A failure takes priority until it is dismissed or its diagnostics are opened. */
-:global(body:has(> [data-testid="project-diagnostics-snackbar"]) .twextsec-warning) {
+:global(body[data-plus-diagnostics-notice] .twextsec-warning) {
     visibility: hidden;
 }

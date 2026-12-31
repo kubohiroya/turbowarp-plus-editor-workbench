@@ -237,9 +237,18 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             releaseList = undefined;
         }
     };
+    // The stylesheet reads these marks. A `:has()` rule on the stage or its frame would make the browser check every block
+    // of the editor whenever anything is added.
+    const showActions = (shown: boolean) => {
+        if (!toolbarHost) return;
+        actions.hidden = !shown;
+        toolbarHost.closest('[data-plus-stage-frame]')?.toggleAttribute('data-plus-lesson-toolbar', shown);
+    };
+    const markChat = () => {stage.toggleAttribute('data-plus-lesson-chat', active());};
     const mode = () => {
-        if (toolbarHost) actions.hidden = root.hidden;
+        showActions(!root.hidden);
         root.dataset.native = String(state.native);
+        markChat();
         syncList();
         const back = ja ? '会話に戻る' : 'Show chat';
         const stageLabel = ja ? 'ステージ' : 'Stage';
@@ -295,7 +304,10 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         add(content, 'b', line.speaker.name);
         const p = add(content, 'p');
         if (line.runs) appendChatRuns(p, line.runs); else p.textContent = line.text;
-        if (line.figure && source) figures.append(content, line.figure, source);
+        if (line.figure && source) {
+            content.className = 'plus-tutorial-with-figure';
+            figures.append(content, line.figure, source);
+        }
         // A changed expression is shown once, as a sticker below the speech.
         if (line.stamp && line.portrait) {
             const stamp = add(content, 'img');
@@ -395,7 +407,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             state.variables = false;
             syncList();
         }
-        if (toolbarHost) actions.hidden = ended || root.hidden;
+        showActions(!ended && !root.hidden);
         const menus = ended ? stage.querySelectorAll<HTMLElement>(
             '[data-dsl4-title-controls], [data-turbowarp-app-shell-title-controls]') : [];
         for (const menu of menus) {
@@ -412,8 +424,9 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         cover(false);
         if (root.hidden) return;
         root.hidden = true;
+        markChat();
         syncList();
-        if (toolbarHost) actions.hidden = true;
+        showActions(false);
         refresh();
     };
     // Use only the speech already revealed by the running lesson, including script edits.
@@ -504,6 +517,7 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
         const number = positions?.get(path);
         progress.textContent = number ? `(${number}/${positions.size})` : '';
         navigation.hidden = !number || number !== positions.size;
+        footer.toggleAttribute('data-lesson-end', !navigation.hidden);
         updateHelp(scene);
         if (root.hidden) {
             root.hidden = false;
@@ -592,8 +606,10 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
             stage.removeEventListener('pointerup', up, true);
             stage.removeEventListener('pointercancel', up, true);
             stage.removeEventListener('wheel', wheel, true);
+            showActions(false);
             if (toolbarHost) actions.remove();
             root.remove();
+            stage.removeAttribute('data-plus-lesson-chat');
         }
     };
 }

@@ -556,6 +556,8 @@ test('the sticker size rule names the stamp class globally so CSS modules keep t
 test('a blocking practice keeps the previous conversation until the next line or stop', async () => {
     const {runtime, stage, speak, frame} = fixture();
     const host = stage.parentElement!;
+    host.setAttribute('data-plus-stage-frame', '');
+    const marks = () => [stage.hasAttribute('data-plus-lesson-chat'), host.hasAttribute('data-plus-lesson-toolbar')];
     Object.assign(runtime.extensionStorage.kubohiroyakamishibairuntime4, {
         source: {text: 'scenes: {first: [{Moko.say: A}, {broadcastMessageAndWait: exercise}, {Pura.say: B}]}'}
     });
@@ -575,9 +577,11 @@ test('a blocking practice keeps the previous conversation until the next line or
     const toolbar = host.querySelector<HTMLElement>('.plus-tutorial-toolbar');
     const toggle = toolbar.querySelector('button');
     assert.ok(!toolbar.hidden && chat.active());
+    assert.deepEqual(marks(), [true, true]);
     assert.match(stage.querySelector('footer').textContent, /案内に沿って/);
     toggle.click();
     assert.ok(!chat.active() && !toolbar.hidden);
+    assert.deepEqual(marks(), [false, true], 'the native stage keeps the toolbar');
     toggle.click();
     assert.ok(chat.active());
     assert.deepEqual([...stage.querySelectorAll('article p')].map(p => p.textContent), ['質問']);
@@ -587,6 +591,27 @@ test('a blocking practice keeps the previous conversation until the next line or
     assert.deepEqual([...stage.querySelectorAll('article p')].map(p => p.textContent), ['質問', '答え']);
     runtime.emit('PROJECT_STOP_ALL');
     assert.ok(toolbar.hidden && !chat.active());
+    assert.deepEqual(marks(), [false, false]);
+    await speak('Moko', 'first', 0, '質問');
+    assert.deepEqual(marks(), [true, true]);
     chat.dispose();
+    assert.deepEqual(marks(), [false, false]);
     assert.ok(!toolbar.isConnected);
+});
+
+test('a line with a figure is marked so that wide conversations can place the figure beside it', async () => {
+    const {runtime, mount, speak, stage} = fixture();
+    let figure: object | undefined;
+    Object.assign(runtime, {kamishibaiChatPresentation: {
+        getSnapshot: () => ({path: '/scenes/first/actions/' + (figure ? 1 : 0), actor: 'Moko', figure}),
+        resolveFigure: async () => ({url: 'blob:figure', mimeType: 'image/svg+xml', release() {}})
+    }});
+    const chat = mount();
+    await speak('Moko', 'first', 0, 'A');
+    figure = {asset: 'map', alt: '図'};
+    await speak('Moko', 'first', 1, 'B');
+    const lines = [...stage.querySelectorAll('article > div')];
+    assert.deepEqual(lines.map(line => line.matches('.plus-tutorial-with-figure')), [false, true]);
+    assert.deepEqual(lines.map(line => Boolean(line.querySelector('.plus-tutorial-figure'))), [false, true]);
+    chat.dispose();
 });

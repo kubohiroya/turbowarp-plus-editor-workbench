@@ -78,10 +78,12 @@ test('a failure snackbar uses the host locale, preserves focus and leaves the se
     f.diagnostics.record({type: 'error', code: 'DIGEST_MISMATCH', message: '<img onerror=bad>'});
     const notice = f.document.querySelector('[data-testid="project-diagnostics-snackbar"]');
     assert.match(notice.querySelector('[role="status"]').textContent, /拡張機能を読み込めませんでした/);
+    assert.ok(f.document.body.hasAttribute('data-plus-diagnostics-notice'));
     assert.equal(notice.querySelector('img'), null);
     const show = [...notice.querySelectorAll('button')].find(button => button.textContent === '詳細ログを表示');
     show.focus(); show.click();
     assert.equal(f.document.querySelector('aside'), null);
+    assert.equal(f.document.body.hasAttribute('data-plus-diagnostics-notice'), false);
     const dialog = f.document.querySelector('[data-testid="project-diagnostics"]');
     assert.match(dialog.textContent, /DIGEST_MISMATCH/);
     dialog.dispatchEvent(new f.dom.window.Event('cancel', {cancelable: true}));
@@ -94,6 +96,7 @@ test('dismissing a snackbar does not clear diagnostics or announce the same fail
     f.diagnostics.record({type: 'error', code: 'LOAD_FAILED'});
     const dismiss = [...f.document.querySelectorAll('aside button')].find(button => button.textContent === 'Dismiss');
     dismiss.focus(); dismiss.click();
+    assert.equal(f.document.body.hasAttribute('data-plus-diagnostics-notice'), false);
     assert.equal(f.document.activeElement.id, 'origin');
     f.diagnostics.record({type: 'verified', id: 'another'});
     assert.equal(f.document.querySelector('aside'), null);

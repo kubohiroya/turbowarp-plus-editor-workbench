@@ -38,7 +38,8 @@ test('navigation adds nothing when neither zoom nor the minimap is wanted', () =
 });
 
 test('zoom placement follows the minimap across resize and returns to the host on disposal', () => {
-    const {window} = new JSDOM('<!doctype html><body><svg><g></g></svg></body>');
+    const {window} = new JSDOM('<!doctype html><body><div class="injectionDiv"><svg><g></g></svg></div></body>');
+    const surface = window.document.querySelector('.injectionDiv');
     const group = window.document.querySelector('g');
     for (const action of ['out', 'in', 'reset']) {
         const button = window.document.createElementNS('http://www.w3.org/2000/svg', 'image');
@@ -54,6 +55,7 @@ test('zoom placement follows the minimap across resize and returns to the host o
     const ws = {zoomControls_: controls, getMetrics: () => ({}), getInjectionDiv: () => window.document.body};
     const zoom = attachHorizontalWorkspaceZoom(ws as any, {} as any, () => ({right: 600, bottom: 400}));
     assert.equal(zoom.width, 112);
+    assert.ok(surface.hasAttribute('data-plus-zoom-row'));
     assert.equal(group.getAttribute('transform'), 'translate(488,368)');
     zoom.setPosition({left: 12, top: 200});
     window.dispatchEvent(new window.Event('resize'));
@@ -67,6 +69,7 @@ test('zoom placement follows the minimap across resize and returns to the host o
     assert.equal(controls.position, original);
     assert.equal(restored, 1);
     assert.equal(group.hasAttribute('data-plus-horizontal-zoom'), false);
+    assert.equal(surface.hasAttribute('data-plus-zoom-row'), false);
     assert.ok([...group.children].every(button => button.getAttribute('x') === '0' && button.getAttribute('y') === '48'));
     window.dispatchEvent(new window.Event('resize'));
     assert.equal(restored, 1);
