@@ -35,6 +35,7 @@ const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
         ['invoke', 'kubohiroyanamedfunctions_callFunction', {inputs: {NAME: {block: 'ref'}, ARGS: {block: 'args'}}}],
         ['args', 'text', {shadow: true, fields: {TEXT: {value: '{"bonus":10}'}}}],
         ['menu', 'kubohiroyanamedfunctions_callFunctionFromMenu', {fields: {FUNCTION: {value: 'total'}}}],
+        ['unique', 'kubohiroyanamedfunctions_callFunctionFromMenu', {fields: {FUNCTION: {value: '0123456789abcdef0123456789abcdef:増やす'}}}],
         ['dynamic', 'kubohiroyanamedfunctions_startFunction', {inputs: {NAME: {block: 'sum'}, ARGS: {block: 'extra'}}}],
         ['inputs', 'kubohiroyanamedfunctions_callFunctionWithInputs', {mutation: {blockInfo: {
             text: 'call tally points [ARG1]', namedFunction: {name: 'tally', parameters: []}}}}],
@@ -424,7 +425,7 @@ test('named function details identify the function without repeating templates o
     const results = page.getByRole('option');
     await field.fill('Named Functions');
     await expect(results.locator('small')).toHaveText([
-        'Dog · 合計 · Read only', 'Dog · 合計 · Read only', 'Dog · total · Read only', 'Dog · Read only', 'Dog · tally · Read only'
+        'Dog · 合計 · Read only', 'Dog · 合計 · Read only', 'Dog · total · Read only', 'Dog · 増やす · Read only', 'Dog · Read only', 'Dog · tally · Read only'
     ]);
     // A call with one input per argument is found by the text and the name it carries itself.
     await field.fill('tally points');
@@ -441,6 +442,11 @@ test('named function details identify the function without repeating templates o
     await expect(results.locator('small')).toHaveText('Dog · 合計');
     await field.fill('total');
     await expect(results.locator('small')).toHaveText('Dog');
+    // The id of a function is not for reading, in the description of a block or as what was found.
+    await field.fill('call function');
+    await expect(results.filter({hasText: '増やす'}).locator('.tw-project-search__label')).toHaveText('Callcall function [FUNCTION] 増やす');
+    await field.fill('増やす');
+    await expect(results.locator('.tw-project-search__label')).toHaveText('Call増やす');
     await field.fill('extra');
     await expect(results.locator('small')).toHaveText('Dog');
 });

@@ -465,15 +465,15 @@ function ProjectSearchBox({locale, project, getMessages, documents, select, repl
                             const name = result.kind === 'yaml' ? result.document.filename :
                                 result.target.isStage ? (japanese ? 'ステージ' : 'Stage') : result.target.getName();
                             const thumbnail = result.kind !== 'yaml' && assetImage(thumbnailAssets.get(result.target));
-                            const {icon, detail} = 'block' in result ? noteSearch ? {...presentBlock(result), detail: result.detail} : presentBlock(result) :
-                                {icon: null, detail: result.detail};
+                            const {icon, label, detail} = 'block' in result ? noteSearch ? {...presentBlock(result), detail: result.detail} : presentBlock(result) :
+                                {icon: null, label: result.label, detail: result.detail};
                             const access = 'variableAccess' in result && result.variableAccess;
                             return <div key={index} id={optionId(index)} role="option" className="tw-project-search__option"
                                 aria-selected={result === active} onPointerDown={event => event.preventDefault()}
                                 onClick={() => choose(result)}>
                                 <span className="tw-project-search__label">
                                     {icon}
-                                    <span>{result.label}</span>
+                                    <span>{label}</span>
                                 </span>
                                 <small>
                                     <span>{[name, detail, access && variableAccessLabels[access][japanese ? 0 : 1],

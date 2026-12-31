@@ -58,14 +58,17 @@ function shapeOf(block: BlockResult['block'], live?: RenderedBlock, definition?:
     return 'stack';
 }
 
+/** A function with a unique id is saved as `id:name`. The id finds it; people read the name. */
+const withoutFunctionIds = (text: string) => text.replace(/(?<![0-9a-f])[0-9a-f]{32}:/g, '');
+
 // The generic block description includes the extension template and every JSON input.
 function namedFunctionDetail({block, target, label}: BlockResult) {
     const input = block.inputs?.NAME;
     const literal = input?.block && target.blocks.getBlock(input.block);
     const info = (block.mutation as {blockInfo?: {namedFunction?: {name?: unknown}; namedDefinition?: {name?: unknown}}} | undefined)?.blockInfo;
     const value = info?.namedFunction?.name ?? info?.namedDefinition?.name ?? block.fields?.FUNCTION?.value ?? (literal?.shadow ? literal.fields?.TEXT?.value : undefined);
-    const name = String(value ?? '').trim();
-    return name && name !== label.trim() ? name : undefined;
+    const name = withoutFunctionIds(String(value ?? '')).trim();
+    return name && name !== withoutFunctionIds(label).trim() ? name : undefined;
 }
 
 // Only the current sprite has rendered blocks. Use VM extension definitions and the theme palette
@@ -102,6 +105,7 @@ export function searchBlockPresentation(project: SearchProject, japanese: boolea
             </span>}
         </>;
         const detail = named && (define || call) && result.detail ? namedFunctionDetail(result) : result.detail;
-        return {icon, detail};
+        return named ? {icon, label: withoutFunctionIds(result.label), detail: detail && withoutFunctionIds(detail)} :
+            {icon, label: result.label, detail};
     };
 }
