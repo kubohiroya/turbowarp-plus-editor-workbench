@@ -24,7 +24,7 @@ export interface ProjectOpenability {
     sandboxed: UsedExtension[];
     /** Whether the project has a Plus Manifest, which sends it to the editor's own HTML export. */
     manifest: boolean;
-    /** Extensions with an address outside the manifest. The editor's own HTML export does not take them. */
+    /** Extensions with an address outside the manifest. */
     custom: UsedExtension[];
 }
 
@@ -79,13 +79,11 @@ export function inspectProjectOpenability(project: unknown): ProjectOpenability 
 }
 
 /**
- * The extensions that cannot go into one exported HTML, or nothing when Export… works. Custom extensions go to the
- * standard Packager, which has none of the editor's own; the editor's export refuses custom ones.
+ * The custom extensions Export… fetches and puts into the HTML. It does so when the project also uses the editor's own
+ * or a pinned extension; a project of custom extensions alone goes to the standard Packager.
  */
-export function exportConflict({blocked, manifest, custom}: ProjectOpenability, isIncluded: (id: string) => boolean = () => false) {
-    const included = blocked.turbowarp.filter(({id}) => isIncluded(id));
-    return custom.length && (manifest || included.length) ? {custom, included} : undefined;
-}
+export const exportedCustom = ({blocked, manifest, custom}: ProjectOpenability, isIncluded: (id: string) => boolean = () => false) =>
+    manifest || blocked.turbowarp.some(({id}) => isIncluded(id)) ? custom : [];
 
 /** The extensions whose blocks do not work in `environment`, or may not: those that run without a sandbox only here. */
 export function environmentCauses({blocked, sandboxed}: ProjectOpenability, environment: OtherEnvironment,
@@ -174,7 +172,7 @@ export function renderOpenabilityView(document: Document, locale: string, openab
         item.dataset.opens = String(opens);
         const heading = document.createElement('strong');
         heading.textContent = `${name}${label('：', ': ')}${opens === 'maybe' ? label('開けないことがある', 'may not open') :
-            opens ? label('開ける', 'opens') : environment === 'html' ? label('書き出せない', 'cannot be exported') : label('開けない', 'does not open')}`;
+            opens ? label('開ける', 'opens') : label('開けない', 'does not open')}`;
         item.append(heading);
         for (const text of texts) {
             const line = document.createElement('p');
@@ -204,15 +202,14 @@ export function renderOpenabilityView(document: Document, locale: string, openab
     const includedLine = (where: string) => included.length ? [label(
         `TurboWarp Plus Editor に同梱の機能拡張は、${where}では動きません：${names(included)}。格納方式を変えても開けません。`,
         `Extensions included in TurboWarp Plus Editor do not work in ${where}: ${names(included)}. Storing them another way does not help.`)] : [];
-    const conflict = exportConflict(openability, isIncluded);
-    row('html', label('書き出したHTML', 'Exported HTML'), !conflict, conflict ? [label(
-        `カスタム拡張は、TurboWarp Plus の機能拡張と一緒に書き出せません：${names(conflict.custom)}`,
-        `Custom extensions cannot be exported together with TurboWarp Plus extensions: ${names(conflict.custom)}`),
-    label('カスタム拡張を作品から外してください。同じ機能拡張が TurboWarp Plus の一覧にあれば、一覧から追加し直すと書き出せます。',
-        'Remove the custom extensions from the project. If the same extension is in the TurboWarp Plus list, add it again from the list.')
-    ] : [label(
+    const fetched = exportedCustom(openability, isIncluded);
+    row('html', label('書き出したHTML', 'Exported HTML'), true, [label(
         'エディターを使わない人に渡せます。「ファイル」→「書き出し・公開」→「書き出し…」で作ります。',
-        'For people without the editor. Make it with File > Export and Publish > Export….')]);
+        'For people without the editor. Make it with File > Export and Publish > Export….'),
+    ...fetched.length ? [label(
+        `次のカスタム拡張は、書き出すときに取得してHTMLに入れます：${names(fetched)}。実行時に外部と通信する機能は、書き出したHTMLでは動きません。`,
+        `Exporting fetches these custom extensions and puts them into the HTML: ${names(fetched)}. What they do over the network does not work in the HTML.`)] : []
+    ]);
     row('packager', label('標準のPackagerで作ったHTML', 'HTML from the Standard Packager'), !blocked.turbowarp.length, [
         ...stored.length ? [label(`標準のPackagerが読める形で保存されていない機能拡張のブロックがあります：${names(stored)}`,
             `It has blocks of extensions that are not stored in a form the standard Packager reads: ${names(stored)}`)] : [],

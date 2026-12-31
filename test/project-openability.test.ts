@@ -96,9 +96,9 @@ test('the HTML each Packager makes is told apart by the kind of extension', t =>
         ['no address', project(['mine_go'], pinned), 'true', 'false'],
         ['pinned, with data', project(['mine_go'], {...pinned, extensionURLs: data}), 'true', 'true'],
         ['included only', project(['plusstage_width']), 'true', 'false'],
-        ['included and custom', project(['mine_go', 'plusstage_width'], {extensionURLs: data}), 'false', 'false'],
+        ['included and custom', project(['mine_go', 'plusstage_width'], {extensionURLs: data}), 'true', 'false'],
         ['included and pinned', project(['mine_go', 'plusstage_width'], {...pinned, extensionURLs: data}), 'true', 'false'],
-        ['pinned and custom', project(['mine_go', 'other_go'], {...pinned, extensionURLs: {...data, other: 'data:,'}}), 'false', 'true'],
+        ['pinned and custom', project(['mine_go', 'other_go'], {...pinned, extensionURLs: {...data, other: 'data:,'}}), 'true', 'true'],
         // Listed for a stage setting, with none of its blocks: the standard Packager starts it.
         ['included, listed only', project(['mine_go'], {extensionURLs: data, extensions: ['mine', 'plusstage']}), 'true', 'true']
     ];
@@ -113,8 +113,10 @@ test('the HTML each Packager makes is told apart by the kind of extension', t =>
         assert.match(row(cases[5][1], environment).textContent!, /plusstage（1個）。格納方式を変えても開けません/);
         assert.doesNotMatch(row(cases[5][1], environment).textContent!, /格納方式を変える…/);
     }
-    assert.match(row(cases[6][1], 'html').textContent!, /書き出せない.*mine（1個）/);
-    assert.match(row(cases[6][1], 'html', 'en').textContent!, /cannot be exported.*mine \(1\)/);
+    // Export… puts custom extensions into the HTML itself only beside the editor's own or pinned ones.
+    assert.match(row(cases[6][1], 'html').textContent!, /書き出すときに取得.*mine（1個）/);
+    assert.match(row(cases[8][1], 'html', 'en').textContent!, /fetches these custom extensions.*other \(1\)/);
+    for (const index of [1, 4, 5]) assert.doesNotMatch(row(cases[index][1], 'html').textContent!, /取得/);
 });
 
 /** The project tools over a VM that saves real ZIPs, wired to the save component as the editor does. */
