@@ -55,6 +55,8 @@ export function attachHorizontalWorkspaceZoom(workspace: ZoomWorkspace, ScratchB
     const window = group.ownerDocument.defaultView;
     let placement: {left: number; top: number} | null = null;
 
+    const surface = group.closest('.injectionDiv');
+    surface?.setAttribute('data-plus-zoom-row', '');
     group.setAttribute('data-plus-horizontal-zoom', '');
     buttons.forEach((button, index) => {
         button.setAttribute('x', String(index * (size + gap)));
@@ -85,6 +87,7 @@ export function attachHorizontalWorkspaceZoom(workspace: ZoomWorkspace, ScratchB
             window.removeEventListener('resize', reposition);
             window.removeEventListener('scroll', reposition);
             zoom.position = position;
+            surface?.removeAttribute('data-plus-zoom-row');
             group.removeAttribute('data-plus-horizontal-zoom');
             buttons.forEach((button, index) => {
                 button.removeAttribute('data-plus-zoom-action');

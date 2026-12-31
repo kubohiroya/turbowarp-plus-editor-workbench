@@ -46,9 +46,11 @@ test('a stacked lesson shares one header and keeps an exit while loading and sho
         if (width === 1344) {
             await expect(outer).toBeVisible();
             await expect(end).toBeHidden();
+            await expect(player.locator('.plus-tutorial-chat')).not.toHaveAttribute('data-lesson-exit');
         } else {
             await expect(outer).toBeHidden();
             await expect(end).toBeVisible();
+            await expect(player.locator('.plus-tutorial-chat')).toHaveAttribute('data-lesson-exit', '');
             const box = await header.boundingBox();
             assert.ok(box && box.height <= 50);
             assert.ok(await header.evaluate(el => el.scrollWidth <= el.clientWidth));

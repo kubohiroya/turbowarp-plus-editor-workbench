@@ -57,13 +57,25 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
     const toolbarHost = (floating || workspace || player) && !fullscreen && header ? header : undefined;
     // A lesson's speech bubbles and actors share the stage with the practice, so its variables would cover them.
     // Put the variables under the stage while the lesson shows it and the panel has room there.
+    const frame = stage.closest('[data-plus-stage-frame]');
     const placeMonitors = () => {
         const scene = workspace && !fullscreen && chat && !chat.active();
         const room = scene ? node.clientHeight - (header?.offsetHeight ?? 0) - stage.offsetHeight - 24 : 0;
         const below = room >= 72;
         stage.toggleAttribute('data-plus-monitors-below', below);
+        frame?.toggleAttribute('data-plus-monitor-room', below);
         if (below) stage.style.setProperty('--plus-monitor-room', room + 'px');
         else stage.style.removeProperty('--plus-monitor-room');
+    };
+    // The stylesheet reads the marks on the page and on the frame. A `:has()` rule there would make the browser check every
+    // block of the editor whenever anything is added.
+    let page: Element | null = null;
+    const markPage = () => {
+        const before = page;
+        page = stage.closest('[class*="gui_page-wrapper_"]');
+        for (const box of new Set([before, page])) {
+            box?.toggleAttribute('data-plus-responsive-page', Boolean(box.querySelector('[data-plus-responsive-tab]')));
+        }
     };
     const refresh = () => {
         placeMonitors();
@@ -73,6 +85,7 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
         // A narrow player keeps the authored size of the scene and only shows it smaller.
         const shrink = player && !fitTab;
         stage.toggleAttribute('data-plus-responsive-tab', fitTab);
+        markPage();
         const area: Size = fullscreen ? {width: view.innerWidth, height: view.innerHeight - 52} :
             floating || fitTab || shrink ? {width: node.clientWidth - 12, height: node.clientHeight - (header?.offsetHeight ?? 0) - 8} : undefined;
         if (area && (area.width < 1 || area.height < 1)) return;
@@ -137,7 +150,9 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
         vm.runtime.off('RUNTIME_DISPOSED', unload);
         unload();
         stage.removeAttribute('data-plus-responsive-tab');
+        markPage();
         stage.removeAttribute('data-plus-monitors-below');
+        frame?.removeAttribute('data-plus-monitor-room');
         stage.style.removeProperty('--plus-monitor-room');
         unsubscribe();
         observer.disconnect();

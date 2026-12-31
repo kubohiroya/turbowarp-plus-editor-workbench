@@ -412,8 +412,7 @@
     --plus-extension-button-gap: 0.75rem;
 }
 
-.standard-body :global([class*="gui_blocks-wrapper_"]):has([data-horizontal-block-palette])
-    + :global([class*="gui_extension-button-container_"]) button {
+.standard-body :global([data-plus-horizontal-palette] + [class*="gui_extension-button-container_"]) button {
     padding-inline: 0.25rem;
     padding-left: 0.5rem;
 }
@@ -422,8 +421,7 @@
     left: 0 !important;
 }
 
-:global([class*="gui_blocks-wrapper_"][data-plus-extension-button])
-    :global([data-horizontal-block-palette]) {
+:global([data-plus-extension-button] [data-horizontal-block-palette]) {
     left: calc(var(--plus-extension-button-width, 3.75rem) + var(--plus-extension-button-gap, 0px)) !important;
 }
 
@@ -512,7 +510,7 @@ details.layout-menu button {
     overflow: auto;
 }
 
-:global(.injectionDiv):has([data-plus-horizontal-zoom]) :global(.sa-custom-zoom-area) {
+:global(.injectionDiv[data-plus-zoom-row] .sa-custom-zoom-area) {
     width: 150px;
     height: 60px;
 }
@@ -1489,9 +1487,10 @@ details.layout-menu button {
     transform: var(--plus-stage-inverse);
     transform-origin: 0 0;
 }
-/* The renderer sizes its overlays (title card, speech bubbles) from that same canvas size. */
-:global([data-gui-stage]:has(canvas[data-plus-stage-scaled]) .scratch-render-overlays) {
-    transform: var(--plus-stage-inverse);
+/* The renderer sizes its overlays (title card, speech bubbles) from that same canvas size. The value exists only
+   while the canvas is scaled. */
+:global([data-gui-stage] .scratch-render-overlays) {
+    transform: var(--plus-stage-inverse, none);
     transform-origin: 0 0;
 }
 
@@ -1502,24 +1501,24 @@ details.layout-menu button {
 
 /* Keep the play controls and the lesson actions on one line even when the
    native stage is smaller than the chat surface. */
-.stage-viewport[data-floating="true"] > .stage-frame:has(:global([data-plus-monitors-below])),
-.stage-viewport[data-floating="true"] > .stage-frame:has(:global(.plus-tutorial-toolbar:not([hidden]))) {
+.stage-viewport[data-floating="true"] > .stage-frame[data-plus-monitor-room],
+.stage-viewport[data-floating="true"] > .stage-frame[data-plus-lesson-toolbar] {
     align-self: start;
     justify-self: stretch;
     min-inline-size: 0;
 }
-.stage-frame:has(:global(.plus-tutorial-toolbar:not([hidden]))) > .stage-canvas {
+.stage-frame[data-plus-lesson-toolbar] > .stage-canvas {
     inline-size: fit-content;
     margin-inline: auto;
 }
 /* A run view can be narrow in a window of any size, so the lesson buttons take a row of their own
    once the run buttons leave them less than they need. */
-.stage-header:has(> :global(.plus-tutorial-toolbar:not([hidden]))) {
+.stage-frame[data-plus-lesson-toolbar] > .stage-header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
 }
-.stage-header > :first-child:has(~ :global(.plus-tutorial-toolbar:not([hidden]))) {
+.stage-frame[data-plus-lesson-toolbar] > .stage-header > :first-child:not(:global(.plus-tutorial-toolbar)) {
     flex: 0 0 auto;
     width: auto !important;
 }
@@ -1731,8 +1730,8 @@ details.layout-menu button {
     max-width: 700px;
 }
 /* Only the stacked chat has the exit button directly in its header. */
-:global(.plus-tutorial-chat):has(> header > button) article { max-width: none; }
-:global(.plus-tutorial-chat):has(> header > button) [role="log"] { container: lesson-log / size; }
+:global(.plus-tutorial-chat[data-lesson-exit]) article { max-width: none; }
+:global(.plus-tutorial-chat[data-lesson-exit]) [role="log"] { container: lesson-log / size; }
 :global(.plus-tutorial-chat) article + article { margin-top: 13px; }
 :global(.plus-tutorial-chat)[data-popout] figure img,
 :global(.plus-tutorial-chat)[data-popout] article:last-child { opacity: .72; }
@@ -1799,8 +1798,8 @@ details.layout-menu button {
     font: 12px/1.5 system-ui, sans-serif;
 }
 :global(.plus-tutorial-chat) footer::after { content: "›"; font-size: 22px; line-height: 1; }
-:global(.plus-tutorial-chat) footer > :not(nav):has(~ nav:not([hidden])),
-:global(.plus-tutorial-chat) footer:has(nav:not([hidden]))::after { display: none; }
+:global(.plus-tutorial-chat) footer[data-lesson-end] > :not(nav),
+:global(.plus-tutorial-chat) footer[data-lesson-end]::after { display: none; }
 :global(.plus-tutorial-chat) footer nav:not([hidden]) {
     display: flex;
     flex-wrap: wrap;
@@ -1821,7 +1820,7 @@ details.layout-menu button {
 
 /* The GUI adds logical stage dimensions to its page minimum. A responsive stage
    inside a dock tab must measure the page without feeding its size back to it. */
-:global([class*="gui_page-wrapper_"]:has([data-plus-responsive-tab])) {
+:global([data-plus-responsive-page]) {
     min-width: 1024px !important;
     min-height: 640px !important;
 }
@@ -1950,9 +1949,9 @@ details.layout-menu button {
     }
     :global([data-fitted] [class*="stage-header_stage-menu-wrapper"]) { inline-size: 100% !important; margin: 0 !important; }
     :global([data-fitted] [class*="stage-wrapper_stage-canvas-wrapper"]) { position: relative; padding-block-start: 0 !important; }
-    :global([data-fitted] [data-gui-stage]:has(.plus-tutorial-chat[data-native="false"]:not([hidden]))),
-    :global([data-fitted] [data-gui-stage] > :has(> canvas):has(~ .plus-tutorial-chat[data-native="false"]:not([hidden]))),
-    :global([data-fitted] [data-gui-stage]:has(.plus-tutorial-chat[data-native="false"]:not([hidden])) canvas) {
+    :global([data-fitted] [data-gui-stage][data-plus-lesson-chat]),
+    :global([data-fitted] [data-gui-stage][data-plus-lesson-chat] > :has(> canvas)),
+    :global([data-fitted] [data-gui-stage][data-plus-lesson-chat] canvas) {
         box-sizing: border-box !important;
         inline-size: 100% !important;
     }
@@ -1984,7 +1983,7 @@ details.layout-menu button {
     font: 14px/1.55 system-ui, sans-serif;
 }
 :global(.plus-tutorial-panel) header {
-    display: flex;
+    display: var(--plus-lesson-panel-header, flex);
     align-items: center;
     justify-content: space-between;
     padding: 0 12px;
@@ -2004,7 +2003,7 @@ details.layout-menu button {
 :global(.plus-tutorial-panel) button:hover { background: #486b95; }
 :global(.plus-tutorial-panel) iframe { width: 100%; flex: 1; border: 0; min-height: 0; }
 :global(.plus-tutorial-panel) p { padding: 12px 16px; }
-:global([data-tutorial-player]:has(.plus-tutorial-chat[data-native="false"]:not([hidden]))) {
+:global([data-tutorial-player][data-plus-lesson-chat]) {
     position: fixed !important;
     inset: 0 !important;
     width: 100% !important;
@@ -2012,8 +2011,8 @@ details.layout-menu button {
     /* Above the embed player controls, below modal dialogs. */
     z-index: 501;
 }
-:global([data-tutorial-player] > :has(> canvas):has(~ .plus-tutorial-chat[data-native="false"]:not([hidden]))),
-:global([data-tutorial-player]:has(.plus-tutorial-chat[data-native="false"]:not([hidden])) canvas) {
+:global([data-tutorial-player][data-plus-lesson-chat] > :has(> canvas)),
+:global([data-tutorial-player][data-plus-lesson-chat] canvas) {
     width: 100% !important;
     height: 100% !important;
 }
@@ -2023,27 +2022,27 @@ details.layout-menu button {
     /* The GUI's inline 640px minimum would put the zoom controls below the fold. */
     :global(#app[data-tutorial-exercise] [class*="gui_page-wrapper_"]) { min-height: 0 !important; }
     :global(.plus-tutorial-panel) { inset: 58vh 0 0; width: auto; --tutorial-stacked: 1; }
-    :global(.plus-tutorial-panel:has(> iframe[data-chat-header]:not([aria-hidden]))) > header { display: none; }
+    :global(.plus-tutorial-panel:has(> iframe[data-chat-header]:not([aria-hidden]))) { --plus-lesson-panel-header: none; }
     :global(.plus-tutorial-panel) p:not([role="alert"]) { display: none; }
 }
 
 /* Keep the exit in reach even when a lesson supplies additional guide buttons. */
-:global(.plus-tutorial-chat) header:has(> button) { flex-wrap: nowrap; }
-:global(.plus-tutorial-chat) header:has(> button) > strong { flex: 1 0 6em; }
-:global(.plus-tutorial-chat) header:has(> button) > strong > span:first-child {
+:global(.plus-tutorial-chat[data-lesson-exit]) header { flex-wrap: nowrap; }
+:global(.plus-tutorial-chat[data-lesson-exit]) header > strong { flex: 1 0 6em; }
+:global(.plus-tutorial-chat[data-lesson-exit]) header > strong > span:first-child {
     display: block;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
-:global(.plus-tutorial-chat) header:has(> button) > div {
+:global(.plus-tutorial-chat[data-lesson-exit]) header > div {
     flex-wrap: nowrap;
     overflow-x: auto;
     pointer-events: auto;
     white-space: nowrap;
 }
 @media (max-width: 520px) {
-    :global(.plus-tutorial-chat) header:has(> button) { padding-inline: 6px; font-size: 13px; }
-    :global(.plus-tutorial-chat) header:has(> button) label span span { display: none; }
+    :global(.plus-tutorial-chat[data-lesson-exit]) header { padding-inline: 6px; font-size: 13px; }
+    :global(.plus-tutorial-chat[data-lesson-exit]) header label span span { display: none; }
 }
 
 :global(.plus-tutorial-chat article p strong.plus-tutorial-inline) {
@@ -2061,7 +2060,7 @@ details.layout-menu button {
 :global(.plus-tutorial-chat button.plus-tutorial-figure:hover) {background: #edf3fb;}
 @container lesson-log (min-width: 700px) {
     /* Keep the name, speech and optional stamp in the column beside the speaker. */
-    :global(article > div:has(> .plus-tutorial-figure)) {
+    :global(article > div.plus-tutorial-with-figure) {
         display: grid;
         max-width: 100%;
         grid-template-columns: minmax(0, 1fr) auto;
@@ -2069,10 +2068,10 @@ details.layout-menu button {
         align-items: start;
         column-gap: 16px;
     }
-    :global(article[data-side="right"] > div:has(> .plus-tutorial-figure)) {
+    :global(article[data-side="right"] > div.plus-tutorial-with-figure) {
         grid-template-columns: auto minmax(0, 1fr);
     }
-    :global(article > div:has(> .plus-tutorial-figure) p) { text-wrap: balance; }
+    :global(article > div.plus-tutorial-with-figure p) { text-wrap: balance; }
     :global(.plus-tutorial-chat button.plus-tutorial-figure) {
         grid-area: 1 / 2 / 4;
         margin-top: 0;

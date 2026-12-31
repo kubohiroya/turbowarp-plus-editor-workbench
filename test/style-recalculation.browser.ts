@@ -48,3 +48,31 @@ test('no rule asks a box around the code area what is inside it', async () => {
     // Every element has a class, so this argument could match any added block.
     assert.doesNotMatch(css, /:has\(\s*[+~>]?\s*(?::global\()?\[class/);
 });
+
+/** Rules that style another element after `:has()`, unless its argument names only classes. */
+const handedOn = (css: string) => {
+    const text = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/:global\b/g, '');
+    const close = (from: number) => {
+        let depth = 0;
+        for (let i = from; ; i++) if (text[i] === '(') depth++; else if (text[i] === ')' && !--depth) return i;
+    };
+    const found: string[] = [];
+    for (let at = text.indexOf(':has('); at >= 0; at = text.indexOf(':has(', at + 1)) {
+        const end = close(at + 4);
+        let next = end + 1;
+        while (/[^\s>+~,{)]/.test(text[next])) next = text[next] === '(' ? close(next) + 1 : next + 1;
+        const rest = /^[\s>+~)]*/.exec(text.slice(next))![0].length + next;
+        if (!/[,{]/.test(text[rest]) && /[^\s>+~.\w-]/.test(text.slice(at + 5, end))) {
+            found.push(text.slice(text.lastIndexOf('}', at) + 1, text.indexOf('{', at)).trim());
+        }
+    }
+    return found;
+};
+
+// Such a rule costs several milliseconds in a large project each time anything is added anywhere in the editor.
+test('no rule reaches another element through :has()', async () => {
+    assert.equal(handedOn('.a:has([data-b]) > .c {} .a:has(.b) .c {} .a:has([data-b]), .d {}').length, 1);
+    for (const file of ['editor.css', 'project-snackbar.css', 'project-file-menu.css', 'edit-menu.css', 'targets.css']) {
+        assert.deepEqual(handedOn(await readFile(new URL('../src/' + file, import.meta.url), 'utf8')), [], file);
+    }
+});

@@ -171,7 +171,8 @@ export function extendSpriteList (SpriteList: Component, host: StageTargetsHost 
         return withChildren(drawn, [SpriteGrid ?
             <SpriteGrid className={grid.props.className} compact={compact} stageTile={stageTile}>{sprites}</SpriteGrid> :
             React.cloneElement(grid, undefined, sprites)
-        ], {className: joined(drawn.props.className, spriteListClasses?.scroll, compact && spriteListClasses?.compact)});
+        ], {className: joined(drawn.props.className, spriteListClasses?.scroll, compact && spriteListClasses?.compact),
+            'data-plus-sprite-list': ''});
     });
 }
 

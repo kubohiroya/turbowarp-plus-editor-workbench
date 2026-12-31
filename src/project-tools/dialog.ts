@@ -33,6 +33,13 @@ export function createProjectDialogService({snackbarStyles, isCancelled = () => 
         let identity = 0;
         let disposeView = null;
         let notice = null;
+        // The stylesheet hides the extension warning while the notice shows. A `:has()` rule on the body would make the
+        // browser check every block whenever anything is added to the editor.
+        const removeNotice = () => {
+            if (!notice) return;
+            notice.remove();
+            document.body.removeAttribute('data-plus-diagnostics-notice');
+        };
         let noticeReturnFocus = null;
         let notifiedError = '';
         const close = () => {
@@ -101,7 +108,7 @@ export function createProjectDialogService({snackbarStyles, isCancelled = () => 
             if (!key || key === notifiedError) return;
             notifiedError = key;
             if (!notice?.contains(document.activeElement)) noticeReturnFocus = document.activeElement;
-            notice?.remove();
+            removeNotice();
             const locale = getLocale?.() || hostLocale || document.documentElement.lang || 'en';
             const ja = locale.startsWith('ja');
             if (error.type === 'project-error') {
@@ -120,15 +127,16 @@ export function createProjectDialogService({snackbarStyles, isCancelled = () => 
             show.addEventListener('click', () => {
                 api.showDiagnostics(locale, sessions[0].id);
                 returnFocus = noticeReturnFocus;
-                notice.remove();
+                removeNotice();
             });
             const dismiss = element(document, 'button', ja ? '閉じる' : 'Dismiss', {type: 'button'});
             dismiss.addEventListener('click', () => {
                 const restore = notice.contains(document.activeElement);
-                notice.remove();
+                removeNotice();
                 if (restore && noticeReturnFocus?.isConnected) noticeReturnFocus.focus();
             });
             notice.append(show, dismiss); document.body.appendChild(notice);
+            document.body.setAttribute('data-plus-diagnostics-notice', '');
         });
         const api = {
             showView(title: string, locale: string, render: (document: Document, close: () => void) =>
@@ -444,7 +452,7 @@ export function createProjectDialogService({snackbarStyles, isCancelled = () => 
                     .find(control => control && !control.disabled)?.focus();
             },
             ownsKeyEvent: event => Boolean(event.target?.closest?.('[data-project-tools]')),
-            dispose () { unsubscribe(); stopNotice?.(); notice?.remove(); close(); closeProjectLoadFailure(document); }
+            dispose () { unsubscribe(); stopNotice?.(); removeNotice(); close(); closeProjectLoadFailure(document); }
         };
         return api;
     };

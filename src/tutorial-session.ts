@@ -79,6 +79,7 @@ function installPlayer(doc: Document, project: Project, runtime: any, locale: st
         const inline = chat?.active() &&
             view.parent.getComputedStyle(frame).getPropertyValue('--tutorial-stacked').trim() === '1';
         frame.toggleAttribute('data-chat-header', Boolean(inline));
+        chat?.header.parentElement?.toggleAttribute('data-lesson-exit', Boolean(inline));
         if (!inline) close.remove();
         else if (close.parentElement !== chat.header) chat.header.append(close);
     };
