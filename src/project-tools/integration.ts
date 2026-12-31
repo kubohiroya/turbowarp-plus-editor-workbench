@@ -362,14 +362,17 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
         };
     }
 
-    async function createFolderFromCurrentProject(vm, createFolder: ProjectFolderWorkflows['createFolder']) {
+    /** `location` is where the user chose to make the folder; without it the folder follows `folderLocation`. */
+    async function createFolderFromCurrentProject(vm, createFolder: ProjectFolderWorkflows['createFolder'],
+        location?: 'browser' | 'device') {
         const tools = projects.get(vm);
         if (!tools || !createFolder || tools.saving || !vm.runtime.getTargetForStage() || isProjectLoading(vm)) return false;
         const sequence = tools.properties.loadState().sequence;
         const current = () => projects.get(vm) === tools && tools.properties.loadState().sequence === sequence;
         tools.saving = true;
         try {
-            return await createFolder(() => serializeProjectFolder(vm, tools.payloads), current);
+            return await createFolder(() => serializeProjectFolder(vm, tools.payloads), current,
+                location === 'browser' ? defaultSaveName(tools.properties) : undefined, undefined, location);
         } finally {
             tools.saving = false;
         }
