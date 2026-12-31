@@ -70,7 +70,9 @@ export function editorLibraryItems(vm, locale: string) {
     return Array.from(registry.providers, ([extensionId, Provider]) => {
         const {name, color1} = new Provider().getInfo();
         const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="160" height="90" fill="${color1}"/><path stroke="white" stroke-width="8" d="M60 45h40M80 25v40"/></svg>`;
-        return {extensionId, name, description: (descriptions[extensionId] ?? '') + only, tags: ['tw'], incompatibleWithScratch: true,
+        return {extensionId, name, description: (descriptions[extensionId] ?? '') + only, tags: ['tw'],
+            // The GUI's library draws the description of a featured item only.
+            featured: true, incompatibleWithScratch: true,
             rawURL: 'data:image/svg+xml,' + encodeURIComponent(icon), activate: () => registry.activate(extensionId)};
     });
 }

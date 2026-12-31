@@ -22,7 +22,7 @@ test('only requested services load, preserving URL-backed extensions and legacy 
     assert.equal(registry, editorExtensions(vm));
     const library = editorLibraryItems(vm, 'ja');
     assert.deepEqual(library.map(entry => entry.extensionId), ids);
-    assert.ok(library.every(entry => /標準のPackager.*動きません/.test(entry.description)));
+    assert.ok(library.every(entry => entry.featured && /標準のPackager.*動きません/.test(entry.description)));
     assert.deepEqual(['plusstage', 'pen'].map(id => isEditorExtension(vm, id)), [true, false]);
     assert.equal(services.size, 0);
     library[1].activate();
