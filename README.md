@@ -391,11 +391,12 @@ For the 11 Editor integration cases that require explicit URLs, and are skipped 
 
 Run `npm test` to check tab state, file menu actions, and the existing layout. Set `TW_PLUS_LAYOUT_EDITOR_URL` to an Editor URL built with the pinned Scratch GUI and run `npm run test:browser` to verify Dockview through the existing tab strip and editor panel integration. Set `TW_PLUS_LAYOUT_FILE_MENU_URL` for the same command to check a GUI build with the optional file menu integration.
 
-`.github/workflows/release.yml` publishes to npm. On a push to `main` it publishes only when the
-version in `package.json` is not on npm yet, and only after the tests pass; an existing version
-publishes nothing. It authenticates with npm's trusted publisher (OIDC) through the `id-token: write`
-permission instead of a token, so npm's configuration records this workflow's filename: rename the
-file and the npm setting has to follow.
+`.github/workflows/release.yml` runs on pushes to `main` and on manual dispatch. It skips publication
+if the `v<version>` tag exists or npm already lists the version in `package.json`. Publish jobs for
+the same version run serially and repeat both checks after tests pass, just before publication.
+If a lookup fails, the workflow stops. Rerun Release once the service recovers. The workflow uses
+npm trusted publishing (OIDC) with `id-token: write`. If you rename the workflow file, update the
+filename in npm's trusted publisher settings too.
 
 Sprite editing tabs are enabled by default in the Plus standard layout. Set `twPlusDockviewSpriteTabs=0` to restore the previous editing view. When the Editor exposes the file menu integration, the menu shows item icons and the Add Extension command. Set `twPlusExtensionFileMenu=0` to use the button at the bottom left again. Reload the editor after changing startup parameters.
 
