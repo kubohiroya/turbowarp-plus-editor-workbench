@@ -41,6 +41,7 @@ for (const isStage of [false, true]) {
             vm, locale: 'ja', getSection: () => 0, activateSection() {}, resize() {},
             selectTarget: id => { selected = id; }, welcomeBrand: {logo: '/logo.svg', version: '0.4.1'}
         });
+        assert.equal(root.querySelector<HTMLElement>('[data-palette-drop-target]')?.dataset.paletteDropTarget, target.id);
         root.querySelector<HTMLElement>('.dv-default-tab-action').click();
         assert.equal(root.querySelectorAll('.dv-tab').length, 0);
         const button = root.querySelector<HTMLButtonElement>('.tw-plus-workspace-welcome__open');
