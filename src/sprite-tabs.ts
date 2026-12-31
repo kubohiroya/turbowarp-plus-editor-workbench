@@ -413,6 +413,8 @@ export function mountSpriteTabs<Snapshot>(root: HTMLElement, content: HTMLElemen
         defaultTabComponent: 'sprite',
         createTabComponent: ({id}) => {
             const tab = new SpriteTab(document, multiView ? panelId => panelDisplay.toggleFullscreen(panelId) : undefined);
+            const sprite = views.get(id);
+            if (sprite) tab.element.dataset.paletteDropTarget = sprite.target.id;
             const stop = unsaved?.tab(tab.element, () => ({
                 target: views.get(id)?.target as unknown as UnsavedTarget, document: documents.get(id)?.request.reference
             }));
