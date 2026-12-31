@@ -28,6 +28,18 @@ test('the stage locks follow the two applied checkboxes and live playback state'
     });
     const host = tools.installProjectToolsHost(vm, {document, locale: 'ja'});
     await vm.loadProject({targets: []});
+    // The explorer's two buttons say where the folder goes; the name asked for in the browser starts from the project's.
+    Object.assign(vm.runtime, {getTargetForStage: () => ({})});
+    tools.setProjectSaveName(vm, 'cat-adventure');
+    const folders: unknown[] = [];
+    for (const location of ['browser', 'device', undefined] as const) {
+        assert.equal(await tools.createFolderFromCurrentProject(vm, async (_serialize, current, ...rest) => {
+            folders.push([current(), ...rest]);
+            return true;
+        }, location), true);
+    }
+    assert.deepEqual(folders, [[true, 'cat-adventure', undefined, 'browser'], [true, undefined, undefined, 'device'],
+        [true, undefined, undefined, undefined]]);
     const open = () => {
         tools.projectFileActions(vm, 'ja', {canSave: false, filename: '', async write() {}, async download() {},
             finish() {}, fail() {}}, () => {}).properties();

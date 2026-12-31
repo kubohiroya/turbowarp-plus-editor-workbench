@@ -13,10 +13,11 @@ export interface ProjectFolderWorkflows {
     /**
      * Creates a project folder from the current project and opens it. `title` names a folder made in the browser, where
      * the user names a new folder instead of picking one. `destination` is `browser` for a new folder in the browser's
-     * storage, or an empty folder already picked on the device; without it the folder follows `folderLocation`.
+     * storage, or an empty folder already picked on the device; without it the user is asked in `location`, or where
+     * `folderLocation` says. Asking for a folder in the browser starts from `title` as its name.
      */
     createFolder?(serialize: () => Promise<Uint8Array>, current: () => boolean, title?: string,
-        destination?: 'browser' | FileSystemDirectoryHandle): Promise<boolean>;
+        destination?: 'browser' | FileSystemDirectoryHandle, location?: 'browser' | 'device'): Promise<boolean>;
     /**
      * Writes the current project into a new folder and leaves the open project as it is (Save a Copy, #679). `location`
      * picks the browser's storage or a folder on the device (by default `folderLocation`); `initializeGit` makes the
