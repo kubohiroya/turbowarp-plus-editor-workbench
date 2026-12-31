@@ -13,7 +13,7 @@
  */
 import {applyProjectExtensionUpdate, listProjectExtensions, planProjectExtensionUpdate, planProjectExtensionUpgrades}
     from '@kubohiroya/sb3-toolchain/project-extensions';
-import type {ProjectArchive, ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanOptions,
+import type {LocatePublishedCode, ProjectArchive, ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanOptions,
     ProjectExtensionPlanStep, ProjectExtensionRequest, ProjectExtensionUpgrade, ProjectExtensionUpgradePlan}
     from '@kubohiroya/sb3-toolchain/project-extensions';
 import {listPublishedExtensionVersions, resolvePublishedExtension} from '@kubohiroya/sb3-toolchain/web-distribution';
@@ -28,6 +28,13 @@ export type {ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanStep, P
 
 /** An extension of the project, with what its own code says about it. */
 export type ListedExtension = ProjectExtension & {readonly metadata?: ExtensionMetadata; readonly bytes?: number};
+
+/** Where the code in use comes from: what the project records, or the release that published the same bytes. */
+export function knownSource({source, suggestedReference: found}: ProjectExtension): ProjectExtension['source'] {
+    if (source.kind !== 'unknown' || found?.basis !== 'published-code' || !found.version) return source;
+    return found.package ? {kind: 'npm', package: found.package, version: found.version} :
+        {kind: 'github', repository: found.reference.replace('https://github.com/', ''), tag: found.version};
+}
 
 type Resolve = NonNullable<ProjectExtensionPlanOptions['resolve']>;
 type ListVersions = NonNullable<ProjectExtensionPlanOptions['listVersions']>;
@@ -80,6 +87,11 @@ export interface ExtensionUpdateHost {
     resolve?: Resolve;
     /** Lists the stable versions a reference publishes, for `latest-compatible`. */
     listVersions?: ListVersions;
+    /**
+     * The address an official release published exactly this code at, for code that names no version.
+     * The host compares the published bytes itself.
+     */
+    locatePublished?: LocatePublishedCode;
     fetch?: typeof fetch;
     /** The host's extension catalog, for the names and pictures of the extensions it lists. */
     catalog?: PreviewCatalog;
@@ -188,8 +200,23 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
         }
         return pending;
     };
+    // Kept for the session too, so applying sees the release the screen showed.
+    const located = new Map<string, ReturnType<LocatePublishedCode>>();
+    const {locatePublished} = host;
+    const locate = locatePublished ? {locatePublished: (code => {
+        const name = `${code.id}#${code.sha256}`;
+        let pending = located.get(name);
+        if (!pending) {
+            pending = locatePublished(code);
+            located.set(name, pending);
+            // A lookup that found nothing may only have been unable to reach the published lists.
+            const forget = () => { if (located.get(name) === pending) located.delete(name); };
+            pending.then(url => { if (url === undefined) forget(); }, forget);
+        }
+        return pending;
+    }) satisfies LocatePublishedCode} : {};
     const planOptions = (signal?: AbortSignal): ProjectExtensionPlanOptions => ({
-        resolve: cachedResolve, listVersions: cachedListVersions, ...(host.fetch ? {fetch: host.fetch} : {}), ...(signal ? {signal} : {})});
+        resolve: cachedResolve, listVersions: cachedListVersions, ...locate, ...(host.fetch ? {fetch: host.fetch} : {}), ...(signal ? {signal} : {})});
     const assertSameProject = () => {
         if (host.projectKey() !== key) {
             throw new ExtensionUpdateError('Another project was opened; open this screen again.', 'PROJECT_REPLACED');
@@ -216,7 +243,7 @@ export function createExtensionUpdates(host: ExtensionUpdateHost) {
             // Extensions loaded from an ordinary address: their code is read from there, and kept to describe them.
             const fetched = new Map<string, Uint8Array>();
             const fetchBytes = host.fetch ?? globalThis.fetch;
-            const extensions = await listProjectExtensions(archive, project, {...(signal ? {signal} : {}),
+            const extensions = await listProjectExtensions(archive, project, {...(signal ? {signal} : {}), ...locate,
                 fetch: async (input, init) => {
                     const response = await fetchBytes(input, init);
                     if (response.ok) fetched.set(String(input), new Uint8Array(await response.clone().arrayBuffer()));

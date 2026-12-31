@@ -68,9 +68,11 @@ interface HostOptions {
     pageLoaded?: string[];
     /** What opening a new page returns; leave out for a host that cannot open one. */
     newPage?: boolean;
+    /** Finds the release that published a digest, as the host's catalog does. */
+    locatePublished?: (code: {id: string; sha256: string}) => Promise<string | undefined>;
 }
 
-function host(initial: Uint8Array, {execution = 'sandboxed', pageLoaded, newPage}: HostOptions = {}) {
+function host(initial: Uint8Array, {execution = 'sandboxed', pageLoaded, newPage, locatePublished}: HostOptions = {}) {
     const opened: File[] = [];
     let current = initial;
     const listed: string[] = [];
@@ -98,6 +100,7 @@ function host(initial: Uint8Array, {execution = 'sandboxed', pageLoaded, newPage
             ...(pageLoaded ? {loadedExtensions: () => pageLoaded} : {}),
             ...(newPage === undefined ? {} : {openInNewPage: (file: File) => { opened.push(file); return newPage; }}),
             fileName: () => 'legacy',
+            ...(locatePublished ? {locatePublished} : {}),
             listVersions: async reference => {
                 listed.push(reference);
                 return versions.map(version => ({version, reference: `${packageName}@${version}`}));
@@ -489,4 +492,44 @@ test('a row says when the browser stored its copy of a referenced extension, not
     assert.match(fileFacts(file, 'ja'), /^ファイルサイズ: 2\d\d B · キャッシュ日時: 2026\/12\/01 /);
     assert.match(fileFacts({bytes: 1536, storedAt: null}, 'ja'), /^ファイルサイズ: 1\.5 KB · キャッシュ日時: なし/);
     assert.equal(fileFacts({}, 'ja'), 'ファイルサイズ: 不明');
+});
+
+/** Code that names no version or package, as extensions were built before their headers carried them. */
+const unnamed = '// Name: Sample\n// ID: sample\n// License: MIT\n\n// published as 1.0.0\n';
+async function unnamedSb3() {
+    const zip = new JSZip();
+    zip.file('project.json', JSON.stringify({targets: [{isStage: true, name: 'Stage',
+        blocks: {a: {opcode: 'sample_go', topLevel: true}}, variables: {}, costumes: []}], meta: {semver: '3.0.0'},
+    extensions: [id], extensionURLs: {[id]: dataUrl(unnamed)}}));
+    return zip.generateAsync({type: 'uint8array'});
+}
+
+test('embedded code that names no version is upgraded from the release that published the same bytes', async t => {
+    const asked: unknown[] = [];
+    const {row, upgrade, submit, until, context, select} = await open(t, await unnamedSb3(), {locatePublished: async code => {
+        asked.push(code);
+        return `https://cdn.jsdelivr.net/npm/${packageName}@1.0.0/dist/sample.js`;
+    }});
+    await until(() => select(id)?.checked === true && !upgrade.disabled);
+    assert.equal(row(id)!.querySelector('[data-extension-confirm]'), null, 'the same bytes leave nothing to confirm');
+    assert.equal(row(id)!.querySelector('[data-extension-versions]')!.textContent, '1.0.0 → 1.1.0');
+    await until(() => /1\.0\.0/.test(row(id)!.querySelector('.twextsec-head')!.textContent!));
+    assert.match(row(id)!.textContent!, new RegExp(`npm ${packageName}@1\\.0\\.0`));
+    assert.doesNotMatch(row(id)!.textContent!, /Unknown source|unknown version/);
+    submit();
+    await until(() => context.loaded.length === 1);
+    const {archive, project} = await readBack(context.loaded[0]);
+    assert.equal((await listProjectExtensions(archive, project))[0].version, '1.1.0');
+    assert.deepEqual(asked, [{id, sha256: hex(encode(unnamed))}], 'one lookup serves the whole screen');
+});
+
+test('embedded code no release published still cannot be upgraded, and is looked up again', async () => {
+    let asked = 0;
+    const updates = host(await unnamedSb3(), {locatePublished: async () => { asked++; return undefined; }}).updates();
+    for (const expected of [1, 2]) {
+        const {upgrades: [item]} = await updates.planUpgrades();
+        assert.ok(item.blockedBy.includes('INSTALLED_VERSION_UNKNOWN'));
+        assert.equal(item.needsConfirmation, false);
+        assert.ok(asked >= expected);
+    }
 });
