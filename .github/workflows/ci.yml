@@ -17,9 +17,11 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - run: npm ci
+      # prepare would only build what npm test builds again below.
+      - run: npm ci --ignore-scripts
+      - run: bash .github/scripts/chromium.sh start
       - run: npm test
-      - run: npx playwright install --with-deps chromium
+      - run: bash .github/scripts/chromium.sh wait
       - run: npm run test:browser
 
   lowest-dependencies:
