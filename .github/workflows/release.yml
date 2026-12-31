@@ -24,20 +24,13 @@ jobs:
         with:
           node-version: 26
       - id: version
-        run: |
-          name=$(node -p 'require("./package.json").name')
-          version=$(node -p 'require("./package.json").version')
-          echo "package=$name@$version" >> "$GITHUB_OUTPUT"
-          if npm view "$name@$version" version > /dev/null 2>&1; then
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "$name@$version はすでに npm にある。公開しない。" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-            echo "$name@$version を公開する。" >> "$GITHUB_STEP_SUMMARY"
-          fi
+        run: node .github/scripts/check-release.ts
 
   publish:
     needs: check
+    concurrency:
+      group: release-${{ needs.check.outputs.package }}
+      cancel-in-progress: false
     if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -67,11 +60,17 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      # A previous run may have published while this job was queued or testing.
+      - name: Recheck the tag and npm immediately before publishing
+        id: recheck
+        run: node .github/scripts/check-release.ts
       # provenance は公開リポジトリの Trusted Publisher では自動で付くため、指定しない。
-      - run: npm publish
+      - if: steps.recheck.outputs.publish == 'true'
+        run: npm publish
       # 公開した commit に v<version> タグを付ける。連鎖リリースの executor と同じく、
       # 既にあるタグは動かさない。別の commit を指していたら、食い違いとして失敗させる。
       - name: Tag the published commit
+        if: steps.recheck.outputs.publish == 'true'
         run: |
           tag="v$(node -p 'require("./package.json").version')"
           git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag" 2>/dev/null || true

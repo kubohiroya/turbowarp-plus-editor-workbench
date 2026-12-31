@@ -406,10 +406,11 @@ VM は変更しない。印がひとつでもある間だけ `runtime.getOpcodeF
 ファイルメニューの任意接続を備えた GUI を確認する場合は、同じコマンドに
 `TW_PLUS_LAYOUT_FILE_MENU_URL` を指定する。
 
-npm への公開は `.github/workflows/release.yml` が行う。`main` への push で `package.json` の版が
-npm にまだ無いときだけ、テストを通したうえで公開する。すでにある版では何もしない。認証はトークン
-ではなく npm の Trusted Publisher（OIDC）で、`id-token: write` の権限を使う。npm 側の設定には
-このワークフローのファイル名をそのまま登録するため、改名するときは npm の設定も合わせる。
+npm への公開は `.github/workflows/release.yml` が行う。`main` への push と手動実行のどちらでも、
+`package.json` の版に対応する `v<version>` タグがある場合や、npm の公開済み一覧にその版がある場合は公開を省略する。
+同じ版の公開ジョブは直列に実行し、テスト通過後の公開直前にもう一度確認する。Git や npm に照会できない場合は
+公開せずに失敗する。照会先の復旧後は Release を再実行できる。認証は npm の Trusted Publisher（OIDC）と
+`id-token: write` を使う。ワークフローのファイル名を変える場合は npm 側の設定も合わせる。
 
 Plus 標準配置ではスプライト編集タブを既定で表示する。`twPlusDockviewSpriteTabs=0` で従来の編集表示に戻る。
 Editor がファイルメニューの接続口を提供している場合は、各項目のアイコンと「機能拡張の追加」を表示する。
