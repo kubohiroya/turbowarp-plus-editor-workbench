@@ -5,21 +5,23 @@ import {EventEmitter} from 'node:events';
 import {JSDOM} from 'jsdom';
 import JSZip from '@turbowarp/jszip';
 import {defaults, logicalSize, fittedSize, presets, readSettings, anchorPoint} from '../src/stage-geometry.ts';
-import {registerStage, stagePackage, STAGE_ID} from '../src/stage-runtime.ts';
+import {registerStage, stagePackage, storedStage, STAGE_ID} from '../src/stage-runtime.ts';
 import {stageMenuItems} from '../src/stage-settings.ts';
 
 function fixture() {
     const hats = [];
     const comment = {text: '{"turbo":true,"width":640} // _twconfig_'};
-    let writes = 0;
+    let changes = 0;
     let blocks;
     const runtime = Object.assign(new EventEmitter(), {
         stageWidth: 640, stageHeight: 360, getTargetForStage: () => ({}),
         generateDifferingProjectOptions: () => ({width: runtime.stageWidth, height: runtime.stageHeight, framerate: 60}),
         findProjectOptionsComment: () => comment,
-        startHats: event => hats.push(event)
+        startHats: event => hats.push(event), extensionStorage: {} as Record<string, any>, threads: [],
+        emitProjectChanged() {changes++;}
     });
     const vm = {runtime,
+        toJSON: (_target?: string) => JSON.stringify({extensions: ['pen'], extensionStorage: {pen: 1}}),
         setStageSize(width, height) {
             runtime.stageWidth = width;
             runtime.stageHeight = height;
@@ -29,13 +31,21 @@ function fixture() {
             isExtensionLoaded: () => true,
             addBuiltinExtension(id, factory) {assert.equal(id, STAGE_ID); blocks = new factory();}
         },
+        // TurboWarp's own “store settings” button, which writes its comment anew.
         storeProjectOptions() {
-            writes++;
             comment.text = JSON.stringify(runtime.generateDifferingProjectOptions()) + ' // _twconfig_';
         }
     };
     const controller = registerStage(vm, () => 'ja');
-    return {vm, controller, hats, blocks, comment, writes: () => writes};
+    // As the VM saves and opens a project: only the storage of an extension whose blocks are used is kept.
+    const save = () => JSON.parse(vm.toJSON());
+    const open = (project: {extensionStorage?: Record<string, any>}) => {
+        runtime.extensionStorage = {};
+        runtime.emit('RUNTIME_DISPOSED');
+        runtime.extensionStorage = project.extensionStorage ?? {};
+        runtime.emit('PROJECT_LOADED');
+    };
+    return {vm, controller, hats, blocks, comment, save, open, changes: () => changes};
 }
 
 test('presets, bounds and reference area', () => {
@@ -54,30 +64,42 @@ test('presets, bounds and reference area', () => {
     assert.deepEqual(fittedSize(defaults, phone, 'stretch'), phone);
 });
 
-test('only the base is stored, including after an advanced settings save and a project switch', () => {
-    const {vm,controller,hats,comment,writes} = fixture();
+test('settings are saved in the project, never in the comment of TurboWarp\'s advanced settings', () => {
+    const {vm,controller,hats,comment,save,open,changes} = fixture();
+    const before = comment.text;
+    const generate = vm.runtime.generateDifferingProjectOptions;
     assert.equal(controller.settings().width,640);
+    assert.deepEqual(save(), {extensions:['pen'], extensionStorage:{pen:1}}, 'a project without stage settings is saved as it was');
     controller.apply({...defaults, mode:'short'});
-    assert.match(comment.text, /"turbo":true/);
+    assert.deepEqual([comment.text, changes()], [before, 1]);
+    assert.equal(vm.runtime.generateDifferingProjectOptions, generate, 'the VM\'s own options are not intercepted');
     hats.length = 0;
     controller.setPreview({width:360,height:640}, true);
     controller.setPreview({width:720,height:1280}, true);
     assert.deepEqual(hats, ['plusstage_resized','plusstage_turned']);
     controller.setArea({width:1920,height:1080});
     assert.deepEqual(controller.size(), {width:360,height:640});
-    assert.equal(writes(),1);
-    vm.storeProjectOptions();
-    assert.match(comment.text, /"width":480,"height":360,"framerate":60/);
-    vm.runtime.emit('RUNTIME_DISPOSED');
+    assert.equal(changes(),1);
+    const saved = save();
+    assert.deepEqual(saved, {extensions:['pen',STAGE_ID], extensionStorage:{pen:1, [STAGE_ID]:{settings:{...defaults, mode:'short'}}}});
+    assert.equal(vm.toJSON('sprite'), JSON.stringify({extensions:['pen'], extensionStorage:{pen:1}}), 'a sprite carries no stage settings');
     hats.length = 0;
-    vm.runtime.emit('PROJECT_LOADED');
-    assert.deepEqual(controller.size(), {width:640,height:360});
+    open({});
+    assert.equal(controller.configured(), false);
     assert.equal(controller.viewport(), undefined);
     assert.deepEqual(hats, []);
-    vm.runtime.emit('RUNTIME_DISPOSED');
-    comment.text = '';
-    vm.runtime.emit('PROJECT_LOADED');
-    assert.deepEqual(controller.settings(), defaults);
+    open(saved);
+    assert.equal(controller.settings().mode, 'short');
+});
+
+test('a size chosen in the advanced settings is kept, and one a running script sets is not', () => {
+    const {vm,controller,save} = fixture();
+    controller.apply({...defaults, mode:'short'});
+    vm.setStageSize(800,600);
+    assert.deepEqual(save().extensionStorage[STAGE_ID].settings, {...defaults, width:800, height:600});
+    vm.runtime.threads = [{}];
+    vm.setStageSize(100,100);
+    assert.equal(save().extensionStorage[STAGE_ID].settings.width, 800);
 });
 
 test('reporters, edge coordinates and positioning track the VM', () => {
@@ -96,7 +118,7 @@ test('reporters, edge coordinates and positioning track the VM', () => {
 });
 
 test('preview and settings dialogs have independent submit actions', () => {
-    const {vm,controller,writes} = fixture();
+    const {vm,controller,changes} = fixture();
     const {window} = new JSDOM('<body></body>');
     const doc = window.document;
     window.HTMLDialogElement.prototype.showModal = function() {this.open=true;};
@@ -116,7 +138,7 @@ test('preview and settings dialogs have independent submit actions', () => {
     change('device','pc');
     doc.querySelector('button').click();
     submit();
-    assert.equal(writes(),1);
+    assert.equal(changes(),1);
     assert.deepEqual(controller.viewport(),{width:360,height:640});
     assert.equal(doc.querySelector('dialog'),null);
 });
@@ -173,40 +195,54 @@ test('repeated backdrops reuse their skin and release extra drawables on reset',
     assert.deepEqual(scales.at(-1),[1,[100,100]]);
 });
 
-test('explicit responsive settings survive save and resize independently of chat', () => {
-    const {controller, vm, comment, writes} = fixture();
-    vm.runtime.emit('RUNTIME_DISPOSED');
+const plusPresentation = {layout:'chat', history:false, speakers:[{name:'A', target:'A', side:'left'}]};
+
+test('settings in the comment of an earlier project are read, and move to the project with its next save', () => {
+    const {controller, vm, comment, save, open, changes} = fixture();
     const plusStage = {...defaults, mode: 'short'};
-    comment.text = JSON.stringify({width:480, height:360, plusStage}) + ' // _twconfig_';
-    vm.runtime.emit('PROJECT_LOADED');
+    // TurboWarp writes an unlimited number of clones as a bare Infinity.
+    const text = `{"runtimeOptions":{"maxClones":Infinity},"width":480,"height":360,"plusStage":${JSON.stringify(plusStage)},` +
+        `"plusPresentation":${JSON.stringify(plusPresentation)}} // _twconfig_`;
+    comment.text = text;
+    open({});
     controller.setArea({width: 400, height: 800});
     assert.deepEqual(controller.size(), {width: 360, height: 720});
-    assert.equal(writes(), 0);
-    assert.deepEqual(vm.runtime.generateDifferingProjectOptions(), {width:480, height:360, plusStage, framerate:60});
     controller.setArea({width: 1280, height: 720});
     assert.deepEqual(controller.size(), {width:640, height:360});
     assert.equal(controller.configured(), true);
+    const saved = save();
+    assert.deepEqual(saved.extensionStorage[STAGE_ID], {settings: plusStage, presentation: plusPresentation});
+    assert.deepEqual([comment.text, changes()], [text, 0], 'opening changes neither the comment nor the project');
+    // TurboWarp writing its comment anew loses nothing of ours.
+    vm.storeProjectOptions();
+    assert.doesNotMatch(comment.text, /plus/);
+    open(saved);
+    assert.deepEqual([controller.settings(), storedStage(vm.runtime).presentation], [plusStage, plusPresentation]);
+    // The project's own place comes before the comment.
+    comment.text = text;
+    open({extensionStorage: {[STAGE_ID]: {settings: {...defaults, width: 640}}}});
+    assert.deepEqual([controller.settings().width, storedStage(vm.runtime).presentation], [640, plusPresentation]);
+    comment.text = 'broken // _twconfig_';
+    open({extensionStorage: {[STAGE_ID]: 'broken'}});
+    assert.equal(controller.configured(), false);
 });
 
-test('chat alone never changes stage size and is preserved by Apply and advanced settings', () => {
-    const {controller, vm, comment} = fixture();
-    vm.runtime.emit('RUNTIME_DISPOSED');
+test('chat alone never changes stage size and is preserved by Apply', () => {
+    const {controller, vm, comment, save, open} = fixture();
+    open({});
     vm.setStageSize(480, 360); // Simulate the default dimensions of the incoming project.
-    const plusPresentation = {layout:'chat', history:false, speakers:[{name:'A', target:'A', side:'left'}]};
     comment.text = JSON.stringify({plusPresentation}) + ' // _twconfig_';
-    vm.runtime.emit('PROJECT_LOADED');
+    open({});
     controller.setArea({width:400,height:800});
     assert.deepEqual(controller.size(), {width:480,height:360});
     assert.equal(controller.configured(), false);
     controller.apply({...defaults, width:640});
-    vm.storeProjectOptions();
-    vm.runtime.emit('RUNTIME_DISPOSED');
-    vm.runtime.emit('PROJECT_LOADED');
-    assert.deepEqual(controller.size(), {width:640, height:360});
-    assert.deepEqual(vm.runtime.generateDifferingProjectOptions().plusPresentation, plusPresentation);
-    vm.runtime.emit('RUNTIME_DISPOSED');
+    const saved = save();
     comment.text = '';
-    vm.runtime.emit('PROJECT_LOADED');
+    open(saved);
+    assert.deepEqual(controller.size(), {width:640, height:360});
+    assert.deepEqual(storedStage(vm.runtime).presentation, plusPresentation);
+    open({});
     assert.deepEqual(controller.size(), {width:480, height:360});
-    assert.equal(vm.runtime.generateDifferingProjectOptions().plusPresentation, undefined);
+    assert.equal(storedStage(vm.runtime).presentation, undefined);
 });

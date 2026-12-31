@@ -129,7 +129,7 @@ function showDialog(doc: Document, controller: Controller, ja: boolean, preview:
                 (form.matches(':valid') ? dimensions(logicalSize(value, controller.viewport() ?? controller.area() ?? value)) : '—');
             hint.textContent = responsive() && mode.value === 'short' ?
                 text('基準の幅と高さのうち、短い方を固定します。', 'The shorter base dimension remains fixed.') :
-                text('中央が原点です。適用すると設定を作品に記録します。', 'The origin stays centered. Apply stores settings in the project.');
+                text('中央が原点です。適用すると設定を作品に記録します。標準の TurboWarp には引き継がれません。', 'The origin stays centered. Apply stores settings in the project; standard TurboWarp does not read them.');
         };
         reset = () => {preset.value = '0'; fit.value = defaults.fit; mode.value = 'short'; backdrop.value = defaults.backdrop;};
         submit = () => controller.apply(draft());
