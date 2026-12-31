@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {preservePen} from './stage-pen.ts';
-import {defaults, fittedSize, logicalSize, orientation, readSettings, sameSize, type Settings, type Size} from './stage-geometry.ts';
+import {defaults, fittedSize, logicalSize, orientation, readSettings, sameSize, validSize, type Settings, type Size} from './stage-geometry.ts';
 import {stageBlocks, STAGE_ID} from './stage-blocks.ts';
 import {backdropLayer} from './stage-backdrop.ts';
 export {STAGE_ID};
@@ -56,6 +56,8 @@ function controller(vm, locale: () => string) {
     let guide = false;
     let area: Size | undefined;
     let previous = size();
+    // The size of the project as the last setStageSize told it.
+    let named = size();
     let updating = false;
     let loading = false;
     let language = locale;
@@ -71,12 +73,14 @@ function controller(vm, locale: () => string) {
     const resize = () => {
         if (!base) return;
         const target = logicalSize(base, preview ?? area ?? base);
-        if (!sameSize(target, size())) {
-            preservePen(r.renderer);
+        const project = {width: base.width, height: base.height};
+        // The same size on the display can belong to a project of another size.
+        if (!sameSize(target, size()) || !sameSize(project, named)) {
+            if (!sameSize(target, size())) preservePen(r.renderer);
             updating = true;
             // The size may only fit this window or a preview. Naming the project's own size lets the shared workspace tell
             // that from an edit, which it would send to the other windows and write the whole project out for.
-            const project = {width: base.width, height: base.height};
+            named = project;
             try {vm.setStageSize(target.width, target.height, {project});} finally {updating = false;}
         }
         paint();
@@ -86,6 +90,7 @@ function controller(vm, locale: () => string) {
         if (sameSize(current, previous)) return;
         const turned = orientation(current) !== orientation(previous);
         previous = current;
+        if (!updating) named = current;
         if (loading) return;
         if (!updating && base) {
             // A manual edit in TurboWarp's advanced settings takes precedence.
@@ -138,14 +143,30 @@ function controller(vm, locale: () => string) {
         project.extensions = [...new Set([...project.extensions ?? [], STAGE_ID])];
         return JSON.stringify(project);
     };
-    const apply = (value: Settings) => {
+    // A method of the VM like those of TurboWarp's own settings, so that the shared workspace can send the settings to the
+    // other windows and to the person editing together, and set them there. A size alone, without the other settings,
+    // takes them away: undoing the first ones leaves the project as it was.
+    vm.setStageSettings = (value: Settings | Size) => {
         const next = readSettings(value);
-        if (!next || !r.getTargetForStage()) return;
+        if (!r.getTargetForStage() || !next && (!validSize(value) || 'mode' in value)) return;
+        const {settings: _old, ...others} = storedStage(r);
         base = next;
-        resize();
-        store({...storedStage(r), settings: next});
+        if (next) {
+            resize();
+            store({...others, settings: next});
+        } else {
+            paint();
+            vm.setStageSize(value.width, value.height);
+            const {[STAGE_ID]: _stage, ...rest} = r.extensionStorage ?? {};
+            r.extensionStorage = rest;
+            if (Object.keys(others).length) store(others);
+        }
         r.emitProjectChanged?.();
         notify();
+    };
+    const apply = (value: Settings) => {
+        const next = readSettings(value);
+        if (next) vm.setStageSettings(next);
     };
     r.on('RUNTIME_DISPOSED', unload);
     r.on('PROJECT_LOADED', load);
