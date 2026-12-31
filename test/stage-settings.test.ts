@@ -119,6 +119,40 @@ test('a size that only fits the display names the size of the project', () => {
     assert.deepEqual(calls.at(-1), [640, 360, {project:{width:640,height:360}}]);
 });
 
+test('the shared workspace takes the settings over by a VM method, and takes them away with a size alone', () => {
+    const [mine, theirs] = [fixture(), fixture()];
+    const sent = [];
+    const {setStageSettings} = mine.vm as any;
+    (mine.vm as any).setStageSettings = value => {sent.push(value); setStageSettings(value);};
+    const settings = {...defaults, mode:'short', backdrop:'cover'} as const;
+    mine.controller.apply(settings);
+    assert.deepEqual(sent, [settings]);
+    theirs.controller.setArea({width:360,height:640});
+    const set = (theirs.vm as any).setStageSettings;
+    set(sent[0]);
+    assert.deepEqual(theirs.save(), mine.save());
+    assert.deepEqual([theirs.controller.size(), theirs.changes()], [{width:360,height:640}, 1], 'fitted to their own window');
+    for (const bad of [{...settings, mode:'other'}, {width:0, height:360}]) set(bad);
+    assert.deepEqual(theirs.controller.settings(), settings);
+    set({width:640, height:360});
+    assert.equal(theirs.controller.configured(), false);
+    assert.deepEqual(theirs.controller.size(), {width:640,height:360});
+    assert.deepEqual(theirs.save(), {extensions:['pen'], extensionStorage:{pen:1}}, 'saved as a project without stage settings');
+});
+
+test('a project of another size is named even when the display stays as it is', () => {
+    const {vm,controller} = fixture();
+    controller.apply({...defaults, mode:'short'});
+    controller.setArea({width:360,height:640});
+    const calls = [];
+    const {setStageSize} = vm;
+    vm.setStageSize = (...args: any[]) => {calls.push(args); setStageSize(args[0], args[1]);};
+    controller.apply({...defaults, width:360, height:640});
+    assert.deepEqual(calls, [[360, 640, {project:{width:360,height:640}}]]);
+    controller.setArea({width:300,height:300});
+    assert.equal(calls.length, 1);
+});
+
 test('reporters, edge coordinates and positioning track the VM', () => {
     const {vm,controller,blocks} = fixture();
     controller.apply({...defaults, mode:'short'});
