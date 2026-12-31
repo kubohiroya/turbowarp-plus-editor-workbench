@@ -85,6 +85,11 @@ function register(test, {reopenSB3, dismissDownloadNotice}) {
         const tab = await reopenSB3(page, bytes, title + '.sb3');
         if (review) await tab.getByTestId('twextsec-enable-all').click();
         await ready(tab, title);
+        // The default palette shows standard blocks only. Inspect the project's
+        // extension palette without adding or activating any extension.
+        await button(tab, 'パレットのメニュー').click();
+        await tab.getByRole('menuitem', {name: 'ブロックパレットを切り替える', exact: true}).hover();
+        await tab.getByRole('menuitemradio', {name: '機能拡張', exact: true}).click();
         return tab;
     }
 
