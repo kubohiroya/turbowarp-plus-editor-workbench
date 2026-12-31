@@ -10,7 +10,15 @@ export {editorExtensions};
 const registrations = new WeakMap<object, ReturnType<typeof controller>>();
 export const stageController = (vm: object) => registrations.get(vm);
 
-export function savedOptions(runtime) {
+type Stored = {settings?: Settings; presentation?: unknown};
+const isRecord = (value: unknown): value is Record<string, any> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * What projects saved before 0.111.0, and lessons other tools generate, carry in the comment TurboWarp
+ * keeps its advanced settings in. That comment is TurboWarp's: it is read here and never written.
+ */
+function legacyOptions(runtime): Record<string, any> {
     if (!runtime.getTargetForStage?.()) return {};
     const marker = ' // _twconfig_';
     const text = runtime.findProjectOptionsComment?.()?.text;
@@ -18,12 +26,24 @@ export function savedOptions(runtime) {
     const line = text.split('\n').find((s: string) => s.endsWith(marker));
     if (!line) return {};
     try {
-        const value = JSON.parse(line.slice(0, -marker.length));
-        if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+        // TurboWarp writes an unlimited number of clones as a bare Infinity, which JSON.parse refuses.
+        const value = JSON.parse(line.slice(0, -marker.length)
+            .replace(/"(?:[^"\\]|\\.)*"|Infinity/g, (token: string) => token === 'Infinity' ? '1e999' : token));
+        if (isRecord(value)) return value;
     } catch {
         // A malformed configuration must not prevent the project from opening.
     }
     return {};
+}
+
+/** The stage settings and the chat presentation of the open project, kept in the storage of the stage extension. */
+export function storedStage(runtime): Stored {
+    const value = runtime.extensionStorage?.[STAGE_ID];
+    const stored: Record<string, any> = isRecord(value) ? value : {};
+    const legacy = legacyOptions(runtime);
+    const settings = readSettings(stored.settings) ?? readSettings(legacy.plusStage);
+    const presentation = stored.presentation ?? legacy.plusPresentation;
+    return {...stored, ...settings && {settings}, ...presentation !== undefined && {presentation}};
 }
 
 function controller(vm, locale: () => string) {
@@ -38,8 +58,10 @@ function controller(vm, locale: () => string) {
     let previous = size();
     let updating = false;
     let loading = false;
-    let saving = false;
     let language = locale;
+    const store = (value: Stored) => {
+        r.extensionStorage = {...r.extensionStorage, [STAGE_ID]: value};
+    };
     const settings = () => base ?? {...defaults, ...size()};
     const notify = () => listeners.forEach(fn => fn());
     const paint = () => {
@@ -66,6 +88,8 @@ function controller(vm, locale: () => string) {
             // A manual edit in TurboWarp's advanced settings takes precedence.
             base = {...base, ...current, mode: 'fixed'};
             preview = undefined;
+            // A script that resizes the stage while it runs does not change the project.
+            if (!r.threads?.length) store({...storedStage(r), settings: base});
         }
         if (vm.extensionManager.isExtensionLoaded(STAGE_ID)) {
             r.startHats(STAGE_ID + '_resized');
@@ -85,7 +109,11 @@ function controller(vm, locale: () => string) {
     };
     const load = () => {
         loading = true;
-        base = readSettings(savedOptions(r).plusStage);
+        const stored = storedStage(r);
+        // Settings read from the comment go to their own place with the next save, so that TurboWarp
+        // can write its comment anew without losing them.
+        if (Object.keys(stored).length) store(stored);
+        base = stored.settings;
         preview = undefined;
         guide = false;
         resize();
@@ -93,24 +121,27 @@ function controller(vm, locale: () => string) {
         loading = false;
         notify();
     };
-    // TurboWarp calls this hook both from its advanced settings and from storeProjectOptions.
-    // Only stage settings are changed on Apply. Preserve the other options already in the SB3.
-    const generate = r.generateDifferingProjectOptions;
-    if (generate) r.generateDifferingProjectOptions = function () {
-        const saved = savedOptions(r);
-        const options = saving ? saved : generate.call(this);
-        // Advanced settings regenerate the TurboWarp fields and do not know about chat.
-        if (saved.plusPresentation !== undefined) options.plusPresentation = saved.plusPresentation;
-        return base ? {...options, width: base.width, height: base.height, plusStage: base} : options;
+    // The VM leaves out the storage of an extension none of whose blocks are used, which is how most
+    // projects use the stage settings.
+    const toJSON = vm.toJSON;
+    if (toJSON) vm.toJSON = function (target?: string, ...rest: unknown[]) {
+        const json = toJSON.call(this, target, ...rest);
+        const stored = r.extensionStorage?.[STAGE_ID];
+        if (target || !stored) return json;
+        const project = JSON.parse(json);
+        if (project.extensionStorage?.[STAGE_ID]) return json;
+        project.extensionStorage = {...project.extensionStorage, [STAGE_ID]: stored};
+        // The Loader keeps the storage of the extensions a project lists.
+        project.extensions = [...new Set([...project.extensions ?? [], STAGE_ID])];
+        return JSON.stringify(project);
     };
     const apply = (value: Settings) => {
         const next = readSettings(value);
         if (!next || !r.getTargetForStage()) return;
         base = next;
         resize();
-        saving = true;
-        try {vm.storeProjectOptions();} finally {saving = false;}
-        if (vm.editingTarget?.isStage) vm.emitWorkspaceUpdate?.();
+        store({...storedStage(r), settings: next});
+        r.emitProjectChanged?.();
         notify();
     };
     r.on('RUNTIME_DISPOSED', unload);

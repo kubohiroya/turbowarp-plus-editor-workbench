@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import type {VariablePanel} from './variable-panel.ts';
-import {savedOptions} from './stage-runtime.ts';
+import {storedStage} from './stage-runtime.ts';
 import {isMap, isScalar, isSeq, parseDocument} from 'yaml';
 import {appendChatRuns, createTutorialFigures, type ChatFigure, type ChatRun, type FigureSource} from './tutorial-figure.ts';
 
@@ -82,7 +82,7 @@ function portrait(actor): string {
 
 export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, refresh: () => void,
     onNextLesson?: (project: string) => void, toolbarHost?: HTMLElement, variables?: VariablePanel) {
-    const config = savedOptions(runtime).plusPresentation;
+    const config = storedStage(runtime).presentation as Record<string, any> | undefined;
     if (config?.layout !== 'chat' || !Array.isArray(config.speakers) || !config.speakers.length ||
         !config.speakers.every(isSpeaker) || (config.history !== undefined && typeof config.history !== 'boolean')) return;
     const target = runtime.getTargetForStage();
