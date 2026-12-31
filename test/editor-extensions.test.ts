@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {editorExtensions, editorLibraryItems} from '../dist/editor-extensions.js';
+import {editorExtensions, isEditorExtension, editorLibraryItems} from '../dist/editor-extensions.js';
 import {createPaletteExtensionLoader} from '../dist/palette-extensions.js';
 
 test('only requested services load, preserving URL-backed extensions and legacy project IDs', async () => {
@@ -22,6 +22,8 @@ test('only requested services load, preserving URL-backed extensions and legacy 
     assert.equal(registry, editorExtensions(vm));
     const library = editorLibraryItems(vm, 'ja');
     assert.deepEqual(library.map(entry => entry.extensionId), ids);
+    assert.ok(library.every(entry => /標準のPackager.*動きません/.test(entry.description)));
+    assert.deepEqual(['plusstage', 'pen'].map(id => isEditorExtension(vm, id)), [true, false]);
     assert.equal(services.size, 0);
     library[1].activate();
     library[1].activate();

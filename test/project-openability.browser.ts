@@ -38,7 +38,7 @@ test('the notice and its details fit a wide window and a phone, and work from th
         await notice.getByRole('button', {name: locale === 'ja' ? 'くわしく' : 'Details'}).focus();
         await page.keyboard.press('Enter');
         const dialog = page.getByRole('dialog');
-        await expect(dialog.locator('li[data-opens="false"]')).toHaveCount(2);
+        await expect(dialog.locator('li[data-opens="false"]')).toHaveCount(3);
         expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
         if (shots) await page.screenshot({path: `${shots}/${name}-details.png`});
         await dialog.getByRole('button', {name: locale === 'ja' ? '閉じる' : 'Close'}).last().click();

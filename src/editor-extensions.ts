@@ -44,6 +44,9 @@ export function editorExtensions(vm) {
     return registries.get(vm);
 }
 
+/** Whether the editor supplies the extension itself, so that a project cannot take it to another environment. */
+export const isEditorExtension = (vm: object, id: string) => registries.get(vm)?.providers.has(id) ?? false;
+
 let requestedCategory: string | undefined;
 export function requestCatalogCategory(category?: string) {
     requestedCategory = category;
@@ -61,10 +64,13 @@ export function editorLibraryItems(vm, locale: string) {
         plusstage: ja ? 'ステージの幅や高さ、向きの変化を調べます。' : 'Read stage dimensions and detect orientation changes.',
         twplusactorstate: ja ? 'アクターの状態を保存して呼び戻します。' : 'Save and restore actor state.'
     };
+    // Told before the extension is added: no way of storing the project takes these elsewhere.
+    const only = ja ? '標準のTurboWarpと、標準のPackagerで作ったHTMLでは動きません。' :
+        ' Does not work in standard TurboWarp or in HTML from its Packager.';
     return Array.from(registry.providers, ([extensionId, Provider]) => {
         const {name, color1} = new Provider().getInfo();
         const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="160" height="90" fill="${color1}"/><path stroke="white" stroke-width="8" d="M60 45h40M80 25v40"/></svg>`;
-        return {extensionId, name, description: descriptions[extensionId], tags: ['tw'], incompatibleWithScratch: true,
+        return {extensionId, name, description: (descriptions[extensionId] ?? '') + only, tags: ['tw'], incompatibleWithScratch: true,
             rawURL: 'data:image/svg+xml,' + encodeURIComponent(icon), activate: () => registry.activate(extensionId)};
     });
 }
