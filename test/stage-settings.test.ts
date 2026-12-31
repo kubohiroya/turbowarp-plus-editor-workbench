@@ -102,6 +102,23 @@ test('a size chosen in the advanced settings is kept, and one a running script s
     assert.equal(save().extensionStorage[STAGE_ID].settings.width, 800);
 });
 
+test('a size that only fits the display names the size of the project', () => {
+    const {vm,controller} = fixture();
+    const calls = [];
+    const {setStageSize} = vm;
+    vm.setStageSize = (...args: any[]) => {calls.push(args); setStageSize(args[0], args[1]);};
+    controller.apply({...defaults, mode:'short'});
+    const project = {width:defaults.width, height:defaults.height};
+    controller.setArea({width:360,height:640});
+    controller.setPreview({width:1920,height:1080}, false);
+    controller.setPreview(undefined, false);
+    controller.setArea(undefined);
+    assert.ok(calls.length >= 4);
+    assert.deepEqual(calls.map(args => args[2]), calls.map(() => ({project})));
+    controller.apply({...defaults, width:640, height:360});
+    assert.deepEqual(calls.at(-1), [640, 360, {project:{width:640,height:360}}]);
+});
+
 test('reporters, edge coordinates and positioning track the VM', () => {
     const {vm,controller,blocks} = fixture();
     controller.apply({...defaults, mode:'short'});

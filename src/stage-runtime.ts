@@ -74,7 +74,10 @@ function controller(vm, locale: () => string) {
         if (!sameSize(target, size())) {
             preservePen(r.renderer);
             updating = true;
-            try {vm.setStageSize(target.width, target.height);} finally {updating = false;}
+            // The size may only fit this window or a preview. Naming the project's own size lets the shared workspace tell
+            // that from an edit, which it would send to the other windows and write the whole project out for.
+            const project = {width: base.width, height: base.height};
+            try {vm.setStageSize(target.width, target.height, {project});} finally {updating = false;}
         }
         paint();
     };
