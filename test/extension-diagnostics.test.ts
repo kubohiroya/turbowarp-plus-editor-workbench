@@ -24,6 +24,8 @@ test('the Japanese sentence keeps the versions and names', () => {
     for (const [code, message, expected] of [
         ['SOURCE_SUGGESTED', 'The address says it is @kubohiroya/turbowarp-html 0.8.0. Confirm it to use it as the reference.',
             '読み込み元のアドレスによると、取得元は @kubohiroya/turbowarp-html 0.8.0 です。使うには確認が必要です。'],
+        ['SOURCE_IDENTIFIED', 'This is exactly the code published as @kubohiroya/turbowarp-html 0.8.0.',
+            'コードの内容が @kubohiroya/turbowarp-html 0.8.0 の公開版と一致しました。'],
         ['NEWER_MAJOR_AVAILABLE', '2.0.0 is outside ^1.0.0; name it as an exact version to move to it.',
             '新しいメジャー版 2.0.0 がありますが、互換性が保証されないため自動では選びません。'],
         ['NO_COMPATIBLE_RELEASE', 'No stable release within ^1.0.0 is published; the code is kept.',

@@ -48,6 +48,7 @@ import {renderAssetPublicationForm} from '../asset-publication.js';
 import type {PagesAssetPublicationPort} from '@kubohiroya/turbowarp-plus-editor-git/pages-asset-publication';
 import {projectFolderOverwriteWarning} from '@kubohiroya/turbowarp-plus-editor-project-folder';
 import type {PreviewCatalog} from '@kubohiroya/turbowarp-extension-security-dialog';
+import type {LocatePublishedCode} from '@kubohiroya/sb3-toolchain/project-extensions';
 import type {ExtensionSpec} from '@kubohiroya/turbowarp-extension-loader';
 import JSZip from '@turbowarp/jszip';
 import {installProjectScreenState} from '../project-screen-state.js';
@@ -58,6 +59,11 @@ import type {CatalogFolderPorts} from '../project-catalog-host.js';
 export interface ProjectToolsPorts {
     /** The catalog the extensions screen takes names and pictures from; without it, each extension's own header. */
     extensionCatalog?: PreviewCatalog;
+    /**
+     * The exact address an official release published this code at, so embedded code that names no
+     * version can be upgraded; the host compares the published bytes. Without it such code cannot be.
+     */
+    locatePublishedExtension?: LocatePublishedCode;
     layoutPreference?: LayoutPreference;
     installEditorExtensionHost(vm: any, settings: any): any;
     installProjectProperties: ReturnType<typeof createProjectProperties>;
@@ -82,7 +88,8 @@ export interface ProjectToolsPorts {
 /** Feature state and workflows are local to one host integration. */
 export function createProjectTools({installEditorExtensionHost, installProjectProperties, createProjectDialogs,
     editorProjectArchives, projectToolsEnabled: PROJECT_TOOLS_ENABLED, manualProjectURIEnabled: MANUAL_PROJECT_URI_ENABLED,
-    readStartupFlags: readWebStartupFeatureFlags, projectLoadState, catalogEnvironment, layoutPreference, extensionCatalog}: ProjectToolsPorts) {
+    readStartupFlags: readWebStartupFeatureFlags, projectLoadState, catalogEnvironment, layoutPreference, extensionCatalog,
+    locatePublishedExtension}: ProjectToolsPorts) {
     const projects = new WeakMap();
     const assetPublications = new WeakMap<object, () => PagesAssetPublicationPort | undefined>();
     const bindAssetPublication = (vm: object, read: () => PagesAssetPublicationPort | undefined) => {
@@ -402,6 +409,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             collectPendingEdits: flushPendingSurfaceEdits,
             zip: JSZip,
             catalog: extensionCatalog,
+            ...(locatePublishedExtension ? {locatePublished: locatePublishedExtension} : {}),
             projectKey: () => tools.properties.loadState().sequence,
             ...(tools.fetchImpl ? {fetch: tools.fetchImpl} : {}),
             loadedExtensions: () => vm.extensionManager?._loadedExtensions?.keys() ?? [],
