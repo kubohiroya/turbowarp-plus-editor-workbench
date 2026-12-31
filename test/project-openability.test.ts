@@ -72,7 +72,7 @@ test('the view names extensions as text and offers to change their stored form o
         inspectProjectOpenability(value), () => {}, {nameOf: () => '<b>Mine</b>', changeFormats: () => { changes++; }});
     const both = view(project(['mine_go']));
     assert.deepEqual([...both.querySelectorAll('li')].map(({dataset}) => [dataset.environment, dataset.opens]),
-        [['plus', 'true'], ['html', 'true'], ['turbowarp', 'false'], ['scratch', 'false']]);
+        [['plus', 'true'], ['html', 'true'], ['packager', 'false'], ['turbowarp', 'false'], ['scratch', 'false']]);
     assert.equal(both.querySelector('b'), null);
     assert.match(both.textContent!, /<b>Mine<\/b>（1個）/);
     both.querySelector<HTMLButtonElement>('li button')!.click();
@@ -80,6 +80,41 @@ test('the view names extensions as text and offers to change their stored form o
     const allowed = view(project(['mine_go'], {extensionURLs: {mine: 'data:,'}}), 'en');
     assert.equal(allowed.querySelector('li button'), null);
     assert.match(allowed.querySelector('[data-environment="turbowarp"]')!.textContent!, /opens.*has to allow/);
+});
+
+test('the HTML each Packager makes is told apart by the kind of extension', t => {
+    const {window} = new JSDOM('<body></body>');
+    t.after(() => window.close());
+    const url = {mine: 'https://example.test/x.js'}, data = {mine: 'data:,'};
+    const pinned = {turboWarpPlus: {schemaVersion: 1, extensions: [{id: 'mine'}]}};
+    const view = (value: object, locale = 'ja') => renderOpenabilityView(window.document, locale, inspectProjectOpenability(value),
+        () => {}, {changeFormats() {}, isIncluded: id => id === 'plusstage'});
+    const cases: [string, object, string, string][] = [
+        ['core blocks only', project(['motion_movesteps']), 'true', 'true'],
+        ['data in the project', project(['mine_go'], {extensionURLs: data}), 'true', 'true'],
+        ['web address', project(['mine_go'], {extensionURLs: url}), 'true', 'true'],
+        ['no address', project(['mine_go'], pinned), 'true', 'false'],
+        ['pinned, with data', project(['mine_go'], {...pinned, extensionURLs: data}), 'true', 'true'],
+        ['included only', project(['plusstage_width']), 'true', 'false'],
+        ['included and custom', project(['mine_go', 'plusstage_width'], {extensionURLs: data}), 'false', 'false'],
+        ['included and pinned', project(['mine_go', 'plusstage_width'], {...pinned, extensionURLs: data}), 'true', 'false'],
+        ['pinned and custom', project(['mine_go', 'other_go'], {...pinned, extensionURLs: {...data, other: 'data:,'}}), 'false', 'true'],
+        // Listed for a stage setting, with none of its blocks: the standard Packager starts it.
+        ['included, listed only', project(['mine_go'], {extensionURLs: data, extensions: ['mine', 'plusstage']}), 'true', 'true']
+    ];
+    for (const [name, value, html, packager] of cases) {
+        const opens = (environment: string) => view(value).querySelector<HTMLElement>(`[data-environment="${environment}"]`)!.dataset.opens;
+        assert.deepEqual([opens('html'), opens('packager')], [html, packager], name);
+    }
+    // Only storing helps with a catalog extension, and never with one of the editor's own.
+    const row = (value: object, environment: string, locale?: string) => view(value, locale).querySelector(`[data-environment="${environment}"]`)!;
+    assert.match(row(cases[3][1], 'packager').textContent!, /格納方式を変える…/);
+    for (const environment of ['packager', 'turbowarp']) {
+        assert.match(row(cases[5][1], environment).textContent!, /plusstage（1個）。格納方式を変えても開けません/);
+        assert.doesNotMatch(row(cases[5][1], environment).textContent!, /格納方式を変える…/);
+    }
+    assert.match(row(cases[6][1], 'html').textContent!, /書き出せない.*mine（1個）/);
+    assert.match(row(cases[6][1], 'html', 'en').textContent!, /cannot be exported.*mine \(1\)/);
 });
 
 /** The project tools over a VM that saves real ZIPs, wired to the save component as the editor does. */

@@ -38,6 +38,7 @@ import {installProjectFocus} from '../project-focus.js';
 import {prepareLayoutChange, requestTutorialLayout, type LayoutPreference} from '../layout-preference.js';
 import {installTutorialSession} from '../tutorial-session.ts';
 import {installNextWorkTabs} from '../next-work.ts';
+import {isEditorExtension} from '../editor-extensions.js';
 import {holdEmbeddedAutoplay, installProjectStartup, outsideProjectHost, startupPage, isTutorialProject, type StartupScreenMode} from '../project-startup.js';
 import {renderProjectCommitDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-commit-dialog';
 import {renderProjectPublicationDialog} from '@kubohiroya/turbowarp-plus-editor-git/project-publication-dialog';
@@ -418,6 +419,7 @@ export function createProjectTools({installEditorExtensionHost, installProjectPr
             renderOpenabilityView(document, locale, openability, close, {
                 nameOf: id => extensionName(runtime, id),
                 runsUnsandboxed: id => runsUnsandboxed(runtime, id),
+                isIncluded: id => isEditorExtension(vm, id),
                 marks: runtime?.emit ? {shown: shownEnvironment(runtime), hide: () => showEnvironmentNotes(runtime), show(environment) {
                     showEnvironmentNotes(runtime, environment, openability);
                     openNoteSearch(runtime, 'environment');
