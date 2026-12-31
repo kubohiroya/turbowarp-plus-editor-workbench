@@ -17,7 +17,7 @@ function fixture() {
         stageWidth: 640, stageHeight: 360, getTargetForStage: () => ({}),
         generateDifferingProjectOptions: () => ({width: runtime.stageWidth, height: runtime.stageHeight, framerate: 60}),
         findProjectOptionsComment: () => comment,
-        startHats: event => hats.push(event), extensionStorage: {} as Record<string, any>, threads: [],
+        startHats: event => hats.push(event), extensionStorage: {} as Record<string, any>, threads: [], sequencer: {activeThread: null},
         emitProjectChanged() {changes++;}
     });
     const vm = {runtime,
@@ -92,14 +92,17 @@ test('settings are saved in the project, never in the comment of TurboWarp\'s ad
     assert.equal(controller.settings().mode, 'short');
 });
 
-test('a size chosen in the advanced settings is kept, and one a running script sets is not', () => {
+test('a size chosen in the advanced settings is kept, also while scripts run, and one a script sets is not', () => {
     const {vm,controller,save} = fixture();
     controller.apply({...defaults, mode:'short'});
     vm.setStageSize(800,600);
     assert.deepEqual(save().extensionStorage[STAGE_ID].settings, {...defaults, width:800, height:600});
     vm.runtime.threads = [{}];
+    vm.setStageSize(500,400);
+    assert.deepEqual(save().extensionStorage[STAGE_ID].settings, {...defaults, width:500, height:400});
+    vm.runtime.sequencer.activeThread = vm.runtime.threads[0];
     vm.setStageSize(100,100);
-    assert.equal(save().extensionStorage[STAGE_ID].settings.width, 800);
+    assert.equal(save().extensionStorage[STAGE_ID].settings.width, 500);
 });
 
 test('a size that only fits the display names the size of the project', () => {
