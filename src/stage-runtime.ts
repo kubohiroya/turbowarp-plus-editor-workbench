@@ -96,8 +96,9 @@ function controller(vm, locale: () => string) {
             // A manual edit in TurboWarp's advanced settings takes precedence.
             base = {...base, ...current, mode: 'fixed'};
             preview = undefined;
-            // A script that resizes the stage while it runs does not change the project.
-            if (!r.threads?.length) store({...storedStage(r), settings: base});
+            // A script that resizes the stage does not change the project. A person can do so while scripts run, as can
+            // the person editing together: only the step of a script has an active thread.
+            if (!r.sequencer?.activeThread) store({...storedStage(r), settings: base});
         }
         if (vm.extensionManager.isExtensionLoaded(STAGE_ID)) {
             r.startHats(STAGE_ID + '_resized');
