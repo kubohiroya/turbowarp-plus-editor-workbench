@@ -20,6 +20,7 @@ import {fileFacts, sizeChange, type ExtensionFile} from './extension-files.js';
 import {executionChoice, type ExecutionMode} from './execution-choice.js';
 import {diagnosticElement, diagnosticText, failureText, foldedList} from './extension-diagnostics.js';
 import {applyExtensionPlan} from './extension-update-form.js';
+import {knownSource} from './extension-updates.js';
 import {removeExtensionRows, renderExtensionRows} from './extension-rows.js';
 import type {ExtensionMetadata} from '@kubohiroya/turbowarp-extension-security-dialog';
 import type {ListedExtension, ProjectExtension, ProjectExtensionUpgrade, ProjectExtensionUpgradePlan, createExtensionUpdates}
@@ -101,7 +102,7 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
             const file = files.get(id);
             return {id, listed: known !== undefined, ...(file ? {file: fileFacts(file, locale)} : {}),
                 metadata: {...(listed.get(id)?.metadata ?? {id, version: current.version}), ...file?.metadata, ...known},
-                details: metadata => [...(metadata.version ? [] : [unknownVersion]), sourceText(current.source)].join(' · '),
+                details: metadata => [...(metadata.version ? [] : [unknownVersion]), sourceText(knownSource(current))].join(' · '),
                 pick: {checked: item !== undefined && isUpgradable(item) && !deselected.has(id),
                     disabled: busy || !item || !isUpgradable(item),
                     onToggle: () => {
@@ -152,7 +153,8 @@ export function renderExtensionUpgradeForm(document: Document, locale: string, c
         if (sizes) box.append(make('p', sizes, {'data-extension-sizes': '', class: 'tw-extension-facts'}));
 
         // Code of unknown source names where it says it comes from. It is used only once the person confirms it.
-        if (suggestion) {
+        // Code identified by its bytes needs no answer: its release is known.
+        if (suggestion && suggestion.basis !== 'published-code') {
             const name = `${suggestion.package ?? suggestion.repository ?? suggestion.reference} ${suggestion.version ?? unknownVersion}`;
             const row = question('data-extension-confirm', item.id, confirmed.has(item.id),
                 label(`取得元は ${name} で正しい`, `The source is ${name}`),

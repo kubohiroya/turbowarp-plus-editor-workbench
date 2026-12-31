@@ -30,8 +30,9 @@ function leadingCode(archive: ProjectArchive, project: Record<string, unknown>, 
  */
 export async function carriedMetadata(archive: ProjectArchive, project: Record<string, unknown>,
     {id, version: pinned, suggestedReference}: ProjectExtension, fetched: ReadonlyMap<string, Uint8Array> = new Map()): Promise<ExtensionMetadata> {
-    // The page loads an ordinary address as it is, so the version in it is the one in use.
-    const version = pinned ?? (suggestedReference?.basis === 'address' ? suggestedReference.version : undefined);
+    // The page loads an ordinary address as it is, so the version in it is the one in use; and code
+    // identified by its bytes is the release that published them. A header is only the code's claim.
+    const version = pinned ?? (suggestedReference?.basis === 'code-header' ? undefined : suggestedReference?.version);
     const recorded = {id, ...(version ? {version} : {})};
     try {
         return {...await codeMetadata(leadingCode(archive, project, id, fetched) ?? '', id), ...recorded};

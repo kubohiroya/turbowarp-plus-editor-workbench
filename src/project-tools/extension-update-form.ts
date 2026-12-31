@@ -14,7 +14,7 @@ import {fileFacts, sizeChange, type ExtensionFile} from './extension-files.js';
 import {executionChoice, type ExecutionMode} from './execution-choice.js';
 import {extensionSettingsButtons, unlistedExtensionSettings, type ExtensionSettings} from '../extension-settings.js';
 import {removeExtensionRows, renderExtensionRows, type ExtensionRowView} from './extension-rows.js';
-import {changesCode, stepRuntime} from './extension-updates.js';
+import {changesCode, knownSource, stepRuntime} from './extension-updates.js';
 import type {ProjectExtension, ProjectExtensionPlan, ProjectExtensionPlanStep, ProjectExtensionRequest,
     ListedExtension, createExtensionUpdates} from './extension-updates.js';
 
@@ -253,7 +253,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             views.push({id: extension.id, controls: item,
                 metadata: extension.metadata ?? {id: extension.id, version: extension.version},
                 details: metadata => [unpinned ? label('HTTPS から取得（内容の固定なし）', 'Fetched from HTTPS, content not pinned') : formatLabels[extension.format], ...(metadata.version ? [] : [label('版不明', 'Unknown version')]),
-                    sourceText(extension.source), extension.sha256 ? `SHA-256 ${extension.sha256.slice(0, 12)}…` :
+                    sourceText(knownSource(extension)), extension.sha256 ? `SHA-256 ${extension.sha256.slice(0, 12)}…` :
                         label('コードを取得できませんでした', 'The code could not be read')].join(' · ')});
             const own = settings.filter(entry => entry.settingsFor === extension.id);
             if (own.length) item.append(extensionSettingsButtons(document, locale, close, own));
@@ -275,7 +275,7 @@ export function renderExtensionUpdateForm(document: Document, locale: string, cl
             const exactRow = field(label('指定する版', 'Exact version'), exact, 'exact');
             const reference = make('input', undefined, {autocomplete: 'off', spellcheck: 'false',
                 placeholder: label('例: @scope/package または GitHub のリポジトリ URL', 'e.g. @scope/package or a GitHub repository URL')});
-            const referenceRow = field(extension.source.kind === 'unknown' ?
+            const referenceRow = field(knownSource(extension).kind === 'unknown' ?
                 label('公開元（取得元が不明なため必要）', 'Published source (required: the source is unknown)') :
                 label('公開元（変更する場合のみ）', 'Published source (only to change it)'), reference, 'reference');
             const format = make('select');
