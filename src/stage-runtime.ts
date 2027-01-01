@@ -64,6 +64,8 @@ function controller(vm, locale: () => string) {
     let previous = size();
     // The size of the project as the last setStageSize told it.
     let named = size();
+    // The size of the project, also while a block has changed the one on the display.
+    let own = size();
     let updating = false;
     // The size of the project that the setStageSize under way names. The shared workspace names it too.
     let told: Size | undefined;
@@ -73,6 +75,8 @@ function controller(vm, locale: () => string) {
         r.extensionStorage = {...r.extensionStorage, [STAGE_ID]: value};
     };
     const settings = () => base ?? {...defaults, ...size()};
+    /** What the project keeps. `settings` follows the size a block sets, which belongs to the run. */
+    const projectSettings = (): Settings => storedStage(r).settings ?? {...defaults, ...own};
     const notify = () => listeners.forEach(fn => fn());
     const paint = () => {
         if (base && base.backdrop !== 'original') backdrop.update(base.backdrop, size());
@@ -138,6 +142,7 @@ function controller(vm, locale: () => string) {
         guide = false;
         resize();
         previous = size();
+        own = base ? {width: base.width, height: base.height} : size();
         loading = false;
         notify();
     };
@@ -145,7 +150,13 @@ function controller(vm, locale: () => string) {
     vm.setStageSize = function (width: number, height: number, more?: {project?: Size}, ...rest: unknown[]) {
         const outer = told;
         told = more?.project;
-        try {return setStageSize.call(this, width, height, more, ...rest);} finally {told = outer;}
+        try {
+            return setStageSize.call(this, width, height, more, ...rest);
+        } finally {
+            if (told) own = told;
+            else if (!r.sequencer?.activeThread && typing()) own = size();
+            told = outer;
+        }
     };
     // The VM leaves out the storage of an extension none of whose blocks are used, which is how most
     // projects use the stage settings.
@@ -184,7 +195,16 @@ function controller(vm, locale: () => string) {
     };
     const apply = (value: Settings) => {
         const next = readSettings(value);
-        if (next) vm.setStageSettings(next);
+        if (!next) return;
+        const stored = storedStage(r).settings;
+        if (stored && JSON.stringify(stored) === JSON.stringify(next)) {
+            // The project stays as it is, so there is nothing to send. A block may have changed the size of the display.
+            base = next;
+            resize();
+            notify();
+        } else {
+            vm.setStageSettings(next);
+        }
     };
     r.on('RUNTIME_DISPOSED', unload);
     r.on('PROJECT_LOADED', load);
@@ -196,7 +216,7 @@ function controller(vm, locale: () => string) {
     else vm.extensionManager.addBuiltinExtension(STAGE_ID, blocks);
     if (r.getTargetForStage?.()) load();
     return {
-        settings, size, apply, configured: () => Boolean(base),
+        settings, projectSettings, size, apply, configured: () => Boolean(base),
         area: () => area, viewport: () => preview, guide: () => guide,
         setPreview(value: Size | undefined, showGuide: boolean) {
             preview = value;
