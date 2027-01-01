@@ -94,15 +94,39 @@ test('settings are saved in the project, never in the comment of TurboWarp\'s ad
 
 test('a size chosen in the advanced settings is kept, also while scripts run, and one a script sets is not', () => {
     const {vm,controller,save} = fixture();
+    // As the field of the advanced settings calls it, while the event of the person is handled.
+    const type = (width, height, event: object = {isTrusted: true, target: {localName: 'input'}}) => {
+        Object.assign(globalThis, {event});
+        try {vm.setStageSize(width, height);} finally {delete (globalThis as {event?: unknown}).event;}
+    };
     controller.apply({...defaults, mode:'short'});
-    vm.setStageSize(800,600);
+    type(800,600);
     assert.deepEqual(save().extensionStorage[STAGE_ID].settings, {...defaults, width:800, height:600});
     vm.runtime.threads = [{}];
-    vm.setStageSize(500,400);
+    type(500,400);
     assert.deepEqual(save().extensionStorage[STAGE_ID].settings, {...defaults, width:500, height:400});
     vm.runtime.sequencer.activeThread = vm.runtime.threads[0];
-    vm.setStageSize(100,100);
+    type(100,100);
     assert.equal(save().extensionStorage[STAGE_ID].settings.width, 500);
+    // A block that waited sets it outside the step of its script, when the script may even have ended.
+    vm.runtime.sequencer.activeThread = null;
+    for (const threads of [[{}], []]) {
+        vm.runtime.threads = threads;
+        vm.setStageSize(300 + threads.length,200);
+        assert.deepEqual([controller.size().height, save().extensionStorage[STAGE_ID].settings.width], [200, 500]);
+    }
+    type(310,200,{isTrusted: false, target: {localName: 'input'}});
+    type(320,200,{isTrusted: true, target: {localName: 'canvas'}});
+    assert.equal(save().extensionStorage[STAGE_ID].settings.width, 500);
+    const {setStageSize} = vm;
+    const calls = [];
+    vm.setStageSize = (...args: any[]) => {calls.push(args); (setStageSize as any)(...args);};
+    controller.setPreview({width:360,height:640}, false);
+    controller.setPreview(undefined, false);
+    controller.setArea({width:360,height:640});
+    assert.deepEqual(calls, [], 'the size a script left is never named as the project\'s');
+    (vm as any).setStageSize(700,300,{project:{width:700,height:300}});
+    assert.equal(save().extensionStorage[STAGE_ID].settings.width, 700, 'as the shared workspace applies the edit of another person');
 });
 
 test('a size that only fits the display names the size of the project', () => {
