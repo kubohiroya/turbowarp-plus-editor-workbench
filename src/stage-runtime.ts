@@ -46,6 +46,12 @@ export function storedStage(runtime): Stored {
     return {...stored, ...settings && {settings}, ...presentation !== undefined && {presentation}};
 }
 
+/** A person is typing in a field of this page: TurboWarp's advanced settings set the size from one, without naming it. */
+function typing(): boolean {
+    const {event} = globalThis as {event?: Event};
+    return event?.isTrusted === true && (event.target as Element | null)?.localName === 'input';
+}
+
 function controller(vm, locale: () => string) {
     const r = vm.runtime;
     const size = (): Size => ({width: r.stageWidth, height: r.stageHeight});
@@ -59,6 +65,8 @@ function controller(vm, locale: () => string) {
     // The size of the project as the last setStageSize told it.
     let named = size();
     let updating = false;
+    // The size of the project that the setStageSize under way names. The shared workspace names it too.
+    let told: Size | undefined;
     let loading = false;
     let language = locale;
     const store = (value: Stored) => {
@@ -93,12 +101,14 @@ function controller(vm, locale: () => string) {
         if (!updating) named = current;
         if (loading) return;
         if (!updating && base) {
-            // A manual edit in TurboWarp's advanced settings takes precedence.
+            // A manual edit in TurboWarp's advanced settings takes precedence, also while scripts run.
             base = {...base, ...current, mode: 'fixed'};
             preview = undefined;
-            // A script that resizes the stage does not change the project. A person can do so while scripts run, as can
-            // the person editing together: only the step of a script has an active thread.
-            if (!r.sequencer?.activeThread) store({...storedStage(r), settings: base});
+            // A size a block sets is the result of the run, also when it sets it after waiting, outside the step of its
+            // script. So only a size that is named as the project's, or that a person types, changes the project.
+            const edited = !r.sequencer?.activeThread && (told ? sameSize(told, current) : typing());
+            const stored = storedStage(r);
+            if (edited && !(stored.settings && sameSize(stored.settings, current))) store({...stored, settings: base});
         }
         if (vm.extensionManager.isExtensionLoaded(STAGE_ID)) {
             r.startHats(STAGE_ID + '_resized');
@@ -113,7 +123,8 @@ function controller(vm, locale: () => string) {
         guide = false;
         if (base) {
             base = undefined;
-            vm.setStageSize(defaults.width, defaults.height);
+            const project = {width: defaults.width, height: defaults.height};
+            vm.setStageSize(project.width, project.height, {project});
         }
     };
     const load = () => {
@@ -129,6 +140,12 @@ function controller(vm, locale: () => string) {
         previous = size();
         loading = false;
         notify();
+    };
+    const setStageSize = vm.setStageSize;
+    vm.setStageSize = function (width: number, height: number, more?: {project?: Size}, ...rest: unknown[]) {
+        const outer = told;
+        told = more?.project;
+        try {return setStageSize.call(this, width, height, more, ...rest);} finally {told = outer;}
     };
     // The VM leaves out the storage of an extension none of whose blocks are used, which is how most
     // projects use the stage settings.
@@ -157,7 +174,7 @@ function controller(vm, locale: () => string) {
             store({...others, settings: next});
         } else {
             paint();
-            vm.setStageSize(value.width, value.height);
+            vm.setStageSize(value.width, value.height, {project: {width: value.width, height: value.height}});
             const {[STAGE_ID]: _stage, ...rest} = r.extensionStorage ?? {};
             r.extensionStorage = rest;
             if (Object.keys(others).length) store(others);
