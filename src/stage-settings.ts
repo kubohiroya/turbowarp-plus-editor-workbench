@@ -48,7 +48,8 @@ function showDialog(doc: Document, controller: Controller, ja: boolean, preview:
         el.onclick = click;
         return el;
     }
-    const base = controller.settings();
+    // A preview changes the display as it is now; the settings belong to the project.
+    const base = preview ? controller.settings() : controller.projectSettings();
     let submit: () => void;
     let reset: () => void;
     let refresh: () => void;

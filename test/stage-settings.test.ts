@@ -221,6 +221,40 @@ test('preview and settings dialogs have independent submit actions', () => {
     assert.equal(doc.querySelector('dialog'),null);
 });
 
+test('the settings dialog shows the size of the project, not the one a block left on the display', () => {
+    const {vm,controller,save,changes,open} = fixture();
+    const {window} = new JSDOM('<body></body>');
+    const doc = window.document;
+    window.HTMLDialogElement.prototype.showModal = function() {this.open=true;};
+    window.HTMLDialogElement.prototype.close = function() {this.dispatchEvent(new window.Event('close'));};
+    const [settings] = stageMenuItems(vm, 'ja', undefined, doc);
+    const field = name => doc.querySelector('[name=' + name + ']');
+    const shown = () => [field('preset').value, field('width').valueAsNumber, field('height').valueAsNumber];
+    const submit = () => doc.querySelector('button[type=submit]').click();
+    // Without stage settings, 640 × 360 is the size the project was opened with.
+    vm.setStageSize(800,600);
+    settings.onSelect();
+    assert.deepEqual(shown(), ['1',640,360]);
+    field('preset').value = 'responsive';
+    submit();
+    const kept = {...defaults, width:640, height:360, mode:'short'};
+    assert.deepEqual(save().extensionStorage[STAGE_ID].settings, kept);
+    assert.deepEqual([controller.size(), changes()], [{width:640,height:360}, 1]);
+    vm.setStageSize(800,600);
+    settings.onSelect();
+    assert.deepEqual(shown(), ['responsive',640,360]);
+    // Applied as it is: the display goes back to the project, which has not changed.
+    submit();
+    assert.deepEqual([controller.size(), controller.settings(), changes()], [{width:640,height:360}, kept, 1]);
+    assert.deepEqual(save().extensionStorage[STAGE_ID].settings, kept);
+    // The size of another project, or one named as the project's, is shown.
+    open({});
+    (vm as any).setStageSize(500,400,{project:{width:500,height:400}});
+    vm.setStageSize(800,600);
+    settings.onSelect();
+    assert.deepEqual(shown(), ['custom',500,400]);
+});
+
 test('settings-only exports select the Plus Packager without changing the original', async () => {
     const {vm,controller} = fixture();
     const zip = new JSZip();
