@@ -4,6 +4,7 @@ import {EventEmitter} from 'node:events';
 import test from 'node:test';
 import {defaults, fittedSize, intersectStage, logicalSize, stageRect, visibleStage} from '../src/stage-geometry.ts';
 import {createStageLayout} from '../src/stage-layout.ts';
+import {stageBlocks} from '../src/stage-blocks.ts';
 import {registerStage, registerStagePlayer} from '../src/stage-runtime.ts';
 
 const portrait = {width: 360, height: 640};
@@ -88,10 +89,10 @@ test('one final notification after drag and resize, none on first measurement, n
 });
 
 test('player rotation moves a pinned clone without logical resize hats and clears it on VM boundaries', () => {
-    const original = sprite(), clone = sprite();
+    const original = sprite(), clone = sprite(), hats = [];
     const runtime = Object.assign(new EventEmitter(), {
         stageWidth: 480, stageHeight: 360, getTargetForStage: () => ({}),
-        getTargetById: id => ({original, clone})[id], startHats: () => assert.fail('unexpected size change')
+        getTargetById: id => ({original, clone})[id], startHats: name => hats.push([name, ...position(clone)])
     });
     const vm = {runtime, setStageSize(w, h) {runtime.stageWidth = w; runtime.stageHeight = h;}, extensionManager: {addBuiltinExtension() {}, isExtensionLoaded: () => true}};
     const controller = registerStage(vm, () => 'ja');
@@ -101,6 +102,8 @@ test('player rotation moves a pinned clone without logical resize hats and clear
     registerStagePlayer(vm, 'ja', view as any);
     resize();
     const {layout} = controller;
+    runtime.emit('AFTER_EXECUTE');
+    assert.deepEqual(hats, []);
     layout.pin('clone', corner);
     assert.equal(layout.isPinned('original'), false);
     assert.deepEqual(position(clone), [81.25, 160]);
@@ -108,6 +111,7 @@ test('player rotation moves a pinned clone without logical resize hats and clear
     resize();
     runtime.emit('AFTER_EXECUTE');
     assert.deepEqual(position(clone), [220, 115]);
+    assert.deepEqual(hats, [['plusstage_visibleChanged', 220, 115]]);
     layout.pin('original', corner);
     runtime.emit('targetWasRemoved', {id: 'clone'});
     assert.equal(layout.isPinned('clone'), false);
@@ -117,4 +121,133 @@ test('player rotation moves a pinned clone without logical resize hats and clear
         runtime.emit(event);
         assert.equal(layout.isPinned('original'), false);
     }
+});
+
+const costume = () => ({
+    ...sprite(), size: 100,
+    setSize(value: number) {this.size = value;},
+    getBounds() {
+        return {left: this.x - this.size, right: this.x + this.size * 3,
+            bottom: this.y - this.size / 2, top: this.y + this.size / 2};
+    }
+});
+
+test('one-shot fitting respects an offset centre, keeps the nearest position and never enlarges', () => {
+    const a = costume();
+    const layout = createStageLayout(() => defaults, () => a);
+    assert.deepEqual(layout.fitOnce('a', 'visible', 0), {ok: false, code: 'UNAVAILABLE'});
+    layout.measure(cover(portrait));
+    a.setXY(80, 175);
+    assert.deepEqual(layout.fitOnce('a', 'visible', 1.25), {ok: true, value: 50});
+    assert.deepEqual(position(a), [-50, 153.75]);
+    assert.deepEqual(a.getBounds(), {left: -100, right: 100, top: 178.75, bottom: 128.75});
+    a.setXY(-20, 15);
+    layout.measure(cover(landscape));
+    layout.flush();
+    assert.deepEqual(layout.fitOnce('a', 'stage', 10), {ok: true, value: 50});
+    assert.deepEqual(position(a), [-20, 15]);
+});
+
+test('invalid bounds, margins and VM limits restore size and position', () => {
+    const a = costume();
+    const layout = createStageLayout(() => defaults, () => a);
+    layout.measure(cover(portrait));
+    for (const margin of [-1, 102, NaN, Infinity]) {
+        assert.deepEqual(layout.fitOnce('a', 'visible', margin), {ok: false, code: 'INVALID_MARGIN'});
+    }
+    a.setSize = value => {a.size = Math.max(80, value);};
+    assert.deepEqual(layout.fitOnce('a', 'visible', 8), {ok: false, code: 'LIMIT'});
+    assert.equal(a.size, 100);
+    a.setSize = value => {a.size = value;};
+    a.setXY = (x, y) => {a.x = Math.max(-10, x); a.y = y;};
+    assert.deepEqual(layout.fitOnce('a', 'visible', 8), {ok: false, code: 'LIMIT'});
+    assert.deepEqual([a.size, a.x, a.y], [100, 0, 0]);
+    a.getBounds = () => {throw new Error('drawable removed');};
+    assert.deepEqual(layout.fitOnce('a', 'visible', 8), {ok: false, code: 'UNAVAILABLE'});
+    a.dragging = true;
+    assert.deepEqual(layout.fitOnce('a', 'visible', 8), {ok: false, code: 'DRAGGING'});
+});
+
+test('layout blocks keep errors local to the thread, and fitting never cancels a pin', () => {
+    const a = costume(), layout = createStageLayout(() => defaults, id => id === 'a' ? a : undefined);
+    const u = {target: {id: 'a'}, thread: {}}, other = {...u, thread: {}};
+    const Blocks = stageBlocks(() => defaults, () => 'ja', layout);
+    const ext = new Blocks();
+    assert.equal(ext.visibleMetric({METRIC: 'left'}, u), '');
+    assert.equal(ext.layoutError({}, u), 'UNAVAILABLE');
+    assert.equal(ext.layoutError({}, other), '');
+    layout.measure(cover(portrait));
+    assert.equal(ext.visibleMetric({METRIC: 'width'}, u), 202.5);
+    assert.equal(ext.layoutError({}, u), '');
+    assert.equal(ext.areaCoordinate({AREA: 'visible', AXIS: 'y', PERCENT: '25'}, u), 90);
+    ext.pin({AREA: 'visible', ANCHOR: 'tr', X: -20, Y: -20}, u);
+    ext.fitOnce({AREA: 'visible', MARGIN: 8}, u);
+    assert.equal(ext.layoutError({}, u), 'PINNED');
+    assert.equal(ext.pinned({}, other), true);
+    assert.deepEqual(position(a), [81.25, 160]);
+    ext.unpin({}, u);
+    ext.fitOnce({AREA: 'visible', MARGIN: 8}, u);
+    assert.equal(ext.layoutError({}, u), '');
+    assert.equal(a.size, 46.625);
+    const info = ext.getInfo();
+    assert.equal(info.id, 'plusstage');
+    assert.equal(new Set(info.blocks.map(b => b.opcode)).size, info.blocks.length);
+    assert.deepEqual(info.blocks.map(b => b.opcode),
+        new (stageBlocks(() => defaults, () => 'en', layout))().getInfo().blocks.map(b => b.opcode));
+});
+
+test('event changes coalesce when full, never replay partial delivery and release on stop', () => {
+    const target = Object.assign(sprite(), {id: 'a'});
+    const runtime = Object.assign(new EventEmitter(), {
+        stageWidth: 480, stageHeight: 360, getTargetForStage: () => ({}), getTargetById: () => target,
+        startHats() {}
+    });
+    const sent = [];
+    let release = 0;
+    const port = {
+        bind: (_, value) => value === 'evt' ? {ok: true, value: () => release++} : {ok: false, code: 'NOT_FOUND'},
+        tryEmit(_, data) {
+            sent.push([data.previous.top, data.current.top, target.x]);
+            return {full: 1, unavailable: 0, accepted: sent.length === 1 ? 0 : 1};
+        }
+    };
+    runtime[Symbol.for('@kubohiroya/turbowarp-events/events/v1')] = {version: 1, forTarget: () => port};
+    let blocks;
+    const vm = {runtime, extensionManager: {addBuiltinExtension(_, ctor) {blocks = new ctor();}, isExtensionLoaded: () => true}};
+    const {layout} = registerStage(vm, () => 'en');
+    const u = {target, thread: {}};
+    blocks.notifyVisible({EVENT: 'evt'}, u);
+    blocks.notifyVisible({EVENT: 'invalid'}, u);
+    assert.equal(blocks.layoutError({}, u), 'NOT_FOUND');
+    const step = frame => {layout.measure(cover(frame)); runtime.emit('AFTER_EXECUTE');};
+    step(portrait);
+    layout.pin(target.id, corner);
+    step(landscape);
+    step({width: 720, height: 360});
+    runtime.emit('AFTER_EXECUTE');
+    assert.deepEqual(sent[0], [180, 135, 220]);
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1][0], 180);
+    assert.ok(Math.abs(sent[1][1] - 120) < 1e-8);
+    assert.equal(sent[1][2], 220);
+    blocks.notifyVisible({EVENT: 'evt'}, u);
+    assert.equal(release, 1);
+    blocks.stopVisible({}, u);
+    assert.equal(layout.isPinned(target.id), true);
+    step(portrait);
+    assert.equal(sent.length, 2);
+    blocks.notifyVisible({EVENT: 'evt'}, u);
+    runtime.emit('PROJECT_STOP_ALL');
+    assert.equal(release, 3);
+});
+
+test('fitting compensates for pixel-rounded renderers without moving the other axis', () => {
+    const a = costume();
+    a.setXY(220, 115.25);
+    a.getBounds = () => ({left: Math.round(a.x), right: Math.round(a.x) + 61.49,
+        top: Math.round(a.y), bottom: Math.round(a.y) - 117.73});
+    const layout = createStageLayout(() => defaults, () => a);
+    assert.deepEqual(layout.fitOnce('a', 'stage', 8), {ok: true, value: 100});
+    assert.deepEqual(position(a), [170, 115.25]);
+    assert.ok(a.getBounds().right <= 232);
 });

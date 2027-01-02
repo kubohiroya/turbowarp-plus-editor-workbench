@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {preservePen} from './stage-pen.ts';
+import {stageEvents} from './stage-events.ts';
 import {createStageLayout} from './stage-layout.ts';
 export type {StageLayout, StageArea, Placement} from './stage-layout.ts';
 export type {StageRect} from './stage-geometry.ts';
@@ -221,7 +222,13 @@ function controller(vm, locale: () => string) {
     r.on('PROJECT_START', layout.clearPins);
     r.on('targetWasRemoved', target => layout.unpin(target?.id));
     const extensions = editorExtensions(vm);
-    const blocks = stageBlocks(size, () => language());
+    const events = stageEvents(vm);
+    r.on('AFTER_EXECUTE', events.flush);
+    layout.onVisibleChange((current, previous) => {
+        events.changed(current, previous);
+        if (vm.extensionManager.isExtensionLoaded(STAGE_ID)) r.startHats(STAGE_ID + '_visibleChanged');
+    });
+    const blocks = stageBlocks(size, () => language(), layout, events);
     if (extensions) extensions.offer(STAGE_ID, blocks);
     else vm.extensionManager.addBuiltinExtension(STAGE_ID, blocks);
     if (r.getTargetForStage?.()) load();

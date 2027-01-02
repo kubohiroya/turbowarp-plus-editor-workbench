@@ -518,3 +518,9 @@ Example, for an editor on `https://example.com/`: `editor.html?project_url=https
 A project that needs extension approval waits until the person approves and runs it. A failed or cancelled load, or switching to another project, discards the request, and a manual stop is not followed by an automatic restart. `./project-tools` matches the existing load result with the host's view state, and runs only for hosts whose `projectLoadState` provides `setScreenMode` and `isEmbedded`; the embed page keeps its own autoplay and does not start twice. For a project on another site or on Scratch, the embed page does not start by itself either, whatever the value of `autoplay`: it shows the green flag, as it does without `autoplay`, and waits for a click or key press. Roll back by using `autoplay=0` or by reverting the Workbench and Editor wiring; no project data or saved layout is migrated.
 
 Related specification: <https://github.com/kubohiroya/turbowarp-plus-guides-editor/issues/5#issuecomment-7667062972>.
+
+### Layout in the visible area
+
+Use “pin this sprite to [visible area] [top right] offset x [-20] y [-20]” to put its centre 20 units inside both edges on each resize. Originals and clones have separate pins. After “unpin this sprite”, use “fit this sprite inside [visible area] with margin [8]” to shrink only as needed and move the rotated costume inside the frame. A pin returns `PINNED` and an unmeasured frame returns `UNAVAILABLE`. Read “last layout error” in the same script.
+
+Percentages run from left to right and from top to bottom. The first measurement does not start a change hat. With Named Values and Events loaded, use “send event [Reposition] when the visible area changes” on each target that should send the previous and current bounds after placement. Stopping the notifications leaves the pin intact.
