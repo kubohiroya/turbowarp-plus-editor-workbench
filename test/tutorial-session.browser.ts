@@ -55,8 +55,10 @@ test('lesson 7 stays in place while the exercise runs, stops, changes and saves'
             expect(log).toBeVisible({timeout: 45000})
         ]);
         assert.equal(verified.size, 2);
-        await expect(log).toContainText('昼と夜のブロックが長くなってきたよ');
+        await expect(log).toContainText('ブロックが長くなってきたよ');
         const bounds = (await log.boundingBox())!;
+        await exercise.mouse.click(bounds.x + 100, bounds.y + bounds.height * 0.7);
+        await expect(log).toContainText('置き場所を分けると見つけやすいよ');
         await exercise.mouse.click(bounds.x + 100, bounds.y + bounds.height * 0.7);
         await expect(log).toContainText('これをインクルードと呼ぶよ');
         const history = await log.innerText();
@@ -74,6 +76,12 @@ test('lesson 7 stays in place while the exercise runs, stops, changes and saves'
             if (round === 0) {
                 await stop.click();
                 await expect.poll(status).toBe('idle');
+                // The practice block can start outside the scrollable workspace.
+                await exercise.locator('svg text:visible').filter({hasText: /^星を見つけた！$/}).last().evaluate(node => {
+                    const id = node.closest('[data-id]')?.getAttribute('data-id');
+                    if (!id) throw new Error('Missing practice block');
+                    (window as any).ScratchBlocks.getMainWorkspace().centerOnBlock(id);
+                });
                 await exercise.locator('svg text:visible').filter({hasText: /^星を見つけた！$/}).last().click();
                 const field = exercise.locator('.blocklyHtmlInput:visible').first();
                 await field.fill('夜の星を見つけた！');
@@ -100,5 +108,5 @@ test('lesson 7 stays in place while the exercise runs, stops, changes and saves'
         const json = await zip.file('project.json')!.async('string');
         assert.deepEqual(JSON.parse(json).targets.map(target => target.name), ['Stage', 'Pura']);
         assert.ok(json.includes('夜の星を見つけた！'));
-        assert.ok(!json.includes('昼と夜のブロックが長くなってきたよ'));
+        assert.ok(!json.includes('ブロックが長くなってきたよ'));
     });
