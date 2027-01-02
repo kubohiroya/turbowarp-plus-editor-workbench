@@ -164,7 +164,7 @@ test('the pinned GUI uses its existing editor slots for Dockview sprite tabs',
         await expect.poll(() => page.evaluate(() => window.vm.editingTarget.id)).toBe(first);
 
         const editor = page.locator('.dv-content-container');
-        const costumes = editor.getByRole('tab', {name: 'コスチューム', exact: true});
+        const costumes = editor.getByRole('tab', {name: 'コスチューム画像', exact: true});
         const code = editor.getByRole('tab', {name: '自由配置', exact: true});
         await costumes.click();
         await expect(costumes).toHaveAttribute('aria-selected', 'true');
@@ -185,9 +185,12 @@ test('the pinned GUI uses its existing editor slots for Dockview sprite tabs',
         await expect(firstTab).toBeVisible();
 
         await page.locator('[data-backdrop-placement]').getByRole('button', {name: 'ステージ', exact: true}).click();
-        const backdrops = editor.getByRole('tab', {name: '背景', exact: true});
+        const backdrops = editor.getByRole('tab', {name: '背景画像', exact: true});
         await backdrops.hover();
-        await expect(editor.locator('.tw-plus-sprite-toolbar-tooltip')).toHaveText('背景');
+        const label = editor.getByRole('menu', {name: '編集内容を選択'})
+            .getByRole('menuitemradio', {name: '背景画像', exact: true});
+        await expect(label).toBeVisible();
+        await expect(label).toHaveAttribute('data-highlighted', 'true');
         await backdrops.click();
         await expect(backdrops).toHaveAttribute('aria-selected', 'true');
         await dockviewTabs.getByText('ステージ', {exact: true}).click({button: 'right'});

@@ -46,6 +46,9 @@ const glyphs = {
     remix: 'M18 8a7 7 0 1 0 0 8 M18 3v5h-5 M18 8l2-2',
     // An SB3 file is one file: a page with an arrow, set apart from the folder of Open Folder….
     open: 'M5 3h9l5 5v13H5z M14 3v5h5 M12 18v-7 M9 14l3-3 3 3',
+    'open-view': 'M2 12Q12 -1 22 12Q12 25 2 12Z M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
+    'open-play': 'M5 3L20 12L5 21Z',
+    openability: 'M3 4h18v13H3z M12 17v4 M8 21h8 M8 10l3 3 5-6',
     'open-url': 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
     projects: 'M4 4h16v16H4z M4 9h16 M9 9v11 M12 13h5 M12 17h5',
     'project-folder-open': 'M3 6h7l2 2h9l-2 11H3z M3 11h16',

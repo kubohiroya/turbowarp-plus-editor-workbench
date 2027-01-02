@@ -28,3 +28,13 @@ test('file menu icons are decorative and the extension command uses the original
     assert.match(icon.props.style.mask, /extension\.svg/);
     assert.equal(label.props.children, 'Extension');
 });
+
+test('view, playback and compatibility actions keep a decorative icon beside their label', () => {
+    const render = createFileMenuItem('li', '/extension.svg');
+    for (const command of ['open-view', 'open-play', 'openability'] as const) {
+        const [icon, label] = render({command, children: command}).props.children.props.children;
+        assert.equal(icon.props['aria-hidden'], true);
+        assert.equal(icon.props['data-file-menu-icon'], command);
+        assert.equal(label.props.children, command);
+    }
+});
