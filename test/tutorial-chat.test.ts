@@ -106,6 +106,26 @@ test('a lesson with chosen variables shows them in place of the conversation', a
     chat.dispose();
 });
 
+test('the footer names the key that moves to the next line, and hides it while paused', async () => {
+    const {mount, runtime, stage, speak} = fixture();
+    let status = 'running';
+    const find = runtime.getOpcodeFunction;
+    runtime.getOpcodeFunction = opcode => opcode.endsWith('__storyStatusReporter') ? () => status : find(opcode);
+    const chat = mount();
+    await speak('Moko', 'first', 0, '質問');
+    const footer = stage.querySelector('footer');
+    const key = footer.querySelector('kbd');
+    // Space pauses the story, so it must not be shown as the way to continue.
+    assert.equal(key.textContent, '→');
+    assert.equal(key.hidden, false);
+    assert.equal(footer.querySelector('span').textContent, 'タップで次へ');
+    status = 'paused';
+    await speak('Moko', 'first', 0, '質問');
+    assert.equal(key.hidden, true);
+    assert.equal(footer.querySelector('span').textContent, 'タップで再開');
+    chat.dispose();
+});
+
 test('any cast can use chat without a heading, profile or history', async () => {
     const {mount, runtime, stage, speak, config} = fixture();
     runtime.targets = ['Ren', 'Sora'].map(id => ({id, getName: () => id}));

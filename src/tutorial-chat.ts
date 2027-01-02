@@ -188,7 +188,8 @@ export function mountTutorialChat(runtime, stage: HTMLElement, locale: string, r
     let releaseList: (() => void) | undefined;
     const footer = add(root, 'footer');
     const hint = add(footer, 'span');
-    const key = add(footer, 'kbd', 'Space');
+    // Space pauses the story; the right arrow moves to the next line.
+    const key = add(footer, 'kbd', '→');
     const destinations = lessonDestinations(config.lessonNavigation, ja);
     // Every lesson can be read again from its last line; the next lesson and the course top need their addresses.
     const navigation = add(footer, 'nav');
