@@ -19,11 +19,16 @@
  * - `_pushThread` and `_restartThread`: compiled scripts run no per-block functions, so a script
  *   that starts in a sprite with a mark is not compiled. Sprites without a mark compile as before.
  *   A script that was already running compiled keeps running until it starts again.
+ *
+ * TurboWarp-Named-Functions compiles functions itself, also into the scripts of other sprites. It
+ * asks `watchedBlocksPort` which sprites have a mark, and leaves their functions to the interpreter.
  */
 
 const PROMISE_WAIT = 1;
 const pauseProcedure = 'sa-pause';
 const hitKey = Symbol('tw-plus-breakpoint-hit');
+/** Where TurboWarp-Named-Functions looks on the runtime for `{watches(blocks)}`. */
+const watchedBlocksPort = Symbol.for('@kubohiroya/turbowarp-named-functions/watched-blocks/v1');
 
 export const breakpointClass = 'tw-plus-breakpoint';
 export const breakpointDotClass = 'tw-plus-breakpoint-dot';
@@ -97,10 +102,10 @@ export interface Breakpoints {
 
 const breakpointsByVm = new WeakMap<object, Breakpoints>();
 
-const ownMethod = (object: object, key: string) =>
+const ownMethod = (object: object, key: PropertyKey) =>
     Object.prototype.hasOwnProperty.call(object, key) ? {value: object[key]} : null;
 
-const restoreMethod = (object: object, key: string, saved: {value: unknown} | null) => {
+const restoreMethod = (object: object, key: PropertyKey, saved: {value: unknown} | null) => {
     if (saved) object[key] = saved.value;
     else delete object[key];
 };
@@ -126,6 +131,8 @@ function createBreakpoints (vm: VirtualMachineLike): Breakpoints {
     const listeners = new Set<() => void>();
     const gated = new WeakMap<BlockFunction, BlockFunction>();
     let installed: null | (() => void) = null;
+    /** The containers with a mark when the caches were last dropped. */
+    let watched = new Set<object>();
 
     const notify = () => {
         for (const listener of [...listeners]) listener();
@@ -180,7 +187,8 @@ function createBreakpoints (vm: VirtualMachineLike): Breakpoints {
         const saved = {
             getOpcodeFunction: ownMethod(runtime, 'getOpcodeFunction'),
             _pushThread: ownMethod(runtime, '_pushThread'),
-            _restartThread: ownMethod(runtime, '_restartThread')
+            _restartThread: ownMethod(runtime, '_restartThread'),
+            watchedBlocks: ownMethod(runtime, watchedBlocksPort)
         };
         const getOpcodeFunction = runtime.getOpcodeFunction;
         const pushThread = runtime._pushThread;
@@ -195,13 +203,14 @@ function createBreakpoints (vm: VirtualMachineLike): Breakpoints {
         runtime._restartThread = function (thread) {
             return withoutCompiler(thread?.blockContainer, () => restartThread.call(this, thread));
         };
-        // The interpreter caches each block's function. Dropping the caches makes it look them up again.
-        runtime.resetAllCaches?.();
+        (runtime as unknown as Record<symbol, object>)[watchedBlocksPort] = {
+            watches: (blocks: object) => Boolean(marks.get(blocks)?.size)
+        };
         installed = () => {
             restoreMethod(runtime, 'getOpcodeFunction', saved.getOpcodeFunction);
             restoreMethod(runtime, '_pushThread', saved._pushThread);
             restoreMethod(runtime, '_restartThread', saved._restartThread);
-            runtime.resetAllCaches?.();
+            restoreMethod(runtime, watchedBlocksPort, saved.watchedBlocks);
         };
     };
 
@@ -217,6 +226,12 @@ function createBreakpoints (vm: VirtualMachineLike): Breakpoints {
         }
         if (marks.size) install();
         else uninstall();
+        // The interpreter caches each block's function, and a compiled script can hold functions of
+        // other sprites. Dropping the caches makes both follow the marks.
+        if (marks.size !== watched.size || [...marks.keys()].some(blocks => !watched.has(blocks))) {
+            watched = new Set(marks.keys());
+            runtime.resetAllCaches?.();
+        }
         notify();
     };
 

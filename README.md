@@ -386,6 +386,7 @@ The VM is not changed. While at least one mark exists, `runtime.getOpcodeFunctio
 
 - When a thread arrives at a marked block, the first function the block runs pauses instead, and the frame waits the way it waits for a reporter. Continuing runs the block from its start. A block that waits in place, or a loop that comes back to its head, stops only on arrival.
 - Compiled scripts run no per-block functions, so a script that starts in a sprite with a mark (clones included) is not compiled. Sprites without a mark compile as before. A script that was already running compiled keeps running until it starts again, and the menu item says so.
+- TurboWarp-Named-Functions compiles functions itself, also into the scripts of other sprites. `runtime[Symbol.for('@kubohiroya/turbowarp-named-functions/watched-blocks/v1')].watches(blocks)` tells it which sprites have a mark, so that their functions run in the interpreter (Named Functions 0.31.4 or later). Compiled code is dropped whenever the set of marked sprites changes.
 
 ## Local verification with the Editor
 
