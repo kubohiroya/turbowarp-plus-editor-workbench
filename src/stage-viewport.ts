@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import {fittedSize, type Size} from './stage-geometry.ts';
+import {fittedSize, visibleStage, type Size} from './stage-geometry.ts';
 import {variablePanel} from './variable-panel.ts';
 import {mountTutorialChat} from './tutorial-chat.ts';
 import {stageController} from './stage-runtime.ts';
@@ -31,7 +31,17 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
         shown = width + 'x' + height;
         view.dispatchEvent(new view.Event('scroll'));
     };
+    // Renderer overlays use their own logical dimensions. Only share fractions of the drawing.
+    const clip = (rect?: ReturnType<typeof visibleStage>) => {
+        if (!rect || (rect.width === 1 && rect.height === 1)) {
+            delete stage.dataset.plusStageClip;
+            return;
+        }
+        const value = [rect.x, rect.y, rect.width, rect.height].join(' ');
+        if (stage.dataset.plusStageClip !== value) stage.dataset.plusStageClip = value;
+    };
     const reset = () => {
+        clip();
         if (!transformed) return;
         for (const name of ['width', 'height', 'overflow', 'background', 'margin-inline']) surface.style.removeProperty(name);
         for (const name of ['position', 'left', 'top', 'transform', 'transform-origin']) wrapper.style.removeProperty(name);
@@ -88,7 +98,7 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
         markPage();
         const area: Size = fullscreen ? {width: view.innerWidth, height: view.innerHeight - 52} :
             floating || fitTab || shrink ? {width: node.clientWidth - 12, height: node.clientHeight - (header?.offsetHeight ?? 0) - 8} : undefined;
-        if (area && (area.width < 1 || area.height < 1)) return;
+        if (area && (area.width < 1 || area.height < 1)) return clip({x: 0, y: 0, width: 0, height: 0});
         controller.setArea(shrink ? undefined : area);
         if (controller.settings().mode !== 'fixed') queueMicrotask(syncLink);
         const preview = controller.viewport();
@@ -102,6 +112,7 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
         const display = fittedSize(source, box, settings.fit);
         const px = (n: number) => n + 'px';
         const frame = shrink ? display : box;
+        clip(visibleStage(display, frame));
         transformed = true;
         Object.assign(surface.style, {width: px(frame.width), height: px(frame.height), overflow: 'hidden',
             background: '#20242c', marginInline: 'auto'});

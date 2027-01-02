@@ -40,3 +40,11 @@ export function anchorPoint(size: Size, anchor: string, x: number, y: number) {
     return {x: (index % 3 - 1) * size.width / 2 + x, y: (1 - Math.floor(index / 3)) * size.height / 2 + y};
 }
 export const anchors = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
+
+/** Intersection of the centred drawing and its clipping frame, in fractions from the top left. */
+export function visibleStage(display: Size, frame: Size) {
+    if (![display.width, display.height, frame.width, frame.height].every(n => n > 0 && Number.isFinite(n))) return;
+    const width = Math.min(1, frame.width / display.width);
+    const height = Math.min(1, frame.height / display.height);
+    return {x: (1 - width) / 2, y: (1 - height) / 2, width, height};
+}
