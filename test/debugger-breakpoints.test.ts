@@ -129,6 +129,32 @@ test('stops before a marked block once, and runs it once on continue', () => {
     assert.deepEqual(ran, ['a', 'b', 'c']);
 });
 
+test('tells Named Functions which sprites have a mark, and drops compiled code when that changes', () => {
+    const {vm, runtime, target} = createVm();
+    const port = Symbol.for('@kubohiroya/turbowarp-named-functions/watched-blocks/v1');
+    const other = {getBlock: () => ({opcode: 'run'})};
+    const breakpoints = getBreakpoints(vm);
+    const watched = () => [target.blocks, other].map(blocks => runtime[port]?.watches(blocks));
+    assert.deepEqual(watched(), [undefined, undefined]);
+
+    breakpoints.set(target.blocks, 'a', true);
+    assert.deepEqual(watched(), [true, false]);
+    assert.equal(runtime.cacheResets, 1);
+    breakpoints.set(target.blocks, 'b', true);
+    assert.equal(runtime.cacheResets, 1, 'another mark in the same sprite changes nothing for the compiler');
+
+    breakpoints.set(other, 'x', true);
+    assert.deepEqual(watched(), [true, true]);
+    assert.equal(runtime.cacheResets, 2);
+    breakpoints.set(other, 'x', false);
+    assert.deepEqual(watched(), [true, false]);
+    assert.equal(runtime.cacheResets, 3);
+
+    breakpoints.clear();
+    assert.equal(port in runtime, false);
+    assert.equal(runtime.cacheResets, 4);
+});
+
 test('a block run again in the same frame does not stop again', () => {
     const {vm, runtime, target, step, installPause, resume} = createVm();
     installPause();
