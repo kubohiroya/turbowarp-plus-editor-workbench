@@ -412,7 +412,11 @@ test('Japanese strings follow the locale', async t => {
     assert.ok([...view.element.querySelectorAll('button')].some(item => item.textContent === 'アップグレード'));
     assert.match(view.element.textContent!, /機能拡張ローダー/);
     dom.window.document.body.append(view.element as any);
-    for (let n = 0; n < 400 && !view.element.querySelector('[data-extension-confirm]'); n++) await new Promise(resolve => setTimeout(resolve, 5));
+    // The confirmation control appears before the source metadata has loaded.
+    const ready = () => view.element.querySelector('[data-extension-confirm]') &&
+        view.element.querySelector('.twextsec-head')?.textContent?.includes('Sample');
+    for (let n = 0; n < 400 && !ready(); n++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.ok(ready(), 'the candidate and its source metadata are visible');
     assert.match(view.element.querySelector('[data-extension-suggestion]')!.textContent!, /取得元は @outside-editor\/sample 1\.0\.0 で正しい/);
     view.element.querySelector<HTMLButtonElement>('.tw-extension-more')!.click();
     assert.match(view.element.querySelector('[data-extension-facts]')!.textContent!, /ライセンス: MIT/);
