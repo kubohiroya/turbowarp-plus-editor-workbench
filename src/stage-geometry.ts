@@ -44,7 +44,38 @@ export const anchors = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
 /** Intersection of the centred drawing and its clipping frame, in fractions from the top left. */
 export function visibleStage(display: Size, frame: Size) {
     if (![display.width, display.height, frame.width, frame.height].every(n => n > 0 && Number.isFinite(n))) return;
-    const width = Math.min(1, frame.width / display.width);
-    const height = Math.min(1, frame.height / display.height);
-    return {x: (1 - width) / 2, y: (1 - height) / 2, width, height};
+    return intersectStage({...display, x: (frame.width - display.width) / 2, y: (frame.height - display.height) / 2},
+        {...frame, x: 0, y: 0});
+}
+
+export type StageRect = Readonly<{left: number; right: number; top: number; bottom: number}>;
+export type Clip = Size & {x: number; y: number};
+
+/** CSS rectangles in one coordinate system, measured from the top left. */
+export function intersectStage(drawing: Clip, frame: Clip): Clip | undefined {
+    if (![drawing, frame].every(box => box.width > 0 && box.height > 0 &&
+        [box.x, box.y, box.width, box.height].every(Number.isFinite))) return;
+    const x = Math.max(drawing.x, frame.x), y = Math.max(drawing.y, frame.y);
+    const w = Math.min(drawing.x + drawing.width, frame.x + frame.width) - x;
+    const h = Math.min(drawing.y + drawing.height, frame.y + frame.height) - y;
+    if (w <= 0 || h <= 0) return;
+    return {x: (x - drawing.x) / drawing.width, y: (y - drawing.y) / drawing.height,
+        width: w / drawing.width, height: h / drawing.height};
+}
+
+/** Convert the same normalized clip as the overlay to Scratch coordinates. */
+export function stageRect(size: Size, clip: Clip = {x: 0, y: 0, width: 1, height: 1}): StageRect | undefined {
+    if (!validSize(size) || ![clip.x, clip.y, clip.width, clip.height].every(Number.isFinite) ||
+        clip.width <= 0 || clip.height <= 0) return;
+    const left = Math.max(0, clip.x), right = Math.min(1, clip.x + clip.width);
+    const top = Math.max(0, clip.y), bottom = Math.min(1, clip.y + clip.height);
+    if (right <= left || bottom <= top) return;
+    return {left: size.width * (left - .5), right: size.width * (right - .5),
+        top: size.height * (.5 - top), bottom: size.height * (.5 - bottom)};
+}
+
+export function percentPoint(rect: StageRect, horizontal: number, vertical: number) {
+    if (![horizontal, vertical].every(value => Number.isFinite(value) && value >= 0 && value <= 100)) return;
+    return {x: rect.left + (rect.right - rect.left) * horizontal / 100,
+        y: rect.top - (rect.top - rect.bottom) * vertical / 100};
 }

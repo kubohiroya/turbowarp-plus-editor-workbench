@@ -33,6 +33,7 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
     };
     // Renderer overlays use their own logical dimensions. Only share fractions of the drawing.
     const clip = (rect?: ReturnType<typeof visibleStage>) => {
+        controller.layout.measure(rect);
         if (!rect || (rect.width === 1 && rect.height === 1)) {
             delete stage.dataset.plusStageClip;
             return;
@@ -40,8 +41,9 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
         const value = [rect.x, rect.y, rect.width, rect.height].join(' ');
         if (stage.dataset.plusStageClip !== value) stage.dataset.plusStageClip = value;
     };
-    const reset = () => {
-        clip();
+    const reset = (visible = false) => {
+        const size = {width: stage.offsetWidth, height: stage.offsetHeight};
+        clip(visible ? visibleStage(size, size) : undefined);
         if (!transformed) return;
         for (const name of ['width', 'height', 'overflow', 'background', 'margin-inline']) surface.style.removeProperty(name);
         for (const name of ['position', 'left', 'top', 'transform', 'transform-origin']) wrapper.style.removeProperty(name);
@@ -104,9 +106,9 @@ export function observeStage(vm: {runtime?: any}, node: HTMLElement, header: HTM
         const preview = controller.viewport();
         const settings = controller.settings();
         const showGuide = controller.guide() && !fullscreen;
-        if (!preview && !showGuide && (!area || settings.fit === 'contain' && !shrink)) return reset();
+        if (!preview && !showGuide && (!area || settings.fit === 'contain' && !shrink)) return reset(true);
         const source = {width: stage.offsetWidth, height: stage.offsetHeight};
-        if (!source.width || !source.height) return;
+        if (!source.width || !source.height) return clip();
         const space = area ?? source;
         const box = preview ? fittedSize(preview, space, 'contain') : space;
         const display = fittedSize(source, box, settings.fit);

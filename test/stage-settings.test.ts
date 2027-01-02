@@ -361,7 +361,7 @@ test('chat alone never changes stage size and is preserved by Apply', () => {
 
 test('stage overlays see cover cropping, an empty frame, and a reset without persisting the clip', async () => {
     const {observeStage} = await import('../src/stage-viewport.ts');
-    const {vm, save} = fixture();
+    const {vm, save, controller} = fixture();
     vm.setStageSettings({...defaults, fit: 'cover'});
     const {window} = new JSDOM('<main><div><div><div data-gui-stage><canvas></canvas></div></div></div></main>');
     const node = window.document.querySelector('main');
@@ -377,6 +377,8 @@ test('stage overlays see cover cropping, an empty frame, and a reset without per
     Object.defineProperties(node, {clientWidth: {get: () => frame.width + 12}, clientHeight: {get: () => frame.height + 8}});
     const before = save();
     const dispose = observeStage(vm, node, null, true, false);
+    const {layout} = controller;
+    assert.deepEqual(layout.point('visible', 100, 0), {ok: true, value: {x: 101.25, y: 180}});
     assert.ok(Math.abs(Number(stage.dataset.plusStageClip.split(' ')[2]) - 0.421875) < 1e-8);
     Object.assign(frame, {width: 640, height: 360});
     refresh();
@@ -384,11 +386,13 @@ test('stage overlays see cover cropping, an empty frame, and a reset without per
     frame.width = 0;
     refresh();
     assert.equal(stage.dataset.plusStageClip, '0 0 0 0');
+    assert.deepEqual(layout.rect('visible'), {ok: false, code: 'UNAVAILABLE'});
     frame.width = 640;
     refresh();
     assert.equal(stage.dataset.plusStageClip, '0 0.125 1 0.75');
     assert.deepEqual(save(), before);
     dispose();
     assert.equal(stage.dataset.plusStageClip, undefined);
+    assert.deepEqual(layout.rect('visible'), {ok: false, code: 'UNAVAILABLE'});
     window.close();
 });
