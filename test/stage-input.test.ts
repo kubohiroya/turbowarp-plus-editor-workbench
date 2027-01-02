@@ -76,3 +76,42 @@ test('keys pressed on the focused frame around the canvas reach the project', ()
     detach();
     window.close();
 });
+
+test('chat and guide focus, IME composition and hiding release stage keys without a second keyup', () => {
+    const {window} = new JSDOM('<canvas tabindex="0"></canvas><input><button>Next</button>');
+    const {document} = window;
+    const canvas = document.querySelector('canvas');
+    const messages = [];
+    const detach = attachStageInput({
+        document, canvas, onMove: () => {}, onUp: () => {}, releasePointer: () => false,
+        postIO: (_, data) => messages.push(data)
+    });
+    const key = (name, options = {}) => canvas.dispatchEvent(new window.KeyboardEvent(name, {
+        key: 'Process', code: 'KeyA', keyCode: 229, bubbles: true, ...options
+    }));
+    const pair = [{key: 'a', keyCode: 65, isDown: true}, {key: 'a', keyCode: 65, isDown: false}];
+    for (const control of document.querySelectorAll('input,button')) {
+        canvas.focus();
+        key('keydown');
+        control.focus();
+        assert.deepEqual(messages.splice(0), pair);
+        canvas.focus();
+        key('keydown', {repeat: true});
+        key('keyup');
+        assert.deepEqual(messages, []);
+    }
+    key('keydown', {isComposing: true});
+    key('keydown');
+    canvas.dispatchEvent(new window.CompositionEvent('compositionstart', {bubbles: true}));
+    key('keydown');
+    key('keyup');
+    canvas.dispatchEvent(new window.CompositionEvent('compositionend', {bubbles: true}));
+    assert.deepEqual(messages.splice(0), pair);
+    key('keydown');
+    Object.defineProperty(document, 'hidden', {value: true});
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    key('keyup');
+    detach();
+    assert.deepEqual(messages, pair);
+    window.close();
+});

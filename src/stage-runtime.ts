@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 import {preservePen} from './stage-pen.ts';
-import {defaults, fittedSize, logicalSize, orientation, readSettings, sameSize, validSize, type Settings, type Size} from './stage-geometry.ts';
+import {createStageLayout} from './stage-layout.ts';
+export type {StageLayout, StageArea, Placement} from './stage-layout.ts';
+export type {StageRect} from './stage-geometry.ts';
+import {defaults, fittedSize, visibleStage, logicalSize, orientation, readSettings, sameSize, validSize, type Settings, type Size} from './stage-geometry.ts';
 import {stageBlocks, STAGE_ID} from './stage-blocks.ts';
 import {backdropLayer} from './stage-backdrop.ts';
 export {STAGE_ID};
@@ -55,6 +58,7 @@ function typing(): boolean {
 function controller(vm, locale: () => string) {
     const r = vm.runtime;
     const size = (): Size => ({width: r.stageWidth, height: r.stageHeight});
+    const layout = createStageLayout(size, id => r.getTargetById?.(id));
     const backdrop = backdropLayer(r);
     const listeners = new Set<() => void>();
     let base: Settings;
@@ -121,6 +125,7 @@ function controller(vm, locale: () => string) {
         notify();
     };
     const unload = () => {
+        layout.reset();
         loading = true;
         backdrop.clear();
         preview = undefined;
@@ -132,6 +137,7 @@ function controller(vm, locale: () => string) {
         }
     };
     const load = () => {
+        layout.reset();
         loading = true;
         const stored = storedStage(r);
         // Settings read from the comment go to their own place with the next save, so that TurboWarp
@@ -210,13 +216,17 @@ function controller(vm, locale: () => string) {
     r.on('PROJECT_LOADED', load);
     r.on('STAGE_SIZE_CHANGED', changed);
     r.on('AFTER_EXECUTE', paint);
+    r.on('AFTER_EXECUTE', layout.flush);
+    r.on('PROJECT_STOP_ALL', layout.clearPins);
+    r.on('PROJECT_START', layout.clearPins);
+    r.on('targetWasRemoved', target => layout.unpin(target?.id));
     const extensions = editorExtensions(vm);
     const blocks = stageBlocks(size, () => language());
     if (extensions) extensions.offer(STAGE_ID, blocks);
     else vm.extensionManager.addBuiltinExtension(STAGE_ID, blocks);
     if (r.getTargetForStage?.()) load();
     return {
-        settings, projectSettings, size, apply, configured: () => Boolean(base),
+        layout, settings, projectSettings, size, apply, configured: () => Boolean(base),
         area: () => area, viewport: () => preview, guide: () => guide,
         setPreview(value: Size | undefined, showGuide: boolean) {
             preview = value;
@@ -268,10 +278,11 @@ export function registerStagePlayer(vm, locale: string, view: Window & {scaffold
     if (!api || !view) return;
     const player = view.scaffolding;
     const resize = () => {
-        if (!api.configured()) return;
         const area = {width: view.innerWidth, height: view.innerHeight - (player?._topControls?.computeHeight() ?? 0)};
-        if (area.width < 1 || area.height < 1) return;
+        if (area.width < 1 || area.height < 1) return api.layout.measure();
+        if (!api.configured()) return api.layout.measure(visibleStage(area, area));
         api.setArea(area);
+        api.layout.measure(visibleStage(fittedSize(api.size(), area, api.settings().fit), area));
         if (!player) return;
         const fit = api.settings().fit;
         player.resizeMode = fit === 'stretch' ? 'stretch' : 'preserve-ratio';
@@ -288,4 +299,5 @@ export function registerStagePlayer(vm, locale: string, view: Window & {scaffold
     };
     vm.runtime.on('PROJECT_LOADED', resize);
     view.addEventListener('resize', resize);
+    if (vm.runtime.getTargetForStage?.()) resize();
 }

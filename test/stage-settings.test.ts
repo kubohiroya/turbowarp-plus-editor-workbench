@@ -358,3 +358,41 @@ test('chat alone never changes stage size and is preserved by Apply', () => {
     assert.deepEqual(controller.size(), {width:480, height:360});
     assert.equal(storedStage(vm.runtime).presentation, undefined);
 });
+
+test('stage overlays see cover cropping, an empty frame, and a reset without persisting the clip', async () => {
+    const {observeStage} = await import('../src/stage-viewport.ts');
+    const {vm, save, controller} = fixture();
+    vm.setStageSettings({...defaults, fit: 'cover'});
+    const {window} = new JSDOM('<main><div><div><div data-gui-stage><canvas></canvas></div></div></div></main>');
+    const node = window.document.querySelector('main');
+    const stage = node.querySelector('[data-gui-stage]');
+    let refresh;
+    window.ResizeObserver = class {
+        constructor(fn) { refresh = fn; }
+        observe() {}
+        disconnect() {}
+    };
+    Object.defineProperties(stage, {offsetWidth: {value: 480}, offsetHeight: {value: 360}});
+    const frame = {width: 360, height: 640};
+    Object.defineProperties(node, {clientWidth: {get: () => frame.width + 12}, clientHeight: {get: () => frame.height + 8}});
+    const before = save();
+    const dispose = observeStage(vm, node, null, true, false);
+    const {layout} = controller;
+    assert.deepEqual(layout.point('visible', 100, 0), {ok: true, value: {x: 101.25, y: 180}});
+    assert.ok(Math.abs(Number(stage.dataset.plusStageClip.split(' ')[2]) - 0.421875) < 1e-8);
+    Object.assign(frame, {width: 640, height: 360});
+    refresh();
+    assert.equal(stage.dataset.plusStageClip, '0 0.125 1 0.75');
+    frame.width = 0;
+    refresh();
+    assert.equal(stage.dataset.plusStageClip, '0 0 0 0');
+    assert.deepEqual(layout.rect('visible'), {ok: false, code: 'UNAVAILABLE'});
+    frame.width = 640;
+    refresh();
+    assert.equal(stage.dataset.plusStageClip, '0 0.125 1 0.75');
+    assert.deepEqual(save(), before);
+    dispose();
+    assert.equal(stage.dataset.plusStageClip, undefined);
+    assert.deepEqual(layout.rect('visible'), {ok: false, code: 'UNAVAILABLE'});
+    window.close();
+});
