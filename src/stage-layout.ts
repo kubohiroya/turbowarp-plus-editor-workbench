@@ -3,7 +3,10 @@ import {anchors, anchorPoint, percentPoint, stageRect, type Clip, type Size, typ
 
 export type StageArea = 'stage' | 'visible';
 export type Placement = {area: StageArea; anchor: 'tl' | 'tc' | 'tr' | 'ml' | 'mc' | 'mr' | 'bl' | 'bc' | 'br'; dx: number; dy: number};
-interface Sprite {isStage?: boolean; dragging?: boolean; x: number; y: number; setXY(x: number, y: number): void}
+interface Sprite {
+    isStage?: boolean; dragging?: boolean; x: number; y: number; setXY(x: number, y: number): void;
+    size?: number; setSize?(percent: number): void; getBounds?(): StageRect | null;
+}
 type Pin = {sprite: Sprite; placement: Placement; applied?: StageRect};
 type Result<T> = {ok: true; value: T} | {ok: false; code: string};
 const fail = (code: string) => ({ok: false as const, code});
@@ -33,10 +36,70 @@ function place(pin: Pin, rect: StageRect) {
     return true;
 }
 
+function fit(sprite: Sprite, rect: StageRect, margin: number): Result<number> {
+    const {x, y, size} = sprite;
+    if (sprite.dragging) return fail('DRAGGING');
+    if (!sprite.getBounds || !sprite.setSize || !(size > 0) || ![x, y, size].every(Number.isFinite)) return fail('UNAVAILABLE');
+    const left = rect.left + margin, right = rect.right - margin;
+    const bottom = rect.bottom + margin, top = rect.top - margin;
+    if (!Number.isFinite(margin) || margin < 0 || right <= left || top <= bottom) return fail('INVALID_MARGIN');
+    const measure = () => {
+        const b = sprite.getBounds();
+        return b && [b.left, b.right, b.bottom, b.top].every(Number.isFinite) &&
+            b.right > b.left && b.top > b.bottom ? b : undefined;
+    };
+    let committed = false;
+    try {
+        let box = measure();
+        if (!box) return fail('UNAVAILABLE');
+        const scale = Math.min(1, (right - left) / (box.right - box.left), (top - bottom) / (box.top - box.bottom));
+        if (scale < 1) {
+            sprite.setSize(size * scale);
+            // Fencing may clamp the scale, and the rotation centre need not be the centre of the costume.
+            box = measure();
+            if (!box) return fail('UNAVAILABLE');
+        }
+        const epsilon = .0001;
+        if (!(sprite.size > 0 && sprite.size <= size + epsilon) ||
+            box.right - box.left > right - left + epsilon || box.top - box.bottom > top - bottom + epsilon) return fail('LIMIT');
+        const dx = Math.max(left - box.left, Math.min(0, right - box.right));
+        const dy = Math.max(bottom - box.bottom, Math.min(0, top - box.top));
+        if (dx || dy) sprite.setXY(x + dx, y + dy);
+        box = measure();
+        if (!box) return fail('UNAVAILABLE');
+        // A renderer can round a valid fractional VM position to the neighbouring pixel.
+        // Correct only the affected axis, then verify the measured bounds again.
+        const rounded = (position: number, low: number, high: number) => {
+            if (low > epsilon) return Math.round(position) + Math.ceil(low - epsilon);
+            if (high < -epsilon) return Math.round(position) + Math.floor(high + epsilon);
+            return position;
+        };
+        const rx = rounded(sprite.x, left - box.left, right - box.right);
+        const ry = rounded(sprite.y, bottom - box.bottom, top - box.top);
+        if (rx !== sprite.x || ry !== sprite.y) {
+            sprite.setXY(rx, ry);
+            box = measure();
+            if (!box) return fail('UNAVAILABLE');
+            if (box.left < left - epsilon || box.right > right + epsilon ||
+                box.bottom < bottom - epsilon || box.top > top + epsilon) return fail('LIMIT');
+        }
+        committed = true;
+        return ok(sprite.size);
+    } catch {
+        return fail('UNAVAILABLE');
+    } finally {
+        if (!committed) {
+            // Restore scale first so the old location is reachable under the original fence.
+            try { if (sprite.size !== size) sprite.setSize(size); } catch {}
+            try { if (sprite.x !== x || sprite.y !== y) sprite.setXY(x, y); } catch {}
+        }
+    }
+}
+
 /** Per VM. A measurement updates queries immediately, then the VM step commits the final placement. */
 export function createStageLayout(size: () => Size, target: (id: string) => Sprite | undefined) {
     const pins = new Map<string, Pin>();
-    const listeners = new Set<(rect: StageRect) => void>();
+    const listeners = new Set<(rect: StageRect, previous: StageRect) => void>();
     let clip: Clip | undefined, previous: StageRect | undefined;
     let disposed = false;
     let pending = false;
@@ -68,10 +131,18 @@ export function createStageLayout(size: () => Size, target: (id: string) => Spri
             pending = true;
             return ok(undefined);
         },
+        fitOnce(id: string, area: StageArea, margin: number): Result<number> {
+            const rect = bounds(area);
+            if (!rect) return fail('UNAVAILABLE');
+            const sprite = target(id);
+            if (!sprite || sprite.isStage) return fail('NO_TARGET');
+            if (pins.has(id)) return fail('PINNED');
+            return fit(sprite, rect, margin);
+        },
         unpin(id: string) {pins.delete(id);},
         isPinned(id: string) {return pins.has(id);},
         clearPins() {pins.clear();},
-        onVisibleChange(listener: (rect: StageRect) => void) {
+        onVisibleChange(listener: (rect: StageRect, previous: StageRect) => void) {
             if (!listeners.size) previous = bounds('visible');
             if (!disposed) listeners.add(listener);
             return () => {listeners.delete(listener);};
@@ -94,11 +165,11 @@ export function createStageLayout(size: () => Size, target: (id: string) => Spri
             }
             if (deferred) {pending = true; return;}
             if (!visible || same(visible, previous)) return;
-            const initial = !previous;
+            const prior = previous;
             previous = visible;
-            if (!initial) for (const listener of [...listeners]) {
+            if (prior) for (const listener of [...listeners]) {
                 if (!listeners.has(listener)) continue;
-                try {listener({...visible});} catch (error) {console.error(error);}
+                try {listener({...visible}, {...prior});} catch (error) {console.error(error);}
             }
         },
         reset,
